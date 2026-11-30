@@ -1,0 +1,131 @@
+{
+  "document_name": "sample-standard-text.png",
+  "page_count": 1,
+  "mode_used": "auto",
+  "job_id": "mock-standard-0001",
+  "pages": [
+    {
+      "page_number": 0,
+      "text_layer_available": false,
+      "trimmed": null,
+      "quality": "ok",
+      "elements": [
+        {
+          "type": "Title",
+          "text": "Community Library Annual Notice",
+          "bbox": {
+            "xmin": 0.12,
+            "ymin": 0.05,
+            "xmax": 0.88,
+            "ymax": 0.1
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Section-header",
+          "text": "1. Opening Hours",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.14,
+            "xmax": 0.45,
+            "ymax": 0.17
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "The reading room is open from 9:00 to 17:00 on weekdays and from 10:00 to 14:00 on Saturdays. The library is closed on public holidays.",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.18,
+            "xmax": 0.92,
+            "ymax": 0.26
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Section-header",
+          "text": "2. Borrowing Rules",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.3,
+            "xmax": 0.45,
+            "ymax": 0.33
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "Members may borrow up to five items at a time for a period of fourteen days.",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.34,
+            "xmax": 0.92,
+            "ymax": 0.39
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "Items can be renewed twice unless another member has reserved them.",
+          "bbox": {
+            "xmin": 0.1,
+            "ymin": 0.4,
+            "xmax": 0.92,
+            "ymax": 0.44
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": "List-item",
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "Synthetic sample document for platform testing",
+          "bbox": {
+            "xmin": 0.3,
+            "ymin": 0.95,
+            "xmax": 0.7,
+            "ymax": 0.97
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": "Page-footer",
+          "truncated": false
+        }
+      ]
+    }
+  ],
+  "parser": "mtai/member-parse",
+  "parser_version": "mock-fixture@00000000",
+  "warnings": []
+}

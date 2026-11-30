@@ -1,0 +1,6 @@
+{
+  "status_code": 502,
+  "body": {
+    "detail": "nemotron-parse request failed: ConnectError"
+  }
+}

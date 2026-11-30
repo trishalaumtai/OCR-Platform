@@ -1,0 +1,115 @@
+{
+  "document_name": "sample-formula.pdf",
+  "page_count": 1,
+  "mode_used": "auto",
+  "job_id": "mock-formula-0001",
+  "pages": [
+    {
+      "page_number": 0,
+      "text_layer_available": false,
+      "trimmed": null,
+      "quality": "ok",
+      "elements": [
+        {
+          "type": "Section-header",
+          "text": "Worked Example: Quadratic Equations",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.05,
+            "xmax": 0.75,
+            "ymax": 0.09
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "Any quadratic equation of the form ax^2 + bx + c = 0 can be solved with the quadratic formula:",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.11,
+            "xmax": 0.92,
+            "ymax": 0.16
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Formula",
+          "text": "\\(x=\\frac{-b\\pm\\sqrt{b^2-4ac}}{2a}\\)",
+          "bbox": {
+            "xmin": 0.3,
+            "ymin": 0.18,
+            "xmax": 0.7,
+            "ymax": 0.24
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "For 2x^2 - 4x - 6 = 0 we have a = 2, b = -4 and c = -6, so the discriminant is:",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.27,
+            "xmax": 0.92,
+            "ymax": 0.32
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Formula",
+          "text": "\\(b^2-4ac=(-4)^2-4(2)(-6)=64\\)",
+          "bbox": {
+            "xmin": 0.28,
+            "ymin": 0.34,
+            "xmax": 0.72,
+            "ymax": 0.38
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "Therefore x = 3 or x = -1.",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.41,
+            "xmax": 0.6,
+            "ymax": 0.44
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        }
+      ]
+    }
+  ],
+  "parser": "mtai/member-parse",
+  "parser_version": "mock-fixture@00000000",
+  "warnings": []
+}

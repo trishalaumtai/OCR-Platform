@@ -1,0 +1,157 @@
+{
+  "document_name": "sample-empty-partial.pdf",
+  "page_count": 2,
+  "mode_used": "text_layer",
+  "job_id": "mock-empty-0001",
+  "pages": [
+    {
+      "page_number": 0,
+      "text_layer_available": false,
+      "trimmed": null,
+      "quality": "empty",
+      "elements": []
+    },
+    {
+      "page_number": 1,
+      "text_layer_available": true,
+      "trimmed": null,
+      "quality": "review",
+      "elements": [
+        {
+          "type": "Text",
+          "text": "Sum mary",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.1,
+            "xmax": 0.3,
+            "ymax": 0.13
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "text_layer",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "of",
+          "bbox": {
+            "xmin": 0.31,
+            "ymin": 0.1,
+            "xmax": 0.34,
+            "ymax": 0.13
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "text_layer",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "re",
+          "bbox": {
+            "xmin": 0.35,
+            "ymin": 0.1,
+            "xmax": 0.38,
+            "ymax": 0.13
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "text_layer",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "sul",
+          "bbox": {
+            "xmin": 0.39,
+            "ymin": 0.1,
+            "xmax": 0.43,
+            "ymax": 0.13
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "text_layer",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "ts",
+          "bbox": {
+            "xmin": 0.44,
+            "ymin": 0.1,
+            "xmax": 0.47,
+            "ymax": 0.13
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "text_layer",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "The survey received responses from forty participants.",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.16,
+            "xmax": 0.92,
+            "ymax": 0.2
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "text_layer",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "a",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.22,
+            "xmax": 0.1,
+            "ymax": 0.24
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "text_layer",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "b",
+          "bbox": {
+            "xmin": 0.11,
+            "ymin": 0.22,
+            "xmax": 0.13,
+            "ymax": 0.24
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "text_layer",
+          "raw_type": null,
+          "truncated": false
+        }
+      ]
+    }
+  ],
+  "parser": "mtai/member-parse",
+  "parser_version": null,
+  "warnings": [
+    "page 0: no text recognised on this page",
+    "page 1: text layer read with low confidence (6 of 8 elements are fragments of 3 characters or fewer)"
+  ]
+}

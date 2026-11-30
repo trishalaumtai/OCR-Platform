@@ -1,0 +1,115 @@
+{
+  "document_name": "sample-quality-warnings.pdf",
+  "page_count": 2,
+  "mode_used": "auto",
+  "job_id": "mock-quality-0001",
+  "pages": [
+    {
+      "page_number": 0,
+      "text_layer_available": false,
+      "trimmed": null,
+      "quality": "review",
+      "elements": [
+        {
+          "type": "Title",
+          "text": "Monthly Rainfall Report",
+          "bbox": {
+            "xmin": 0.1,
+            "ymin": 0.05,
+            "xmax": 0.9,
+            "ymax": 0.1
+          },
+          "description": "",
+          "confidence": 0.94,
+          "image_url": null,
+          "ocr_source": "nemoretriever-ocr",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "Rainfall was recorded at three weather stations during March.",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.13,
+            "xmax": 0.92,
+            "ymax": 0.18
+          },
+          "description": "",
+          "confidence": 0.88,
+          "image_url": null,
+          "ocr_source": "nemoretriever-ocr",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "Station B data may be incornplete due to a sensor fault.",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.19,
+            "xmax": 0.92,
+            "ymax": 0.23
+          },
+          "description": "",
+          "confidence": 0.61,
+          "image_url": null,
+          "ocr_source": "nemoretriever-ocr",
+          "raw_type": "Footnote",
+          "truncated": false
+        }
+      ]
+    },
+    {
+      "page_number": 1,
+      "text_layer_available": false,
+      "trimmed": {
+        "rule": "R2",
+        "mode": "cut",
+        "runs": 1,
+        "element_index": 1
+      },
+      "quality": "review",
+      "elements": [
+        {
+          "type": "Section-header",
+          "text": "Daily Readings",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.05,
+            "xmax": 0.5,
+            "ymax": 0.08
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Table",
+          "text": "\\begin{tabular}{|l|r|}\n\\hline\nDay & Rainfall (mm) \\\\\n\\hline\n1 & 4.2 \\\\\n2 & 0.0 \\\\",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.1,
+            "xmax": 0.8,
+            "ymax": 0.55
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": true
+        }
+      ]
+    }
+  ],
+  "parser": "mtai/member-parse",
+  "parser_version": "mock-fixture@00000000",
+  "warnings": [
+    "page 0: nemotron-parse failed (nemotron-parse request failed: ConnectError); used nemoretriever-ocr fallback",
+    "page 1: output trimmed by degeneracy guard (R2); output cut, content after it is missing"
+  ]
+}

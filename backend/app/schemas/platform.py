@@ -1,0 +1,131 @@
+"""The platform's own API shapes, returned to the browser.
+
+The OCR result itself is passed through unchanged (``result``). Around it we add
+an envelope that says where the result came from, so the UI can never mistake a
+simulated result for a real recognition of the uploaded document.
+"""
+
+from __future__ import annotations
+
+from enum import Enum
+from typing import Literal
+
+from pydantic import BaseModel
+
+from .ocr_service import Engine, Mode, OcrResult
+
+OcrSourceMode = Literal["mock", "live"]
+
+# Which results view the review page opens on.
+ResultView = Literal["document", "text", "tables"]
+# Export formats, planned for Week 2. The first one listed for a goal is its default.
+ExportFormat = Literal["docx", "txt", "xlsx", "csv", "md", "json"]
+
+
+class ExtractionGoal(str, Enum):
+    """What the client wants from the document, in their terms. The platform maps it to OCR settings."""
+
+    editable_copy = "editable_copy"
+    text_only = "text_only"
+    tables = "tables"
+    accessible = "accessible"
+
+
+class MockScenario(str, Enum):
+    """Which predefined fixture mock mode returns. Development only; ignored in live mode."""
+
+    standard = "standard"
+    multi_page = "multi_page"
+    table = "table"
+    formula = "formula"
+    pictures = "pictures"
+    quality_warnings = "quality_warnings"
+    empty = "empty"
+    failure = "failure"
+
+
+class ServiceOptions(BaseModel):
+    """The options actually forwarded to the OCR service.
+
+    ``mode`` and ``engine`` are ``None`` unless an expert overrode them. ``None`` means
+    "not sent": the OCR service then uses its own configured defaults, which are tuned
+    by whoever operates the service against their measurements.
+    """
+
+    mode: Mode | None = None
+    engine: Engine | None = None
+    describe_pictures: bool
+    include_crops: bool
+
+
+class ExpertOverrides(BaseModel):
+    """Optional low-level options. Only accepted when EXPERT_MODE=true on the backend."""
+
+    mode: Mode | None = None
+    engine: Engine | None = None
+    describe_pictures: bool | None = None
+    include_crops: bool | None = None
+
+    def is_empty(self) -> bool:
+        return all(value is None for value in self.model_dump().values())
+
+
+class UploadedFileInfo(BaseModel):
+    filename: str
+    content_type: str | None
+    size_bytes: int
+    detected_format: str
+
+
+class ProcessDocumentResponse(BaseModel):
+    """Body of ``POST /api/ocr/process``. Identical shape in mock and live mode."""
+
+    source: OcrSourceMode
+    simulated: bool
+    notice: str | None = None
+    mock_scenario: MockScenario | None = None
+    goal: ExtractionGoal
+    options: ServiceOptions
+    expert_overrides_used: bool = False
+    uploaded_file: UploadedFileInfo
+    result: OcrResult
+
+
+class HealthResponse(BaseModel):
+    status: Literal["ok"]
+    service: str
+    version: str
+    environment: str
+    ocr_mode: OcrSourceMode
+    live_service_configured: bool
+    live_service_auth_configured: bool
+
+
+class GoalInfo(BaseModel):
+    id: ExtractionGoal
+    label: str
+    description: str
+    result_view: ResultView
+    export_formats: list[ExportFormat]
+
+
+class MockScenarioInfo(BaseModel):
+    id: MockScenario
+    label: str
+    description: str
+
+
+class OcrCapabilities(BaseModel):
+    """Body of ``GET /api/ocr/options``: what the upload form may offer."""
+
+    ocr_mode: OcrSourceMode
+    supported_extensions: list[str]
+    max_upload_mb: int
+    goals: list[GoalInfo]
+    default_goal: ExtractionGoal
+    # Expert options are listed only when EXPERT_MODE=true; otherwise these lists are empty.
+    expert_mode: bool
+    modes: list[Mode]
+    engines: list[Engine]
+    # Listed only in mock mode with APP_ENV=development.
+    mock_scenarios: list[MockScenarioInfo]

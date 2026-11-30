@@ -1,0 +1,195 @@
+{
+  "document_name": "sample-multi-page.pdf",
+  "page_count": 3,
+  "mode_used": "auto",
+  "job_id": "mock-multipage-0001",
+  "pages": [
+    {
+      "page_number": 0,
+      "text_layer_available": true,
+      "trimmed": null,
+      "quality": "ok",
+      "elements": [
+        {
+          "type": "Title",
+          "text": "Introduction to Renewable Energy",
+          "bbox": {
+            "xmin": 0.1,
+            "ymin": 0.06,
+            "xmax": 0.9,
+            "ymax": 0.11
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "text_layer",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "Renewable energy comes from sources that are naturally replenished, such as sunlight, wind and flowing water.",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.15,
+            "xmax": 0.92,
+            "ymax": 0.22
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "text_layer",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "This chapter introduces the three most widely deployed technologies.",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.23,
+            "xmax": 0.92,
+            "ymax": 0.27
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "text_layer",
+          "raw_type": null,
+          "truncated": false
+        }
+      ]
+    },
+    {
+      "page_number": 1,
+      "text_layer_available": true,
+      "trimmed": null,
+      "quality": "ok",
+      "elements": [
+        {
+          "type": "Section-header",
+          "text": "Solar Power",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.06,
+            "xmax": 0.4,
+            "ymax": 0.09
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "text_layer",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "Photovoltaic panels convert sunlight directly into electricity using semiconductor cells.",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.1,
+            "xmax": 0.92,
+            "ymax": 0.16
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "text_layer",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Section-header",
+          "text": "Wind Power",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.2,
+            "xmax": 0.4,
+            "ymax": 0.23
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "text_layer",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "Wind turbines convert the kinetic energy of moving air into rotational energy and then electricity.",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.24,
+            "xmax": 0.92,
+            "ymax": 0.3
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "text_layer",
+          "raw_type": null,
+          "truncated": false
+        }
+      ]
+    },
+    {
+      "page_number": 2,
+      "text_layer_available": true,
+      "trimmed": null,
+      "quality": "ok",
+      "elements": [
+        {
+          "type": "Section-header",
+          "text": "Hydroelectric Power",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.06,
+            "xmax": 0.48,
+            "ymax": 0.09
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "text_layer",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "Hydroelectric plants use the flow of water through turbines to generate electricity.",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.1,
+            "xmax": 0.92,
+            "ymax": 0.16
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "text_layer",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "Page 3",
+          "bbox": {
+            "xmin": 0.46,
+            "ymin": 0.95,
+            "xmax": 0.54,
+            "ymax": 0.97
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": "Page-footer",
+          "truncated": false
+        }
+      ]
+    }
+  ],
+  "parser": "mtai/member-parse",
+  "parser_version": "mock-fixture@00000000",
+  "warnings": []
+}

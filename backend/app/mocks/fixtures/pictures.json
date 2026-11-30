@@ -1,0 +1,133 @@
+{
+  "document_name": "sample-pictures.png",
+  "page_count": 1,
+  "mode_used": "auto",
+  "job_id": "mock-pictures-0001",
+  "pages": [
+    {
+      "page_number": 0,
+      "text_layer_available": false,
+      "trimmed": null,
+      "quality": "ok",
+      "elements": [
+        {
+          "type": "Title",
+          "text": "Life Cycle of a Butterfly",
+          "bbox": {
+            "xmin": 0.1,
+            "ymin": 0.04,
+            "xmax": 0.9,
+            "ymax": 0.09
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Picture",
+          "text": "",
+          "bbox": {
+            "xmin": 0.1,
+            "ymin": 0.12,
+            "xmax": 0.55,
+            "ymax": 0.42
+          },
+          "description": "A circular diagram showing four stages of a butterfly's life cycle: egg, caterpillar, chrysalis and adult butterfly, connected by arrows.",
+          "confidence": null,
+          "image_url": "/media/mock-pictures-0001/picture_0.png",
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Caption",
+          "text": "Figure 1: The four stages of metamorphosis",
+          "bbox": {
+            "xmin": 0.1,
+            "ymin": 0.43,
+            "xmax": 0.55,
+            "ymax": 0.46
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Picture",
+          "text": "Days\nLength (cm)",
+          "bbox": {
+            "xmin": 0.6,
+            "ymin": 0.12,
+            "xmax": 0.92,
+            "ymax": 0.42
+          },
+          "description": "A line chart of caterpillar length in centimetres against days, rising steadily over two weeks.",
+          "confidence": null,
+          "image_url": "/media/mock-pictures-0001/picture_1.png",
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Caption",
+          "text": "Figure 2: Caterpillar growth over 14 days",
+          "bbox": {
+            "xmin": 0.6,
+            "ymin": 0.43,
+            "xmax": 0.92,
+            "ymax": 0.46
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Picture",
+          "text": "",
+          "bbox": {
+            "xmin": 0.1,
+            "ymin": 0.52,
+            "xmax": 0.4,
+            "ymax": 0.75
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": "/media/mock-pictures-0001/picture_2.png",
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "A butterfly goes through complete metamorphosis, changing form at each stage.",
+          "bbox": {
+            "xmin": 0.45,
+            "ymin": 0.55,
+            "xmax": 0.92,
+            "ymax": 0.62
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        }
+      ]
+    }
+  ],
+  "parser": "mtai/member-parse",
+  "parser_version": "mock-fixture@00000000",
+  "warnings": [
+    "page 0: 1 picture caption(s) failed"
+  ]
+}
