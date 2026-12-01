@@ -23,7 +23,7 @@ router = APIRouter(prefix="/ocr", tags=["ocr"])
 
 _ERROR_RESPONSES = {
     413: {"description": "File larger than MAX_UPLOAD_MB"},
-    422: {"description": "Unsupported, empty or mislabelled file, invalid option, or expert options while disabled"},
+    422: {"description": "Unsupported, empty, mislabelled or damaged file, invalid option, or expert options while disabled"},
     502: {"description": "The OCR service failed (or a simulated failure in mock mode)"},
     503: {"description": "Live mode without OCR_SERVICE_URL, or the service is unreachable"},
     504: {"description": "The OCR service timed out"},
@@ -38,9 +38,9 @@ async def ocr_options(settings: Settings = Depends(get_settings)) -> OcrCapabili
         max_upload_mb=settings.max_upload_mb,
         goals=goal_catalogue(),
         default_goal=DEFAULT_GOAL,
-        expert_mode=settings.expert_mode,
-        modes=list(Mode) if settings.expert_mode else [],
-        engines=list(Engine) if settings.expert_mode else [],
+        expert_mode=settings.expert_options_enabled,
+        modes=list(Mode) if settings.expert_options_enabled else [],
+        engines=list(Engine) if settings.expert_options_enabled else [],
         mock_scenarios=scenario_catalogue() if settings.mock_scenarios_enabled else [],
     )
 
@@ -71,11 +71,11 @@ async def process(
     overrides = ExpertOverrides(
         mode=mode, engine=engine, describe_pictures=describe_pictures, include_crops=include_crops
     )
-    if not overrides.is_empty() and not settings.expert_mode:
+    if not overrides.is_empty() and not settings.expert_options_enabled:
         raise PlatformError(
             422,
             "expert_options_disabled",
-            "Low-level OCR options are disabled. Choose a goal instead, or set EXPERT_MODE=true on the backend.",
+            "Advanced OCR settings are disabled on this server. Choose a goal instead, or set EXPERT_MODE=true on the backend.",
         )
     validated = await validate_upload(document, settings.max_upload_bytes)
     return await process_document(

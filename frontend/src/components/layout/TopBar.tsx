@@ -9,7 +9,7 @@ interface TopBarProps {
 
 export function TopBar({ status, onRetry }: TopBarProps) {
   return (
-    <header className="flex h-14 shrink-0 items-center justify-end gap-3 border-b border-slate-200 bg-white px-6">
+    <header className="flex h-14 shrink-0 items-center justify-end gap-2 border-b border-slate-200 bg-white px-3 sm:gap-3 sm:px-6">
       {status.state === 'online' && <IntegrationModeBadge status={status} />}
 
       <div
@@ -25,12 +25,15 @@ export function TopBar({ status, onRetry }: TopBarProps) {
         )}
         {status.state === 'online' && (
           <>
-            <StatusDot tone="success" /> Backend connected
+            <StatusDot tone="success" /> <span className="hidden sm:inline">Backend connected</span>
+            <span className="sm:hidden">Online</span>
           </>
         )}
         {status.state === 'offline' && (
           <>
-            <StatusDot tone="danger" /> Backend unavailable
+            <StatusDot tone="danger" />{' '}
+            <span className="hidden sm:inline">Backend unavailable</span>
+            <span className="sm:hidden">Offline</span>
             <button
               type="button"
               onClick={onRetry}
@@ -51,11 +54,11 @@ function IntegrationModeBadge({ status }: { status: Extract<BackendStatus, { sta
   if (ocr_mode === 'mock') {
     return (
       <span
-        className="flex items-center gap-1.5 rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1 text-sm font-medium text-amber-800"
+        className="flex items-center gap-1.5 rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1 text-sm font-medium whitespace-nowrap text-amber-800"
         title="OCR results are predefined samples. No document is actually recognised."
       >
         <FlaskConical className="size-4" aria-hidden />
-        Mock mode · simulated OCR
+        Mock<span className="hidden sm:inline"> mode · simulated OCR</span>
       </span>
     )
   }

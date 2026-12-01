@@ -71,7 +71,8 @@ class LiveOcrClient:
             params["mode"] = options.mode.value
         if options.engine is not None:
             params["engine"] = options.engine.value
-        files = {"document": (document.filename, document.data, document.content_type or "application/octet-stream")}
+        # The canonical type of the detected content, not whatever the browser claimed.
+        files = {"document": (document.filename, document.data, document.media_type)}
 
         try:
             async with httpx.AsyncClient(

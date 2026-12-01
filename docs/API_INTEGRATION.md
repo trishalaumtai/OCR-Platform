@@ -135,8 +135,10 @@ Never includes the service URL or key, only whether they are set. Does not conta
 
 ### `GET /api/ocr/options`
 
-Supported extensions, `max_upload_mb`, allowed `modes` and `engines`, default options, and (mock mode
-only) the list of `mock_scenarios` with labels and descriptions. Used to build the upload form.
+Supported extensions, `max_upload_mb`, the `goals` (id, label, description, `result_view`,
+`export_formats`, and the goal's `describe_pictures`/`include_crops`) and `default_goal`, `expert_mode`,
+the allowed `modes` and `engines` (empty unless Advanced settings are enabled), and the `mock_scenarios`
+(empty unless mock mode and `APP_ENV=development`). Used to build the upload form.
 
 ### `POST /api/ocr/process`
 
@@ -145,11 +147,39 @@ only) the list of `mock_scenarios` with labels and descriptions. Used to build t
 | Field | Default | Notes |
 |---|---|---|
 | `document` | required | One file, same formats as the service |
-| `mode` | `auto` | Forwarded as `?mode=` |
-| `engine` | `auto` | Forwarded as `?engine=` |
-| `describe_pictures` | `true` | Forwarded |
-| `include_crops` | `false` | Forwarded |
-| `mock_scenario` | `standard` | Mock mode only: `standard`, `multi_page`, `table`, `formula`, `pictures`, `quality_warnings`, `empty`, `failure`. Ignored in live mode |
+| `goal` | `editable_copy` | `editable_copy`, `text_only`, `tables`, `accessible`. The platform turns it into service options (table below) |
+| `mock_scenario` | `standard` | Mock mode with `APP_ENV=development` only: `standard`, `multi_page`, `table`, `formula`, `pictures`, `quality_warnings`, `empty`, `failure`. Ignored otherwise |
+| `mode`, `engine`, `describe_pictures`, `include_crops` | — | **Advanced settings.** Accepted when enabled (`APP_ENV=development` by default, or `EXPERT_MODE=true`); otherwise `422 expert_options_disabled`. Override the goal's choice. Values exactly as the service's: `mode` ∈ `auto`, `force_ocr`, `text_layer`; `engine` ∈ `auto`, `nemotron-parse`, `nemoretriever-ocr` |
+
+The browser only sends the advanced fields the user changed. Fields the platform never sends to the
+service: `async` (always `false`; job polling is not built) and `webhook_url`.
+
+#### File validation (`backend/app/services/file_service.py`), in order
+
+| Check | Rule | Error |
+|---|---|---|
+| Extension | `.pdf .jpg .jpeg .png .bmp .tif .tiff .webp` (the service's list) | `422 unsupported_file_type` |
+| Declared MIME type | Must match the extension, or be generic (`application/octet-stream`, empty, ...) | `422 media_type_mismatch` |
+| Size | ≤ `MAX_UPLOAD_MB` (default 100 MB, the service's default). Checked from the parsed upload's size first, then while reading in 1 MB chunks | `413 file_too_large` |
+| Empty | > 0 bytes | `422 empty_file` |
+| Magic bytes | The first bytes must be the format the extension claims | `422 file_content_mismatch` |
+| Structure | PNG has an `IHDR` header; JPEG has a marker; BMP has a valid info-header size; TIFF ≥ 8 bytes; WebP has a `VP8`/`VP8L`/`VP8X` chunk; PDF contains at least one object | `422 file_damaged` |
+
+What is **not** checked: whether the document actually decodes (a password-protected or truncated PDF
+can pass). The OCR service decodes it and answers `422` (mapped to `ocr_service_rejected_document`).
+The frontend preview warns about password-protected and damaged PDFs before upload.
+
+The frontend repeats the extension, empty, size and magic-byte checks for instant feedback
+(`frontend/src/utils/fileValidation.ts`); the backend never relies on them.
+
+How a goal becomes service options (`backend/app/services/processing_policy.py`):
+
+| Goal | `describe_pictures` | `include_crops` | `mode` / `engine` |
+|---|---|---|---|
+| `editable_copy` | false | true | not sent: the service's configured defaults apply |
+| `text_only` | false | false | not sent |
+| `tables` | false | false | not sent |
+| `accessible` | true | true | not sent |
 
 `200` → `ProcessDocumentResponse`:
 
@@ -159,8 +189,10 @@ only) the list of `mock_scenarios` with labels and descriptions. Used to build t
   "simulated": true | false,
   "notice": "..." | null,
   "mock_scenario": "table" | null,
+  "goal": "tables",
+  "options": {"mode": null, "engine": null, "describe_pictures": false, "include_crops": false},
+  "expert_overrides_used": false,
   "uploaded_file": {"filename": "scan.pdf", "content_type": "application/pdf", "size_bytes": 1234, "detected_format": "pdf"},
-  "options": {"mode": "auto", "engine": "auto", "describe_pictures": true, "include_crops": false},
   "result": { /* OcrResult, exactly as in §1.4 */ }
 }
 ```
@@ -172,8 +204,11 @@ Errors: `{"error": {"code", "message", "simulated"}}`.
 | 413 | `file_too_large` | Over `MAX_UPLOAD_MB` (or rejected by the service as too large) |
 | 422 | `unsupported_file_type` | Extension not accepted |
 | 422 | `empty_file` | Zero bytes |
+| 422 | `media_type_mismatch` | Declared MIME type contradicts the extension |
 | 422 | `file_content_mismatch` | File content does not match its extension |
-| 422 | `invalid_request` | Missing file or invalid option value |
+| 422 | `file_damaged` | Header or structure missing (truncated or fake file) |
+| 422 | `invalid_request` | Missing file or invalid option value (e.g. unknown goal) |
+| 422 | `expert_options_disabled` | `mode`/`engine`/picture options sent while Advanced settings are disabled |
 | 422 | `ocr_service_rejected_document` | Live: the service returned 422 (e.g. undecodable) |
 | 501 | `async_job_not_supported` | Live: the service returned a `202` job handle (not handled yet) |
 | 502 | `ocr_service_failed` | Service 5xx (in mock mode: the `failure` scenario, with `simulated: true`) |
@@ -182,6 +217,20 @@ Errors: `{"error": {"code", "message", "simulated"}}`.
 | 503 | `live_service_not_configured` | `OCR_MOCK_MODE=false` but `OCR_SERVICE_URL` is empty |
 | 503 | `ocr_service_unreachable` | Connection to the service failed |
 | 504 | `ocr_service_timeout` | No reply within `OCR_REQUEST_TIMEOUT`, or the service returned 504 |
+| 500 | `internal_error` | Unexpected server error; details are logged, never returned |
+
+Client-side errors (no HTTP status from the backend): `network_error` (backend unreachable), `timeout`
+(no answer within `VITE_PROCESS_TIMEOUT_SECONDS`, default 180 s) and `invalid_response` (a `200` whose
+body is not a `ProcessDocumentResponse`).
+
+#### How the frontend handles responses
+
+- `200` with a valid body: stored in the session; the review page opens. `simulated: true` shows the
+  "Simulated result" banner and the scenario name.
+- Errors: shown on the upload page. Network, timeout, invalid response and 5xx offer **Try again**;
+  file problems (4xx) ask for a different file. A failed run never leaves an old result on screen.
+- The mock `failure` scenario arrives as a normal `502` with `simulated: true` and is titled
+  "Simulated processing failure".
 
 ---
 
@@ -204,6 +253,13 @@ Errors: `{"error": {"code", "message", "simulated"}}`.
 - Fixtures are validated by the tests: each must round-trip through the Pydantic `OcrResult` model with
   no missing or unknown fields, have bboxes in 0..1, and have `confidence` only on `nemoretriever-ocr` elements.
 - Mock results are always labelled `simulated: true` and keep their own `document_name`.
+- The picture options are applied to fixtures as the real service would: without picture descriptions,
+  `description` is `""` and caption-failure warnings are dropped; without crops, `image_url` is `null`.
+  `mode` and `engine` are not simulated.
+- The scenario picker is only available with `APP_ENV=development`; otherwise `standard` is always returned.
+  In live mode the picker is hidden (the backend lists no scenarios) and `mock_scenario` is ignored.
+- `OCR_MOCK_DELAY_SECONDS` (default 0.8 s) makes the loading state visible; the tests set it to 0.
+- The uploaded file is still fully validated in mock mode, so upload errors behave exactly as in live mode.
 - Mock `image_url` values point at `/media/...` paths that do not exist; nothing serves them yet.
 
 ---
@@ -227,18 +283,28 @@ Errors: `{"error": {"code", "message", "simulated"}}`.
 
 | Function | Status |
 |---|---|
-| `POST /ocr` with file + options, Bearer header | Implemented; unit-tested against a fake transport; **not yet run against the real service** |
+| `POST /ocr` with file + options, Bearer header; `mode`/`engine` omitted unless an expert set them | Implemented; unit-tested against a fake transport; **not yet run against the real service** |
 | Timeout / connection error / status mapping, response validation | Implemented and unit-tested |
 | Async jobs (`202`, `GET /ocr/jobs/{id}`) | **Placeholder**: returns `501 async_job_not_supported` |
 | Picture crops (`/media/...`) proxy | Not implemented |
 | `/ocr_batch`, `/v1/models`, service `/health` probe | Not implemented |
 
+### Day 2 changes that affect going live
+
+- The live client now sends the **canonical MIME type** of the detected format (e.g. `image/tiff`)
+  instead of whatever the browser declared.
+- Advanced options are on by default in development. For a client-facing deployment set
+  `APP_ENV=production` (or `EXPERT_MODE=false`) so only goals are offered.
+- The browser waits up to 180 s (`VITE_PROCESS_TIMEOUT_SECONDS`). If `OCR_REQUEST_TIMEOUT` is raised for
+  slow documents, raise this too so the browser does not give up first.
+
 ### Unverified assumptions and open questions
 
 - The service URL and port for the platform's environment (the README documents `:8088` on HGPU122).
 - Whether the deployed instance has `OCR_SERVICE_API_KEY` set (open vs Bearer).
-- The deployed `OCR_DEFAULT_MODE`. The platform always sends `mode` explicitly (default `auto`), so the
-  service default is never used. The service's env example comments that `force_ocr` measured better.
+- The deployed `OCR_DEFAULT_MODE`. The platform does **not** send `mode`, so this service setting decides
+  how every client document is read. The service's env example comments that `force_ocr` measured
+  better on its textbooks; the supervisor should confirm the value for the platform's documents.
 - Real-world latency for `describe_pictures=true` on multi-page documents vs the 120 s platform timeout.
 - `webhook_url` is not used; the platform would need a reachable callback URL.
-- Whether the platform should send `engine` at all, or leave engine choice to the service.
+- Whether the service will gain form fields, checkboxes or a language option; the goals would then be extended.

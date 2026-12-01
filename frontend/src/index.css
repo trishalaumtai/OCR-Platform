@@ -15,3 +15,23 @@ body,
 body {
   @apply bg-slate-50 text-slate-900 antialiased;
 }
+
+/* Indeterminate progress bar: "working", without inventing a percentage. */
+@keyframes indeterminate {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}
+
+@utility animate-indeterminate {
+  animation: indeterminate 1.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-indeterminate {
+    animation-duration: 4s;
+  }
+}

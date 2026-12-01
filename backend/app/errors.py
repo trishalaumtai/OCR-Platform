@@ -10,10 +10,15 @@ Every error the frontend receives looks like:
 
 from __future__ import annotations
 
+import logging
+
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
+
+
+log = logging.getLogger(__name__)
 
 
 class PlatformError(Exception):
@@ -31,7 +36,12 @@ def _error_body(code: str, message: str, simulated: bool = False) -> dict:
 
 def register_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(PlatformError)
-    async def _platform_error(_: Request, exc: PlatformError) -> JSONResponse:
+    async def _platform_error(request: Request, exc: PlatformError) -> JSONResponse:
+        # Technical context goes to the server log; the user only sees ``message``.
+        log.info(
+            "request failed",
+            extra={"path": request.url.path, "status": exc.status_code, "code": exc.code, "simulated": exc.simulated},
+        )
         return JSONResponse(status_code=exc.status_code, content=_error_body(exc.code, exc.message, exc.simulated))
 
     @app.exception_handler(RequestValidationError)
@@ -42,6 +52,15 @@ def register_error_handlers(app: FastAPI) -> None:
             field = ".".join(str(p) for p in err.get("loc", ()) if p not in ("body", "query"))
             parts.append(f"{field}: {err.get('msg')}" if field else str(err.get("msg")))
         return JSONResponse(status_code=422, content=_error_body("invalid_request", "; ".join(parts) or "Invalid request"))
+
+    @app.exception_handler(Exception)
+    async def _unexpected_error(request: Request, exc: Exception) -> JSONResponse:
+        # Never send a stack trace to the browser; log it for developers instead.
+        log.exception("unexpected error", extra={"path": request.url.path})
+        return JSONResponse(
+            status_code=500,
+            content=_error_body("internal_error", "Something went wrong on the server. Please try again."),
+        )
 
     @app.exception_handler(StarletteHTTPException)
     async def _http_error(_: Request, exc: StarletteHTTPException) -> JSONResponse:

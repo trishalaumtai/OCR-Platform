@@ -107,6 +107,9 @@ class GoalInfo(BaseModel):
     description: str
     result_view: ResultView
     export_formats: list[ExportFormat]
+    # The picture options this goal sends, so Advanced settings can show "Goal default (on/off)".
+    describe_pictures: bool
+    include_crops: bool
 
 
 class MockScenarioInfo(BaseModel):
@@ -123,7 +126,7 @@ class OcrCapabilities(BaseModel):
     max_upload_mb: int
     goals: list[GoalInfo]
     default_goal: ExtractionGoal
-    # Expert options are listed only when EXPERT_MODE=true; otherwise these lists are empty.
+    # Expert options are listed only when enabled (EXPERT_MODE, default: development only); otherwise empty.
     expert_mode: bool
     modes: list[Mode]
     engines: list[Engine]

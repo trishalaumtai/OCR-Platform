@@ -4,7 +4,7 @@ A web platform for uploading documents, sending them to the existing **Document 
 (`ocr-service-main`), and reviewing the structured results: text, tables, formulas, pictures,
 bounding boxes and page quality flags.
 
-> **Status: Day 1 prototype.** The platform runs in **mock mode**: OCR results are predefined,
+> **Status: Day 2 prototype.** The platform runs in **mock mode**: OCR results are predefined,
 > synthetic sample data. They are **not** a recognition of the file you upload. The real OCR service
 > is not connected yet; that is done later by setting environment variables (see
 > [docs/API_INTEGRATION.md](docs/API_INTEGRATION.md)).
@@ -18,9 +18,9 @@ Browser (React) ──▶ Platform backend (FastAPI, :8000) ──▶ OCR integr
 
 | Part | Tools |
 |---|---|
-| Frontend | React 19, TypeScript 7, Vite 8, Tailwind CSS 4, React Router 8, Lucide icons, native `fetch` |
+| Frontend | React 19, TypeScript 7, Vite 8, Tailwind CSS 4, React Router 8, Lucide icons, PDF.js (`pdfjs-dist`) for PDF previews, native `fetch` |
 | Backend | Python 3.11+ (developed on 3.13), FastAPI, Uvicorn, Pydantic 2, pydantic-settings, HTTPX, python-multipart |
-| Quality | Pytest (backend), oxlint + Prettier + `tsc` (frontend) |
+| Quality | Pytest (backend); Vitest, oxlint, Prettier and `tsc` (frontend) |
 
 ## Prerequisites
 
@@ -57,8 +57,11 @@ cp .env.example .env.local    # optional: defaults to http://localhost:8000/api
 npm run dev                   # http://localhost:5173
 ```
 
-Other scripts: `npm run build` (type-check and production build), `npm run lint`, `npm run format`,
-`npm run format:check`, `npm run typecheck`.
+Other scripts: `npm test` (Vitest unit tests), `npm run build` (type-check and production build),
+`npm run lint`, `npm run format`, `npm run format:check`, `npm run typecheck`.
+
+If you pulled Day 2 onto an existing checkout, run `npm install` again: Day 2 added `pdfjs-dist`
+(PDF previews) and `vitest` (dev only).
 
 Open the app at **http://localhost:5173** (not `127.0.0.1`, unless you add that origin to
 `CORS_ORIGINS` in `backend/.env`).
@@ -78,26 +81,58 @@ Backend (`backend/.env`, see [`backend/.env.example`](backend/.env.example)):
 | `CORS_ORIGINS` | `http://localhost:5173` | Comma-separated browser origins allowed to call the API |
 | `MAX_UPLOAD_MB` | `100` | Upload size limit (matches the service's default) |
 | `OCR_MOCK_DELAY_SECONDS` | `0.8` | Artificial delay in mock mode so the loading state is visible |
+| `EXPERT_MODE` | *(unset)* | Shows **Advanced settings** (mode, engine, picture options) and lets the API accept them. Unset = on when `APP_ENV=development`, off otherwise; `true`/`false` forces it |
 
-Frontend (`frontend/.env.local`): `VITE_API_BASE_URL` (default `http://localhost:8000/api`). Anything
+Frontend (`frontend/.env.local`): `VITE_API_BASE_URL` (default `http://localhost:8000/api`) and
+`VITE_PROCESS_TIMEOUT_SECONDS` (default `180`, how long the browser waits for a result). Anything
 prefixed `VITE_` is bundled into the browser code, so never put secrets there.
+
+## Supported documents
+
+| Format | Extensions | Browser preview |
+|---|---|---|
+| PDF | `.pdf` | Yes: page by page (PDF.js), with page navigation and zoom |
+| JPEG | `.jpg`, `.jpeg` | Yes, with zoom |
+| PNG | `.png` | Yes, with zoom |
+| BMP | `.bmp` | Yes, with zoom |
+| WebP | `.webp` | Yes, with zoom |
+| TIFF | `.tif`, `.tiff` | Safari only. Other browsers show a file information card; the file **can still be processed** |
+
+One document at a time, up to **100 MB** (`MAX_UPLOAD_MB`, matching the OCR service's default). These are
+exactly the formats the OCR service accepts (`ocr-service-main/docs/CONTRACT.md` §2.1).
+
+A file is checked twice: in the browser for instant feedback, and again on the backend, which also
+checks the declared MIME type and the file's actual content. Messages are plain language, e.g.
+*"This file format is not supported"*, *"The selected file exceeds the maximum allowed size of 100 MB"*,
+*"The selected file is empty"*, *"The document could not be opened"*.
+
+The preview shows the original file exactly as selected; nothing is altered (no contrast, deskew or other
+image clean-up) and the same original bytes are what gets sent for processing.
 
 ## Trying mock OCR processing
 
 1. Start the backend and the frontend.
 2. Open <http://localhost:5173>. The header should show **Backend connected** and **Mock mode · simulated OCR**.
-3. Drag in (or browse for) a PDF, JPG/JPEG, PNG, BMP, TIF/TIFF or WebP file. Use a synthetic or non-sensitive file.
-4. Optionally pick a processing mode, advanced options, and a **Mock scenario**:
-   standard text, multi-page, table, formulas, pictures and captions, quality warnings, empty/partial,
-   or a processing failure.
-5. Click **Process document**. You are taken to **Document review**, which shows the original file on
-   the left and the simulated result on the right, clearly labelled as simulated.
+3. Drag in (or browse for) a document. Use a synthetic or non-sensitive file. The file card shows its
+   name, type and size, with **Replace** and **Remove** (you can also drop a new file on the card).
+4. Check the **preview**: page through a PDF, zoom in and out, or press **Fit**.
+5. Choose **what you need from the document**: *Editable copy* (recommended), *Just the text*,
+   *Tables to a spreadsheet* or *Accessible version*. No OCR knowledge is needed.
+6. Optional, development only: open **Advanced settings** to override the OCR service's reading mode,
+   engine or picture options, and use the **Development only · mock scenario** box to pick which
+   sample result comes back: standard text, multi-page, table, formulas, pictures and captions,
+   quality warnings, empty/partial, or a processing failure.
+7. Click **Process document**. A progress bar shows while the backend works (you can **Cancel**). On
+   success the review page opens: the original file on the left, the simulated result on the right,
+   clearly labelled as simulated. On failure the error stays on the upload page with **Try again**.
+8. **Back to upload** keeps your file, settings and result. Selecting a different file clears the old
+   result. Everything is kept in memory only: refreshing the browser starts a new, empty session.
 
 From the command line:
 
 ```bash
 curl -X POST http://localhost:8000/api/ocr/process \
-  -F "document=@sample.pdf" -F "mode=auto" -F "mock_scenario=table"
+  -F "document=@sample.pdf" -F "goal=tables" -F "mock_scenario=table"
 ```
 
 ## Project layout
@@ -111,7 +146,8 @@ ocr-platform/
 │   │   ├── errors.py            PlatformError + one JSON error shape
 │   │   ├── dependencies.py      shared settings / OCR client for routes
 │   │   ├── routes/              health.py, ocr.py  (thin HTTP handlers)
-│   │   ├── services/            file_service.py, ocr_client.py, mock_ocr.py, live_ocr.py
+│   │   ├── services/            file_service.py, processing_policy.py, document_processing.py,
+│   │   │                        ocr_client.py, mock_ocr.py, live_ocr.py
 │   │   ├── schemas/             ocr_service.py (service contract), platform.py (our API)
 │   │   └── mocks/fixtures/      8 synthetic JSON responses
 │   ├── tests/                   pytest suite
@@ -121,14 +157,25 @@ ocr-platform/
 │   ├── src/
 │   │   ├── components/          common/, layout/, upload/, viewer/
 │   │   ├── pages/               UploadPage.tsx, ReviewPage.tsx
-│   │   ├── hooks/               health polling, capabilities, object URLs
-│   │   ├── context/             in-memory session (current file + result)
+│   │   ├── hooks/               health polling, capabilities, object URLs, PDF loading, drag and drop
+│   │   ├── context/             in-memory session: file, settings, status, result (+ reducer)
+│   │   ├── lib/pdf.ts           lazy PDF.js loader (worker bundled locally)
 │   │   ├── services/api.ts      the only module that calls the backend
 │   │   ├── types/ocr.ts         TypeScript mirror of the API contract
-│   │   └── utils/format.ts
+│   │   └── utils/               formatting, file validation, zoom maths (+ *.test.ts)
 │   └── .env.example
 └── docs/                        ARCHITECTURE.md, API_INTEGRATION.md, DEVELOPMENT_LOG.md
 ```
+
+## Known limitations (Day 2)
+
+- Mock mode only: the real OCR service has not been connected (by design, until the supervisor provides it).
+- Results live in memory: a browser refresh clears the current document and result.
+- TIFF previews work only in Safari; other browsers show a file card instead.
+- The platform does not decode documents itself, so a password-protected or truncated PDF passes the
+  backend's checks. The preview warns about these; the real OCR service will reject them.
+- Live mode: PDFs over 10 pages become asynchronous jobs on the OCR service; job polling is not built yet.
+- No export, editing, bounding-box overlay or history yet (Week 2 and later).
 
 ## Documentation
 

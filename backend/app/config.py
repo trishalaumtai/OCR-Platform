@@ -40,9 +40,10 @@ class Settings(BaseSettings):
 
     max_upload_mb: int = Field(default=100, gt=0)
 
-    # Show low-level OCR options (mode, engine, picture flags) in the UI and accept them in the API.
-    # Off for clients; turn on for testing or benchmarking the OCR service.
-    expert_mode: bool = False
+    # Show low-level OCR options (mode, engine, picture flags) in the UI's "Advanced settings"
+    # and accept them in the API. Unset = on in development, off otherwise, so clients never see
+    # OCR jargon unless someone opts in. Set true/false to force it either way.
+    expert_mode: bool | None = None
 
     # Kept as a plain string: pydantic-settings would otherwise expect JSON for a list.
     cors_origins: str = "http://localhost:5173"
@@ -77,6 +78,10 @@ class Settings(BaseSettings):
     @property
     def is_development(self) -> bool:
         return self.app_env.strip().lower() == "development"
+
+    @property
+    def expert_options_enabled(self) -> bool:
+        return self.is_development if self.expert_mode is None else self.expert_mode
 
     @property
     def mock_scenarios_enabled(self) -> bool:

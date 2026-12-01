@@ -95,6 +95,8 @@ def goal_catalogue() -> list[GoalInfo]:
             description=policy.description,
             result_view=policy.result_view,
             export_formats=list(policy.export_formats),
+            describe_pictures=policy.describe_pictures,
+            include_crops=policy.include_crops,
         )
         for goal, policy in GOAL_POLICIES.items()
     ]

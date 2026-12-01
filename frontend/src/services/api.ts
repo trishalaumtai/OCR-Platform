@@ -88,14 +88,42 @@ export interface ProcessDocumentRequest {
   goal: ExtractionGoal
   /** Development only. */
   mockScenario?: MockScenario
-  /** Only when the backend has EXPERT_MODE=true. */
+  /** Only when the backend enables Advanced settings. */
   expert?: ExpertOverrides
 }
 
-export function processDocument(
+export interface ProcessDocumentOptions {
+  /** Abort from outside, e.g. the user pressed Cancel. Rejects with an AbortError. */
+  signal?: AbortSignal
+  /** Give up after this many milliseconds. Rejects with ApiError code 'timeout'. */
+  timeoutMs?: number
+}
+
+/** Seconds to wait for /ocr/process. Longer than the backend's own OCR timeout (120 s) so its 504 arrives first. */
+export const PROCESS_TIMEOUT_MS =
+  (Number(import.meta.env.VITE_PROCESS_TIMEOUT_SECONDS) || 180) * 1000
+
+/** A light structural check, so a broken backend response fails here with a clear message, not deep in the UI. */
+export function isProcessDocumentResponse(body: unknown): body is ProcessDocumentResponse {
+  if (typeof body !== 'object' || body === null) return false
+  const b = body as Partial<ProcessDocumentResponse>
+  return (
+    (b.source === 'mock' || b.source === 'live') &&
+    typeof b.simulated === 'boolean' &&
+    typeof b.uploaded_file?.filename === 'string' &&
+    typeof b.result === 'object' &&
+    b.result !== null &&
+    typeof b.result.page_count === 'number' &&
+    Array.isArray(b.result.pages) &&
+    Array.isArray(b.result.warnings) &&
+    b.result.pages.every((page) => Array.isArray(page?.elements))
+  )
+}
+
+export async function processDocument(
   file: File,
   { goal, mockScenario, expert }: ProcessDocumentRequest,
-  signal?: AbortSignal,
+  { signal, timeoutMs }: ProcessDocumentOptions = {},
 ): Promise<ProcessDocumentResponse> {
   const form = new FormData()
   form.append('document', file)
@@ -104,6 +132,47 @@ export function processDocument(
   for (const [key, value] of Object.entries(expert ?? {})) {
     if (value !== undefined) form.append(key, String(value))
   }
-  // No Content-Type header: the browser sets multipart/form-data with the boundary itself.
-  return request<ProcessDocumentResponse>('/ocr/process', { method: 'POST', body: form, signal })
+
+  // One controller aborted by either the caller's signal or our timer.
+  const controller = new AbortController()
+  const forwardAbort = () => controller.abort()
+  if (signal?.aborted) controller.abort()
+  signal?.addEventListener('abort', forwardAbort)
+  let timedOut = false
+  const timer =
+    timeoutMs === undefined
+      ? undefined
+      : setTimeout(() => {
+          timedOut = true
+          controller.abort()
+        }, timeoutMs)
+
+  try {
+    // No Content-Type header: the browser sets multipart/form-data with the boundary itself.
+    const body = await request<unknown>('/ocr/process', {
+      method: 'POST',
+      body: form,
+      signal: controller.signal,
+    })
+    if (!isProcessDocumentResponse(body)) {
+      throw new ApiError(
+        200,
+        'invalid_response',
+        'The backend returned a result in an unexpected format.',
+      )
+    }
+    return body
+  } catch (error) {
+    if (timedOut) {
+      throw new ApiError(
+        0,
+        'timeout',
+        `No response after ${Math.round((timeoutMs ?? 0) / 1000)} seconds, so the request was stopped. The server may be busy; please try again.`,
+      )
+    }
+    throw error
+  } finally {
+    clearTimeout(timer)
+    signal?.removeEventListener('abort', forwardAbort)
+  }
 }

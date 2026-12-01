@@ -76,8 +76,9 @@ def test_no_caption_warning_when_pictures_not_described(client):
 @pytest.mark.parametrize(
     "field, value", [("mode", "force_ocr"), ("engine", "nemotron-parse"), ("describe_pictures", "true"), ("include_crops", "false")]
 )
-def test_expert_options_rejected_when_disabled(client, field, value):
-    response = post(client, "a.pdf", SAMPLE_BYTES["pdf"], **{field: value})
+def test_expert_options_rejected_when_disabled(field, value):
+    with TestClient(create_app(make_settings(expert_mode=False))) as client:
+        response = post(client, "a.pdf", SAMPLE_BYTES["pdf"], **{field: value})
     assert response.status_code == 422 and response.json()["error"]["code"] == "expert_options_disabled"
 
 
@@ -170,8 +171,9 @@ def test_options_endpoint(client):
     assert body["supported_extensions"] == ["bmp", "jpeg", "jpg", "pdf", "png", "tif", "tiff", "webp"]
     assert [g["id"] for g in body["goals"]] == ["editable_copy", "text_only", "tables", "accessible"]
     assert body["default_goal"] == "editable_copy"
-    # Low-level options are hidden from clients unless EXPERT_MODE is on.
-    assert body["expert_mode"] is False and body["modes"] == [] and body["engines"] == []
+    # Advanced settings default to on in development (the test settings use APP_ENV=development).
+    assert body["expert_mode"] is True and body["modes"] == ["auto", "force_ocr", "text_layer"]
+    assert body["engines"] == ["auto", "nemotron-parse", "nemoretriever-ocr"]
     assert len(body["mock_scenarios"]) == len(MockScenario)
 
 

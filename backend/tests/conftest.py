@@ -6,12 +6,12 @@ from fastapi.testclient import TestClient
 from app.config import Settings
 from app.main import create_app
 
-# Minimal byte strings that pass the magic-number check for each format.
+# Minimal byte strings that pass the magic-number and structure checks for each format.
 SAMPLE_BYTES = {
-    "pdf": b"%PDF-1.7\n%synthetic test file\n",
-    "png": b"\x89PNG\r\n\x1a\n" + b"\x00" * 32,
+    "pdf": b"%PDF-1.7\n1 0 obj\n<< >>\nendobj\n%%EOF\n",
+    "png": b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\x0dIHDR" + b"\x00" * 32,
     "jpeg": b"\xff\xd8\xff\xe0" + b"\x00" * 32,
-    "bmp": b"BM" + b"\x00" * 32,
+    "bmp": b"BM" + b"\x00" * 12 + (40).to_bytes(4, "little") + b"\x00" * 32,
     "tiff": b"II*\x00" + b"\x00" * 32,
     "webp": b"RIFF\x24\x00\x00\x00WEBPVP8 " + b"\x00" * 32,
 }

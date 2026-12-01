@@ -77,6 +77,54 @@ Other decisions are listed in [ARCHITECTURE.md](ARCHITECTURE.md) §6.
 Not tested: the live client against the real OCR service (not available, by design); PDF preview in the
 browser (the automated test used a PNG); Safari/Firefox.
 
+### Change: goal-based processing (approved proposal, 30 Nov)
+
+**Why.** Clients have no OCR background and should not have to choose between "auto", "force OCR"
+or engines. Research into existing products: developer services expose feature switches (Amazon
+Textract: tables, forms, queries, signatures, layout) or model choices (Azure Document Intelligence:
+read, layout, invoice, receipt), while end-user tools (Adobe Acrobat export) ask only what result you
+want and apply OCR automatically. The platform follows the end-user pattern.
+
+**What changed.**
+- Upload page: one question, "What do you need from this document?", with four goals (Editable copy
+  (default), Just the text, Tables to a spreadsheet, Accessible version) and an **Extract** button.
+  The mode, engine and picture options are gone from the client's view.
+- Backend: `processing_policy.py` maps a goal to service options; `document_processing.py` builds the
+  response once for both clients (mock and live now return an `OcrRun`). `mode`/`engine` are no longer
+  sent, so the OCR service's own tuned defaults apply.
+- `EXPERT_MODE` (default off) shows a collapsed *Expert settings* panel and lets the API accept
+  low-level options; otherwise they are rejected with `422 expert_options_disabled`.
+- Mock scenario picker restricted to `APP_ENV=development`; the mock applies picture options to fixtures.
+- Review page: opens on the goal's view (Document, Text with *Copy text*, or Tables rendered as HTML
+  tables); plain-language quality labels and warnings with 1-based page numbers; engine names,
+  confidence, boxes and the original warnings appear only with *Technical details* on.
+- New files: `backend/app/services/{processing_policy,document_processing}.py`,
+  `backend/tests/test_processing_policy.py`; `frontend/src/components/upload/{GoalPicker,ExpertOptionsPanel,MockScenarioSelect}.tsx`,
+  `frontend/src/components/viewer/{ElementBlock,DataTable,TextView,TablesView,WarningsList}.tsx`,
+  `frontend/src/utils/{plainLanguage,latexTable,resultText}.ts`.
+  Removed: `ProcessingOptionsForm.tsx`, `ElementItem.tsx`.
+
+**Defaults chosen for the open review questions** (to confirm later): the service decides the mode;
+the four goals above; the expert panel exists but is off; exports remain Week 2 (each goal already
+lists its formats).
+
+**Not done yet:** a progress screen for documents the service processes as background jobs
+(over 10 pages, live mode only). Mock mode never produces jobs, so this waits for the job-polling work.
+
+**Problem encountered.** For the browser test with expert mode, a second backend could not bind to
+port 8000 because a developer server (`--reload`) was already running there. Vite 8 also refuses a
+second dev server for the same project. The expert run used a separate backend on 8001 and a
+preview build on 5174, both stopped afterwards; the developer's own servers were left untouched.
+
+**Test results.**
+
+| Check | Result |
+|---|---|
+| Backend `pytest` (adds policy tests, goal → options for all four goals, unknown goal, expert options rejected/accepted, scenario picker outside development, mock picture options, live client omitting/forwarding `mode`/`engine`) | **92 passed** |
+| Frontend type-check, oxlint, Prettier, production build | Pass |
+| Headless Chrome, development settings: four goals with recommended default, no OCR jargon on the upload page, expert panel hidden, goal-specific opening views, no descriptions for Editable copy / descriptions for Accessible version, HTML table with caption, "no tables" message, copy-text view, plain quality labels and warnings, technical details on demand, simulated failure, empty review state, backend-down message, only local hosts contacted | **29/29 passed** |
+| Headless Chrome, `EXPERT_MODE=true APP_ENV=production`: expert panel shown, scenario picker hidden, override reported in technical details | **3/3 passed** |
+
 ### Remaining for Day 2
 
 - Commit the Day 1 baseline to Git once reviewed.
@@ -84,4 +132,186 @@ browser (the automated test used a PNG); Safari/Firefox.
 - PDF.js page rendering in the preview (replacing the browser's built-in viewer) as the base for the Week 2 viewer.
 - Page navigation and zoom on the review page.
 - Decide how the review page should behave on reload (today the result lives in memory only).
-- Plan the async-job flow (`202` → poll `/ocr/jobs/{id}`) so documents over 10 pages work in live mode.
+- Plan the async-job flow (`202` → poll `/ocr/jobs/{id}`) with a plain-language progress screen, so
+  documents over 10 pages work in live mode.
+- Confirm with the supervisor: the service's `OCR_DEFAULT_MODE` for client documents, the export
+  formats that matter, and whether a language option or form fields are planned.
+
+---
+
+## Day 2: Tuesday 1 December 2026 (Week 1: document ingestion and processing workflow)
+
+### Objectives
+
+Reliable upload and validation, document preview (PDF page rendering, zoom), understandable processing
+settings that match the OCR service contract, a robust mock processing workflow with clear loading and
+error states, and consistent session state across pages. The real OCR service stays disconnected.
+
+### Day 1 review (start of day)
+
+| Area | Finding |
+|---|---|
+| Baseline | Committed and pushed. 92 backend tests passed; type-check, oxlint, Prettier and build clean |
+| Working well, kept | Mock/live separation with no fallback, goal-based policy, magic-byte validation, chunked size limit, fixtures validated against the contract, simulated labelling, review views |
+| Preview | PDFs used the browser's built-in viewer in an `<iframe>`: no page count, navigation or zoom. Images had no zoom |
+| Upload | No way to replace a file without removing it first; a rejected file also discarded the valid one already selected |
+| State | Upload state lived only in `UploadPage`: going back from Review lost the file and settings; an old result stayed reachable after choosing a new file |
+| Processing | No cancel, no request timeout, no response-shape check, no retry; capability loading failures needed a page reload |
+| Settings | The brief's Advanced settings were hidden behind `EXPERT_MODE=false` |
+| Backend validation | No MIME check; the BMP signature (`BM`) accepts any text file starting with "BM"; the browser's declared content type was forwarded to the service unchecked |
+| Layout | The 240 px sidebar left about 150 px for content on a phone |
+
+Contract re-verified against `ocr-service-main` (`docs/CONTRACT.md` §2.1/2.3, `app/main.py`, `app/config.py`,
+`app/documents.py`): same eight extensions, `OCR_MAX_UPLOAD_MB` default 100, `mode` ∈ auto/force_ocr/text_layer,
+`engine` ∈ auto/nemotron-parse/nemoretriever-ocr, `describe_pictures` default true, `include_crops` default false.
+The service accepts every combination of options; `engine` has no effect on text-layer pages in
+`text_layer` mode, and `mode` only matters for PDFs.
+
+### Completed
+
+- **Upload:** drag and drop (flicker-free, one file at a time), Browse, file card with type, size,
+  **Replace** (button or drop onto the card) and **Remove**. Invalid replacements keep the current file.
+  Client checks now include the file's first bytes. Messages follow the brief's wording.
+- **Backend validation:** declared MIME type (lenient: generic types allowed), early size rejection
+  from the parsed upload size, structure checks (PNG `IHDR`, JPEG marker, BMP info-header size, TIFF
+  length, WebP chunk, PDF object), canonical MIME forwarded to the service, plain-language messages,
+  error logging, and a generic `500 internal_error` that never leaks details.
+- **Preview:** PDF.js (lazy-loaded, local worker) renders one page at a time, with page *n of N*,
+  previous/next, zoom 50–400% and **Fit**; images keep their aspect ratio and are not upscaled; TIFF
+  outside Safari, password-protected PDFs, damaged PDFs and per-page failures are explained. An
+  overlay slot (`renderOverlay`) is ready for Week 2 bounding boxes.
+- **Settings:** goals kept as the basic settings. Advanced settings (mode, engine, picture options)
+  are collapsible, start at *Default*, send only changed values, show contract-based hints and context
+  notes, and show each goal's picture defaults (new `describe_pictures`/`include_crops` on `GoalInfo`).
+  Advanced settings are now on by default in development only.
+- **Processing lifecycle:** session moved into the context with a reducer (`idle → ready → processing →
+  completed | failed`), duplicate-click protection, Cancel, 180 s client timeout, response-shape check,
+  retry for retryable errors, dismiss, "processed" notice and **Process again**, warning before closing
+  the tab mid-request, indeterminate progress bar (no fake percentage).
+- **Review page:** "Still processing", failure and empty states; a refresh explanation; **Back to
+  upload**; readable scenario name; message when no pages are returned. The preview there gained
+  paging and zoom.
+- **Responsive:** sidebar collapses to icons below `md`; header badges shorten on phones; settings
+  stack under the preview.
+- **Tests:** a new backend test file and a Vitest suite for pure frontend logic.
+
+### Files created
+
+- Backend: `tests/test_upload_validation.py`.
+- Frontend: `components/upload/ProcessingStatus.tsx`, `components/viewer/{PdfPageCanvas,PreviewToolbar}.tsx`,
+  `context/sessionReducer.ts`, `hooks/{useElementSize,useFileDrop,usePdfDocument,usePdfPage}.ts`,
+  `lib/pdf.ts`, `utils/{fileValidation,fileIdentity,zoom}.ts`, tests `utils/{fileValidation,zoom}.test.ts`,
+  `context/sessionReducer.test.ts`, `services/api.test.ts`.
+
+### Files modified
+
+- Backend: `app/{config,errors}.py`, `app/routes/ocr.py`, `app/schemas/platform.py`,
+  `app/services/{file_service,live_ocr,processing_policy}.py`, `.env.example`,
+  `tests/{conftest,test_ocr_process}.py`.
+- Frontend: `pages/{UploadPage,ReviewPage}.tsx`, `context/{OcrSessionProvider.tsx,ocrSessionContext.ts}`,
+  `components/upload/{FileDropzone,SelectedFileCard,ExpertOptionsPanel,MockScenarioSelect}.tsx`,
+  `components/viewer/DocumentPreview.tsx`, `components/layout/{Sidebar,TopBar}.tsx`,
+  `hooks/useOcrCapabilities.ts`, `services/api.ts`, `types/ocr.ts`, `index.css`, `package.json`,
+  `package-lock.json`, `.env.example`.
+- Docs: `README.md`, `docs/ARCHITECTURE.md`, `docs/API_INTEGRATION.md`, this log.
+
+### Dependencies added
+
+| Package | Kind | Why |
+|---|---|---|
+| `pdfjs-dist` ^6.5 | runtime | PDF page rendering in the preview. Loaded only when a PDF is previewed (separate ~440 KB chunk + local worker) |
+| `vitest` ^5.1 | dev | Unit tests for validation, zoom, the session reducer and response checks |
+
+No backend dependencies were added.
+
+### Bugs fixed
+
+| Bug | Fix |
+|---|---|
+| A rejected file replaced (cleared) the valid selected file | Validation result decides; the current file stays |
+| Old result reachable on the review page after choosing a new file | Reducer clears result and error on every file change |
+| Old result kept after a failed re-run | Starting a run clears the previous result |
+| Going back from Review lost the file and settings | Upload state lives in the session context |
+| Fast double-click could start two requests | In-flight ref guard; the browser test sent three clicks and saw one request |
+| Upload page stuck if the backend was down at load | "Try again" reloads the options |
+| A `.bmp` text file starting with "BM" passed validation | BMP info-header size check |
+| Browser-declared MIME type forwarded to the live service | Canonical type for the detected format |
+| Phone layout unusable (sidebar took 60% of the width) | Icon-only sidebar below `md` |
+
+### Technical decisions
+
+- **PDF.js directly** rather than React-PDF: one dependency, one page rendered at a time, worker
+  bundled from `node_modules` via `?url` (no CDN). PDF.js v6 no longer evaluates code, so the old
+  `isEvalSupported` option no longer exists and was not needed.
+- **Zoom relative to "fit"** (100% = the whole page visible) is easier to understand than physical
+  zoom, because the preview area changes size with the window.
+- **The preview never blocks processing.** Browser decoders differ from the OCR service's (TIFF in
+  Chrome is the obvious case), so the backend and service make the final call.
+- **No PDF/imaging library on the backend.** Decoding is the OCR service's job; the cheap structure checks
+  catch the common truncated/fake cases. Password-protected PDFs therefore pass the backend; the preview
+  warns, and the live service will reject them with `422`.
+- **Advanced settings default:** on in development, off elsewhere. This satisfies the brief without
+  changing what clients see in a production-style deployment. `EXPERT_MODE` still forces it either way.
+- **One "processing" state** instead of separate uploading/processing: `fetch` exposes no upload
+  progress, and the service exposes no processing progress.
+- **Client timeout 180 s**, longer than the backend's 120 s, so the backend's specific `504` usually
+  arrives first.
+
+### Problems encountered
+
+| Problem | Resolution |
+|---|---|
+| `isEvalSupported` type error with PDF.js 6 | Option removed in v6 (no eval); dropped |
+| oxlint's `only-export-components` would flag helpers exported from component files | Helpers moved to `utils/zoom.ts`, `hooks/usePdfPage.ts`, `context/sessionReducer.ts` (also makes them testable) |
+| `Uint8Array<ArrayBufferLike>` not assignable to `BlobPart` under TypeScript 7 in a test | Typed the helper as `Uint8Array<ArrayBuffer>` |
+| Empty `goal` form value is treated by FastAPI as "use the default" | Accepted as correct behaviour; the invalid-value test uses `goal=all` |
+| Puppeteer does not expose multipart bodies that contain files | The browser test checks the backend's echoed `options` in the response instead, which proves the options arrived |
+| The editor's spell-checker extension flags box-drawing and curly-quote characters | Used ASCII in new comments and labels |
+
+### Test results (all run on 1 Dec 2026)
+
+| Check | Result |
+|---|---|
+| Backend `pytest` (Day 1 suite, updated for the new defaults, plus: MIME accepted/rejected, damaged files ×5, structure checks on every sample, size at and over the limit, exact messages, invalid option values, advanced settings on/off/forced, goal picture defaults, options reaching the OCR client unchanged with canonical MIME, generic 500 without leaking details; real network blocked) | **129 passed** |
+| Frontend Vitest (file validation, sniffing, labels, zoom/fit maths, session reducer transitions, retryable errors, response-shape check) | **46 passed** |
+| `tsc -b`, oxlint, Prettier, `vite build` | Pass, no warnings |
+| Built bundle scanned for `OCR_SERVICE_API_KEY`, `OCR_SERVICE_URL`, `Bearer`, CDN hosts | None found |
+| Real files (generated PDF, PNG, JPEG, BMP, WebP, TIFF; encrypted, truncated, renamed, empty, `.docx`) sent to `POST /api/ocr/process` with `curl` | All six formats accepted with the right `detected_format`; renamed/empty/`.docx`/MIME-mismatch rejected with the brief's messages; encrypted and truncated PDFs accepted (documented limitation) |
+| Headless Chrome walkthrough (puppeteer-core from a scratch folder, not a project dependency) against the running dev servers: formats label, disabled button, rejections, PDF canvas drawn, page navigation and limits, zoom +25% and Fit, aspect ratios, no upscaling, replace and invalid replace, JPG/BMP/WebP previews, TIFF card, password and damaged PDF messages, multi-file drop refused, drag-and-drop, advanced settings notes and defaults, Processing state, one request for three clicks, options echoed by the backend, navigation to Review, simulated label, three pages, session kept on Back, stale result cleared by a new file, simulated failure + retry + dismiss, empty scenario, cancel, network failure, invalid response, refresh, phone layout, no console errors, only localhost contacted | **68/68 passed** |
+
+Not tested: the live client against the real service (not available, by design); the 180 s client timeout
+in a browser (logic shared with the tested abort path); Firefox and Safari (Safari's native TIFF preview
+is expected, not verified); very large PDFs (hundreds of pages, near 100 MB).
+
+### Known limitations
+
+- Mock mode only; results are sample data. The live client is unit-tested but has never met the real service.
+- Session lost on refresh (documented in the UI and README).
+- TIFF previews only in Safari.
+- Password-protected and truncated PDFs pass backend validation (no decoding on the platform).
+- Live PDFs over 10 pages become async jobs on the service: `501 async_job_not_supported` until polling exists.
+- Mock picture `image_url`s point nowhere (no crop proxy yet).
+
+### Remaining tasks
+
+- Async job flow (`202` → poll `/ocr/jobs/{id}`), with a `polling` status in the session reducer.
+- Decide whether the review page should warn before leaving when there is a result.
+- Optional: a page-count check for PDFs in live mode, so very long documents get a clear message up front.
+
+### Recommended Day 3 objectives
+
+1. Async job placeholders end to end: platform route `GET /api/ocr/jobs/{id}`, a mock "long document"
+   scenario that returns a job and then a result, and the frontend polling state with a plain-language
+   progress message (no fake percentage).
+2. Start the Week 2 viewer groundwork: link result pages to preview pages (clicking "Page 2" in the
+   result shows page 2 of the PDF), using `DocumentPreview`'s page state.
+3. Picture crop proxy route design (keeps the API key on the backend), with a placeholder image in mock mode.
+4. Cross-browser check (Firefox, Safari) of upload, preview and processing.
+5. Supervisor questions below.
+
+### Questions for the supervisor
+
+- Should a password-protected PDF be blocked before upload, or left to the OCR service to reject?
+- Is `OCR_MAX_UPLOAD_MB` still 100 on the deployed service, and is `OCR_SYNC_MAX_PAGES` still 10?
+- Is it acceptable for Advanced settings to be visible in development by default?
+- The deployed `OCR_DEFAULT_MODE` (still open from Day 1), since the platform does not send `mode` by default.

@@ -104,6 +104,9 @@ export interface GoalInfo {
   description: string
   result_view: ResultView
   export_formats: ExportFormat[]
+  /** The picture options this goal sends (shown as "Goal default" in Advanced settings). */
+  describe_pictures: boolean
+  include_crops: boolean
 }
 
 /** Options actually sent to the OCR service. null = not sent (the service decides). */
@@ -114,7 +117,7 @@ export interface ServiceOptions {
   include_crops: boolean
 }
 
-/** Low-level options; only accepted by the backend when EXPERT_MODE=true. */
+/** Advanced options; only accepted when the backend enables them (development, or EXPERT_MODE=true). */
 export interface ExpertOverrides {
   mode?: OcrMode
   engine?: OcrEngine
@@ -166,7 +169,7 @@ export interface OcrCapabilities {
   max_upload_mb: number
   goals: GoalInfo[]
   default_goal: ExtractionGoal
-  /** When false, modes and engines are empty and the expert panel is hidden. */
+  /** When false, modes and engines are empty and Advanced settings are hidden. */
   expert_mode: boolean
   modes: OcrMode[]
   engines: OcrEngine[]
