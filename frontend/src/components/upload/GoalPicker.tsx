@@ -30,7 +30,7 @@ export function GoalPicker({ goals, value, recommended, onChange, disabled }: Go
           return (
             <label
               key={goal.id}
-              className={`flex cursor-pointer gap-3 rounded-lg border px-3 py-2.5 transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-blue-500/40 ${
+              className={`relative flex cursor-pointer gap-3 rounded-lg border px-3 py-2.5 transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-blue-500/40 ${
                 selected
                   ? 'border-blue-500 bg-blue-50/60'
                   : 'border-slate-200 bg-white hover:border-slate-300'
