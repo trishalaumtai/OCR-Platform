@@ -48,7 +48,7 @@ export function DocumentPreview({
 }: DocumentPreviewProps) {
   if (!file) {
     return (
-      <PreviewMessage className={className} icon={<FileImage className="size-8 text-slate-300" />}>
+      <PreviewMessage className={className} icon={<FileImage className="size-8 text-stone-300" />}>
         Select a document to see a preview.
       </PreviewMessage>
     )
@@ -153,7 +153,7 @@ function PdfPreview({
     return (
       <PreviewMessage
         className={className}
-        icon={<LoaderCircle className="size-6 animate-spin text-slate-400" />}
+        icon={<LoaderCircle className="size-6 animate-spin text-stone-400" />}
       >
         Opening PDF…
       </PreviewMessage>
@@ -195,11 +195,11 @@ function PdfPages({
       <PreviewViewport className={className}>
         {(available) => {
           if (page === 'loading') {
-            return <LoaderCircle className="m-auto size-6 animate-spin text-slate-400" />
+            return <LoaderCircle className="m-auto size-6 animate-spin text-stone-400" />
           }
           if (page === 'error' || renderFailed) {
             return (
-              <p className="m-auto max-w-xs text-center text-sm text-slate-600">
+              <p className="m-auto max-w-xs text-center text-sm text-stone-600">
                 Page {pageIndex + 1} could not be displayed. The rest of the document may still
                 preview, and the file can still be processed.
               </p>
@@ -247,7 +247,7 @@ function PdfError({ reason, className }: { reason: keyof typeof PDF_ERRORS; clas
   const { title, body } = PDF_ERRORS[reason]
   return (
     <PreviewMessage className={className} icon={<FileWarning className="size-8 text-amber-500" />}>
-      <span className="font-medium text-slate-800">{title}</span>
+      <span className="font-medium text-stone-800">{title}</span>
       <span className="max-w-sm">{body}</span>
     </PreviewMessage>
   )
@@ -274,7 +274,7 @@ function PreviewViewport({
     height: Math.max(size.height - PADDING * 2, 0),
   }
   return (
-    <div ref={ref} className={`relative flex overflow-auto bg-slate-100 p-4 ${className}`}>
+    <div ref={ref} className={`relative flex overflow-auto bg-stone-100 p-4 ${className}`}>
       {size.width > 0 && children(available)}
     </div>
   )
@@ -296,7 +296,7 @@ function PageFrame({
 }) {
   return (
     <div
-      className={`m-auto shrink-0 border border-slate-200 bg-white shadow-sm ${hidden ? 'invisible absolute' : 'relative'}`}
+      className={`m-auto shrink-0 border border-stone-200 bg-white shadow-sm ${hidden ? 'invisible absolute' : 'relative'}`}
       style={hidden ? undefined : { width, height }}
     >
       {children}
@@ -308,21 +308,21 @@ function PageFrame({
 function PreviewUnavailable({ file, className }: { file: File; className: string }) {
   const type = describeFileType(file.name)
   return (
-    <PreviewMessage className={className} icon={<FileImage className="size-8 text-slate-300" />}>
-      <span className="font-medium text-slate-800">Preview not available in this browser</span>
+    <PreviewMessage className={className} icon={<FileImage className="size-8 text-stone-300" />}>
+      <span className="font-medium text-stone-800">Preview not available in this browser</span>
       <span className="max-w-sm">
         This browser cannot display {type.startsWith('TIFF') ? 'TIFF images' : 'this file'}, but it
         can still be processed.
       </span>
-      <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 rounded-md border border-slate-200 bg-white px-3 py-2 text-left text-xs">
-        <dt className="text-slate-500">Name</dt>
-        <dd className="max-w-56 truncate text-slate-800" title={file.name}>
+      <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 rounded-xl border border-stone-200 bg-white px-3 py-2 text-left text-xs">
+        <dt className="text-stone-500">Name</dt>
+        <dd className="max-w-56 truncate text-stone-800" title={file.name}>
           {file.name}
         </dd>
-        <dt className="text-slate-500">Type</dt>
-        <dd className="text-slate-800">{type}</dd>
-        <dt className="text-slate-500">Size</dt>
-        <dd className="text-slate-800">{formatBytes(file.size)}</dd>
+        <dt className="text-stone-500">Type</dt>
+        <dd className="text-stone-800">{type}</dd>
+        <dt className="text-stone-500">Size</dt>
+        <dd className="text-stone-800">{formatBytes(file.size)}</dd>
       </dl>
     </PreviewMessage>
   )
@@ -339,7 +339,7 @@ function PreviewMessage({
 }) {
   return (
     <div
-      className={`flex flex-col items-center justify-center gap-2 bg-slate-50 p-6 text-center text-sm text-slate-500 ${className}`}
+      className={`flex flex-col items-center justify-center gap-2 bg-stone-50 p-6 text-center text-sm text-stone-500 ${className}`}
       role="status"
     >
       {icon}

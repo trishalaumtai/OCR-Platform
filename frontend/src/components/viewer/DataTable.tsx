@@ -9,7 +9,7 @@ export function DataTable({ rows }: { rows: string[][] }) {
             {header.map((cell, i) => (
               <th
                 key={i}
-                className="border border-slate-200 bg-slate-50 px-3 py-1.5 text-left font-medium text-slate-800"
+                className="border border-stone-200 bg-stone-50 px-3 py-1.5 text-left font-medium text-stone-800"
               >
                 {cell}
               </th>
@@ -20,7 +20,7 @@ export function DataTable({ rows }: { rows: string[][] }) {
           {body.map((row, r) => (
             <tr key={r}>
               {row.map((cell, c) => (
-                <td key={c} className="border border-slate-200 px-3 py-1.5 text-slate-800">
+                <td key={c} className="border border-stone-200 px-3 py-1.5 text-stone-800">
                   {cell}
                 </td>
               ))}

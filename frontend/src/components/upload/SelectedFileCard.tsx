@@ -4,6 +4,7 @@ import { useFileDrop } from '../../hooks/useFileDrop'
 import { describeFileType, previewKind } from '../../utils/fileValidation'
 import { formatBytes } from '../../utils/format'
 import { FileInput } from './FileDropzone'
+import { SECONDARY_BUTTON } from '../common/buttonStyles'
 
 interface SelectedFileCardProps {
   file: File
@@ -28,16 +29,18 @@ export function SelectedFileCard({
   return (
     <div
       {...handlers}
-      className={`flex items-center gap-3 rounded-lg border px-4 py-3 transition-colors ${
-        isDragging ? 'border-blue-500 bg-blue-50' : 'border-slate-200 bg-white'
+      className={`flex items-center gap-3 rounded-2xl border-2 px-4 py-3 shadow-[0_6px_24px_-12px_rgb(146_64_14/0.18)] transition-colors ${
+        isDragging ? 'border-brand-500 bg-brand-50' : 'border-transparent bg-white'
       }`}
     >
-      <Icon className="size-5 shrink-0 text-blue-600" aria-hidden />
+      <span className="bg-brand-50 text-brand-600 flex size-11 shrink-0 items-center justify-center rounded-xl">
+        <Icon className="size-5" aria-hidden />
+      </span>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium" title={file.name}>
+        <p className="truncate text-sm font-bold" title={file.name}>
           {isDragging ? 'Drop to replace this document' : file.name}
         </p>
-        <p className="text-xs text-slate-500">
+        <p className="text-xs text-stone-500">
           {describeFileType(file.name)} · {formatBytes(file.size)}
         </p>
       </div>
@@ -45,7 +48,7 @@ export function SelectedFileCard({
         type="button"
         onClick={() => inputRef.current?.click()}
         disabled={disabled}
-        className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+        className={`${SECONDARY_BUTTON} px-3 py-1 text-xs`}
       >
         <RefreshCw className="size-3.5" aria-hidden /> Replace
       </button>
@@ -53,7 +56,7 @@ export function SelectedFileCard({
         type="button"
         onClick={onRemove}
         disabled={disabled}
-        className="rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-800 disabled:opacity-50"
+        className="rounded-full p-1.5 text-stone-500 hover:bg-stone-100 hover:text-stone-800 disabled:opacity-50"
         aria-label="Remove file"
         title="Remove file"
       >

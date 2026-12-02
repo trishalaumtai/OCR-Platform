@@ -20,20 +20,20 @@ interface GoalPickerProps {
 export function GoalPicker({ goals, value, recommended, onChange, disabled }: GoalPickerProps) {
   return (
     <fieldset disabled={disabled}>
-      <legend className="text-sm font-semibold text-slate-900">
+      <legend className="text-base font-bold tracking-tight text-stone-800">
         What do you need from this document?
       </legend>
-      <div className="mt-3 space-y-2">
+      <div className="mt-4 space-y-2.5">
         {goals.map((goal) => {
           const Icon = GOAL_ICONS[goal.id] ?? FileText
           const selected = goal.id === value
           return (
             <label
               key={goal.id}
-              className={`relative flex cursor-pointer gap-3 rounded-lg border px-3 py-2.5 transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-blue-500/40 ${
+              className={`has-[:focus-visible]:ring-brand-500/40 relative flex cursor-pointer items-center gap-3 rounded-2xl border-2 p-3 transition has-[:focus-visible]:ring-2 ${
                 selected
-                  ? 'border-blue-500 bg-blue-50/60'
-                  : 'border-slate-200 bg-white hover:border-slate-300'
+                  ? 'border-brand-500 bg-brand-50 shadow-brand-500/15 shadow-md'
+                  : 'hover:border-brand-200 hover:bg-brand-50/40 border-stone-100 bg-white'
               }`}
             >
               <input
@@ -44,20 +44,25 @@ export function GoalPicker({ goals, value, recommended, onChange, disabled }: Go
                 onChange={() => onChange(goal.id)}
                 className="sr-only"
               />
-              <Icon
-                className={`mt-0.5 size-5 shrink-0 ${selected ? 'text-blue-600' : 'text-slate-400'}`}
-                aria-hidden
-              />
+              <span
+                className={`flex size-11 shrink-0 items-center justify-center rounded-xl transition ${
+                  selected
+                    ? 'from-brand-400 to-brand-600 shadow-brand-500/30 bg-linear-to-br text-white shadow-md'
+                    : 'bg-brand-50 text-brand-600'
+                }`}
+              >
+                <Icon className="size-5" aria-hidden />
+              </span>
               <span className="min-w-0">
-                <span className="flex items-center gap-2 text-sm font-medium text-slate-900">
+                <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-bold text-stone-800">
                   {goal.label}
                   {goal.id === recommended && (
-                    <span className="rounded bg-blue-100 px-1.5 py-0.5 text-[11px] font-medium text-blue-800">
+                    <span className="bg-brand-100 text-brand-800 rounded-full px-2 py-0.5 text-[11px] font-semibold">
                       Recommended
                     </span>
                   )}
                 </span>
-                <span className="mt-0.5 block text-xs text-slate-600">{goal.description}</span>
+                <span className="mt-0.5 block text-xs text-stone-600">{goal.description}</span>
               </span>
             </label>
           )

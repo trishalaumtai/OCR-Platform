@@ -2,7 +2,7 @@ import { ArrowRight, FlaskConical, LoaderCircle, RefreshCw } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { Alert } from '../components/common/Alert'
-import { PageHeader } from '../components/common/PageHeader'
+import { PRIMARY_BUTTON } from '../components/common/buttonStyles'
 import { Panel } from '../components/common/Panel'
 import { ExpertOptionsPanel } from '../components/upload/ExpertOptionsPanel'
 import { FileDropzone } from '../components/upload/FileDropzone'
@@ -10,6 +10,7 @@ import { GoalPicker } from '../components/upload/GoalPicker'
 import { MockScenarioSelect } from '../components/upload/MockScenarioSelect'
 import { ProcessingStatus } from '../components/upload/ProcessingStatus'
 import { SelectedFileCard } from '../components/upload/SelectedFileCard'
+import { UploadHero } from '../components/upload/UploadHero'
 import { DocumentPreview } from '../components/viewer/DocumentPreview'
 import { useOcrSession } from '../context/ocrSessionContext'
 import { useOcrCapabilities } from '../hooks/useOcrCapabilities'
@@ -66,11 +67,8 @@ export function UploadPage() {
   }
 
   return (
-    <div className="mx-auto max-w-7xl space-y-5 p-4 sm:p-6">
-      <PageHeader
-        title="New document"
-        description="Upload a scan, PDF or photo of a document, check the preview, then choose what you need from it."
-      />
+    <div className="mx-auto max-w-7xl space-y-6 p-4 sm:p-6">
+      <UploadHero />
 
       {capabilitiesError && (
         <Alert variant="error" title="The platform is not available right now">
@@ -86,13 +84,13 @@ export function UploadPage() {
       )}
 
       {!capabilities && !capabilitiesError && (
-        <p className="flex items-center gap-2 text-sm text-slate-500" role="status">
+        <p className="flex items-center gap-2 text-sm text-stone-500" role="status">
           <LoaderCircle className="size-4 animate-spin" aria-hidden /> Loading…
         </p>
       )}
 
       {capabilities && goal && (
-        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_380px]">
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_380px]">
           {/* Document workspace: the main focus. */}
           <div className="min-w-0 space-y-3">
             {file ? (
@@ -129,7 +127,7 @@ export function UploadPage() {
           {/* Processing settings. */}
           <div className="space-y-4">
             <Panel>
-              <div className="p-4">
+              <div className="p-5">
                 <GoalPicker
                   goals={capabilities.goals}
                   value={goal.id}
@@ -138,13 +136,13 @@ export function UploadPage() {
                   disabled={isProcessing}
                 />
               </div>
-              <div className="space-y-3 border-t border-slate-200 p-4">
+              <div className="space-y-3 border-t border-stone-100 p-5">
                 <button
                   type="button"
                   onClick={handleProcess}
                   disabled={!file || isProcessing}
                   aria-disabled={!file || isProcessing}
-                  className="flex w-full items-center justify-center gap-2 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white shadow-xs hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:bg-slate-300"
+                  className={`${PRIMARY_BUTTON} w-full py-3`}
                 >
                   {isProcessing ? (
                     <>
@@ -158,12 +156,12 @@ export function UploadPage() {
                   )}
                 </button>
                 {!file && (
-                  <p className="text-center text-xs text-slate-500">
+                  <p className="text-center text-xs text-stone-500">
                     Please select a document before processing.
                   </p>
                 )}
                 {capabilities.ocr_mode === 'mock' && (
-                  <p className="flex items-start gap-1.5 text-xs text-amber-800">
+                  <p className="flex items-start gap-1.5 text-xs text-violet-800">
                     <FlaskConical className="mt-0.5 size-3.5 shrink-0" aria-hidden />
                     Mock mode: the result will be predefined sample data, not text read from your
                     document.

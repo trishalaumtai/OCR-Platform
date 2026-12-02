@@ -16,16 +16,16 @@ export function MockScenarioSelect({
 }: MockScenarioSelectProps) {
   const selected = scenarios.find((s) => s.id === value)
   return (
-    <label className="block rounded-lg border border-dashed border-amber-400 bg-amber-50/60 px-3 py-2.5">
-      <span className="text-xs font-semibold tracking-wide text-amber-900 uppercase">
+    <label className="block rounded-2xl border border-dashed border-violet-300 bg-violet-50/70 px-4 py-3">
+      <span className="text-xs font-semibold tracking-wide text-violet-900 uppercase">
         Development only · mock scenario
       </span>
-      <span className="mt-0.5 block text-xs text-amber-900/80">
+      <span className="mt-0.5 block text-xs text-violet-900/80">
         Choose which sample result to return. Mock results are predefined; they are not read from
         your document.
       </span>
       <select
-        className="mt-1 block w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
+        className="mt-1 block w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm"
         value={value}
         disabled={disabled}
         onChange={(e) => onChange(e.target.value as MockScenario)}
@@ -37,7 +37,7 @@ export function MockScenarioSelect({
         ))}
       </select>
       {selected && (
-        <span className="mt-1 block text-xs text-amber-900/80">{selected.description}</span>
+        <span className="mt-1 block text-xs text-violet-900/80">{selected.description}</span>
       )}
     </label>
   )

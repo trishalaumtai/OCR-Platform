@@ -13,10 +13,10 @@ export function Panel({
   className?: string
 }) {
   return (
-    <section className={`rounded-lg border border-slate-200 bg-white shadow-xs ${className}`}>
+    <section className={`card ${className}`}>
       {title && (
-        <header className="flex items-center justify-between border-b border-slate-200 px-4 py-2.5">
-          <h2 className="text-sm font-semibold text-slate-800">{title}</h2>
+        <header className="flex items-center justify-between border-b border-stone-100 px-5 py-3">
+          <h2 className="text-[15px] font-bold tracking-tight text-stone-800">{title}</h2>
           {actions}
         </header>
       )}

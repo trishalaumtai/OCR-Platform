@@ -2,6 +2,7 @@ import { CloudUpload } from 'lucide-react'
 import { useRef, type RefObject } from 'react'
 import { useFileDrop } from '../../hooks/useFileDrop'
 import { supportedFormatsLabel } from '../../utils/fileValidation'
+import { SECONDARY_BUTTON } from '../common/buttonStyles'
 
 interface FileDropzoneProps {
   acceptedExtensions: string[]
@@ -24,28 +25,33 @@ export function FileDropzone({
   return (
     <div
       {...handlers}
-      className={`flex flex-col items-center justify-center rounded-lg border-2 border-dashed px-6 py-10 text-center transition-colors ${
-        isDragging ? 'border-blue-500 bg-blue-50' : 'border-slate-300 bg-white'
+      className={`flex flex-col items-center justify-center rounded-3xl border-2 border-dashed px-6 py-12 text-center transition-colors ${
+        isDragging
+          ? 'border-brand-500 bg-brand-50'
+          : 'border-brand-200 hover:border-brand-300 bg-white'
       }`}
     >
-      <CloudUpload
-        className={`size-8 ${isDragging ? 'text-blue-500' : 'text-slate-400'}`}
-        aria-hidden
-      />
-      <p className="mt-3 text-sm font-medium text-slate-800">
+      <span
+        className={`flex size-14 items-center justify-center rounded-full transition-colors ${
+          isDragging ? 'bg-brand-100' : 'bg-brand-50'
+        }`}
+      >
+        <CloudUpload className="text-brand-500 size-7" aria-hidden />
+      </span>
+      <p className="mt-4 text-base font-bold text-stone-800">
         {isDragging ? 'Drop the document to select it' : 'Drag and drop a document here'}
       </p>
-      <p className="mt-1 text-sm text-slate-500">or</p>
+      <p className="mt-1 text-sm text-stone-500">or</p>
       <button
         type="button"
         disabled={disabled}
         onClick={() => inputRef.current?.click()}
-        className="mt-2 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-800 shadow-xs hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:opacity-50"
+        className={`${SECONDARY_BUTTON} mt-3 px-5 py-2`}
       >
         Browse files
       </button>
       <FileInput inputRef={inputRef} acceptedExtensions={acceptedExtensions} onFiles={onFiles} />
-      <p className="mt-4 text-xs text-slate-500">
+      <p className="mt-4 text-xs text-stone-500">
         {supportedFormatsLabel(acceptedExtensions)} · up to {maxUploadMb} MB · one document at a
         time
       </p>

@@ -12,6 +12,7 @@ import { TextView } from '../components/viewer/TextView'
 import { WarningsList } from '../components/viewer/WarningsList'
 import { useOcrSession } from '../context/ocrSessionContext'
 import type { ResultView } from '../types/ocr'
+import { PRIMARY_BUTTON, SECONDARY_BUTTON } from '../components/common/buttonStyles'
 
 const VIEWS: { id: ResultView; label: string }[] = [
   { id: 'document', label: 'Document' },
@@ -32,7 +33,7 @@ export function ReviewPage() {
     if (status === 'processing') {
       return (
         <EmptyState
-          icon={<LoaderCircle className="size-10 animate-spin text-blue-500" aria-hidden />}
+          icon={<LoaderCircle className="text-brand-500 size-10 animate-spin" aria-hidden />}
           title="Still processing"
           action="back"
         >
@@ -54,7 +55,7 @@ export function ReviewPage() {
     }
     return (
       <EmptyState
-        icon={<FileSearch className="size-10 text-slate-300" aria-hidden />}
+        icon={<FileSearch className="size-10 text-stone-300" aria-hidden />}
         title="No document to review"
         action="new"
       >
@@ -76,15 +77,12 @@ function ReviewResult() {
   const { result } = response
 
   return (
-    <div className="space-y-4 p-4 sm:p-6">
+    <div className="space-y-5 p-4 sm:p-6">
       <PageHeader
         title={response.uploaded_file.filename}
         description={`${goal?.label ?? 'Result'} · ${result.page_count} page${result.page_count === 1 ? '' : 's'}`}
         actions={
-          <Link
-            to="/upload"
-            className="inline-flex items-center gap-2 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-800 shadow-xs hover:bg-slate-50"
-          >
+          <Link to="/upload" className={SECONDARY_BUTTON}>
             <ArrowLeft className="size-4" aria-hidden /> Back to upload
           </Link>
         }
@@ -104,7 +102,7 @@ function ReviewResult() {
 
       <WarningsList warnings={result.warnings} showDetails={showDetails} />
 
-      <div className="grid gap-4 xl:grid-cols-2">
+      <div className="grid gap-5 xl:grid-cols-2">
         <Panel title="Original document" className="flex flex-col overflow-hidden">
           <div className="flex-1">
             <DocumentPreview file={file} />
@@ -116,7 +114,7 @@ function ReviewResult() {
             <div
               role="tablist"
               aria-label="Result view"
-              className="flex rounded-md border border-slate-200 bg-white p-0.5"
+              className="flex gap-1 rounded-full border border-stone-200/70 bg-white p-1 shadow-xs"
             >
               {VIEWS.map((item) => (
                 <button
@@ -125,22 +123,22 @@ function ReviewResult() {
                   role="tab"
                   aria-selected={view === item.id}
                   onClick={() => setView(item.id)}
-                  className={`rounded px-3 py-1 text-sm font-medium ${
+                  className={`rounded-full px-4 py-1.5 text-sm font-semibold transition ${
                     view === item.id
-                      ? 'bg-blue-50 text-blue-700'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'from-brand-600 to-brand-700 shadow-brand-500/25 bg-linear-to-r text-white shadow-md'
+                      : 'hover:bg-brand-50 text-stone-600 hover:text-stone-800'
                   }`}
                 >
                   {item.label}
                 </button>
               ))}
             </div>
-            <label className="flex items-center gap-2 text-xs text-slate-600">
+            <label className="flex items-center gap-2 text-xs text-stone-600">
               <input
                 type="checkbox"
                 checked={showDetails}
                 onChange={(e) => setShowDetails(e.target.checked)}
-                className="size-3.5 accent-blue-600"
+                className="accent-brand-600 size-3.5"
               />
               Technical details
             </label>
@@ -154,7 +152,7 @@ function ReviewResult() {
 
           {view === 'document' && result.pages.length === 0 && (
             <Panel>
-              <p className="px-4 py-6 text-center text-sm text-slate-500">
+              <p className="px-4 py-6 text-center text-sm text-stone-500">
                 No pages were returned for this document.
               </p>
             </Panel>
@@ -185,12 +183,9 @@ function EmptyState({
   return (
     <div className="mx-auto flex max-w-md flex-col items-center gap-3 p-16 text-center">
       {icon}
-      <h1 className="text-base font-semibold">{title}</h1>
-      <p className="text-sm text-slate-600">{children}</p>
-      <Link
-        to="/upload"
-        className="mt-2 inline-flex items-center gap-2 rounded-md bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700"
-      >
+      <h1 className="text-xl font-extrabold tracking-tight">{title}</h1>
+      <p className="text-sm text-stone-600">{children}</p>
+      <Link to="/upload" className={`${PRIMARY_BUTTON} mt-2`}>
         {action === 'new' ? (
           <>
             <FilePlus2 className="size-4" aria-hidden /> New document

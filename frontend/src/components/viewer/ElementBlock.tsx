@@ -26,14 +26,14 @@ export function ElementBlock({
 function ElementContent({ element }: { element: OcrElement }) {
   switch (element.type) {
     case 'Title':
-      return <p className="text-lg font-semibold text-slate-900">{element.text}</p>
+      return <p className="text-lg font-semibold text-stone-800">{element.text}</p>
     case 'Section-header':
-      return <p className="text-base font-semibold text-slate-900">{element.text}</p>
+      return <p className="text-base font-semibold text-stone-800">{element.text}</p>
     case 'Caption':
-      return <p className="text-sm text-slate-600 italic">{element.text}</p>
+      return <p className="text-sm text-stone-600 italic">{element.text}</p>
     case 'Formula':
       return (
-        <p className="rounded bg-slate-50 px-3 py-2 text-center font-mono text-sm text-slate-800">
+        <p className="rounded bg-stone-50 px-3 py-2 text-center font-mono text-sm text-stone-800">
           {stripFormulaDelimiters(element.text)}
         </p>
       )
@@ -42,33 +42,33 @@ function ElementContent({ element }: { element: OcrElement }) {
       return rows ? (
         <DataTable rows={rows} />
       ) : (
-        <pre className="overflow-x-auto rounded bg-slate-50 p-2 font-mono text-xs whitespace-pre-wrap">
+        <pre className="overflow-x-auto rounded bg-stone-50 p-2 font-mono text-xs whitespace-pre-wrap">
           {element.text}
         </pre>
       )
     }
     case 'Picture':
       return (
-        <div className="flex gap-3 rounded border border-slate-200 bg-slate-50 px-3 py-2.5">
-          <ImageIcon className="mt-0.5 size-4 shrink-0 text-slate-400" aria-hidden />
+        <div className="flex gap-3 rounded border border-stone-200 bg-stone-50 px-3 py-2.5">
+          <ImageIcon className="mt-0.5 size-4 shrink-0 text-stone-400" aria-hidden />
           <div className="text-sm">
-            <p className="font-medium text-slate-700">Image</p>
-            {element.description && <p className="mt-0.5 text-slate-600">{element.description}</p>}
+            <p className="font-medium text-stone-700">Image</p>
+            {element.description && <p className="mt-0.5 text-stone-600">{element.description}</p>}
             {element.text && (
-              <p className="mt-0.5 text-xs text-slate-500">Text in image: {element.text}</p>
+              <p className="mt-0.5 text-xs text-stone-500">Text in image: {element.text}</p>
             )}
           </div>
         </div>
       )
     default:
-      return <p className="text-sm whitespace-pre-wrap text-slate-800">{element.text}</p>
+      return <p className="text-sm whitespace-pre-wrap text-stone-800">{element.text}</p>
   }
 }
 
 function TechnicalMeta({ element }: { element: OcrElement }) {
   const { bbox } = element
   return (
-    <p className="mb-1 flex flex-wrap gap-x-2 font-mono text-[11px] text-slate-400">
+    <p className="mb-1 flex flex-wrap gap-x-2 font-mono text-[11px] text-stone-400">
       <span>{element.type}</span>
       {element.raw_type && <span>raw:{element.raw_type}</span>}
       <span>{element.ocr_source}</span>

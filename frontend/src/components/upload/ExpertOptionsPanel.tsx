@@ -22,7 +22,7 @@ interface ExpertOptionsPanelProps {
 }
 
 const selectClass =
-  'mt-1 block w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none disabled:bg-slate-50 disabled:text-slate-500'
+  'mt-1 block w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm text-stone-800 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 focus:outline-none disabled:bg-stone-50 disabled:text-stone-500'
 
 const PICTURE_OPTIONS = {
   describe_pictures: {
@@ -55,22 +55,22 @@ export function ExpertOptionsPanel({
   const changed = Object.values(value).filter((v) => v !== undefined).length
 
   return (
-    <details className="group rounded-lg border border-slate-200 bg-white">
-      <summary className="flex cursor-pointer items-center gap-2 px-4 py-2.5 text-sm font-medium text-slate-800 select-none">
-        <SlidersHorizontal className="size-4 text-slate-500" aria-hidden />
+    <details className="group card">
+      <summary className="flex cursor-pointer items-center gap-2 px-4 py-2.5 text-sm font-medium text-stone-800 select-none">
+        <SlidersHorizontal className="size-4 text-stone-500" aria-hidden />
         Advanced settings
         {changed > 0 && (
-          <span className="rounded bg-blue-100 px-1.5 py-0.5 text-[11px] font-medium text-blue-800">
+          <span className="bg-brand-100 text-brand-800 rounded px-1.5 py-0.5 text-[11px] font-medium">
             {changed} changed
           </span>
         )}
-        <span className="ml-auto text-xs font-normal text-slate-500 group-open:hidden">
+        <span className="ml-auto text-xs font-normal text-stone-500 group-open:hidden">
           Optional
         </span>
       </summary>
 
-      <fieldset disabled={disabled} className="space-y-4 border-t border-slate-200 px-4 py-3">
-        <p className="text-xs text-slate-600">
+      <fieldset disabled={disabled} className="space-y-4 border-t border-stone-200 px-4 py-3">
+        <p className="text-xs text-stone-600">
           Leave these on <em>Default</em> unless you are testing the OCR service. Only the values
           you change are sent.
         </p>
@@ -145,13 +145,13 @@ export function ExpertOptionsPanel({
           <button
             type="button"
             onClick={() => onChange({})}
-            className="text-xs font-medium text-blue-700 hover:underline"
+            className="text-brand-700 text-xs font-medium hover:underline"
           >
             Reset all to default
           </button>
         )}
 
-        <p className="flex gap-1.5 border-t border-slate-100 pt-3 text-xs text-slate-500">
+        <p className="flex gap-1.5 border-t border-stone-100 pt-3 text-xs text-stone-500">
           <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden />
           Image clean-up (preprocessing) and result correction (post-processing) are handled by the
           OCR service and have no settings here yet.
@@ -173,10 +173,10 @@ function Field({
   children: ReactNode
 }) {
   return (
-    <label className="block text-xs font-medium text-slate-700">
+    <label className="block text-xs font-medium text-stone-700">
       {label}
       {children}
-      <span className="mt-1 block font-normal text-slate-500">{hint}</span>
+      <span className="mt-1 block font-normal text-stone-500">{hint}</span>
       {note && <span className="mt-0.5 block font-normal text-amber-800">{note}</span>}
     </label>
   )

@@ -10,11 +10,11 @@ interface PreviewToolbarProps {
 }
 
 const buttonClass =
-  'inline-flex size-7 items-center justify-center rounded text-slate-600 hover:bg-slate-100 hover:text-slate-900 disabled:pointer-events-none disabled:opacity-40'
+  'inline-flex size-7 items-center justify-center rounded text-stone-600 hover:bg-stone-100 hover:text-stone-800 disabled:pointer-events-none disabled:opacity-40'
 
 export function PreviewToolbar({ zoom, onZoomChange, pages, disabled }: PreviewToolbarProps) {
   return (
-    <div className="flex h-10 items-center justify-between gap-2 border-b border-slate-200 bg-white px-2 text-sm">
+    <div className="flex h-10 items-center justify-between gap-2 border-b border-stone-200 bg-white px-2 text-sm">
       <div className="flex items-center gap-1">
         {pages && (
           <>
@@ -28,7 +28,7 @@ export function PreviewToolbar({ zoom, onZoomChange, pages, disabled }: PreviewT
             >
               <ChevronLeft className="size-4" />
             </button>
-            <span className="min-w-24 text-center text-slate-700 tabular-nums" aria-live="polite">
+            <span className="min-w-24 text-center text-stone-700 tabular-nums" aria-live="polite">
               Page {pages.index + 1} of {pages.count}
             </span>
             <button
@@ -56,7 +56,7 @@ export function PreviewToolbar({ zoom, onZoomChange, pages, disabled }: PreviewT
           <ZoomOut className="size-4" />
         </button>
         <span
-          className="w-12 text-center text-slate-700 tabular-nums"
+          className="w-12 text-center text-stone-700 tabular-nums"
           title="Relative to fitting the whole page"
         >
           {Math.round(zoom * 100)}%

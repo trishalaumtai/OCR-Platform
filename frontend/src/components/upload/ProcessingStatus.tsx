@@ -28,10 +28,10 @@ export function ProcessingStatus({
   if (status === 'processing') {
     return (
       <div className="space-y-2" role="status" aria-live="polite">
-        <div className="h-1 overflow-hidden rounded-full bg-slate-200">
-          <div className="animate-indeterminate h-full w-1/3 rounded-full bg-blue-600" />
+        <div className="h-1 overflow-hidden rounded-full bg-stone-200">
+          <div className="animate-indeterminate from-brand-400 to-brand-500 h-full w-1/3 rounded-full bg-linear-to-r" />
         </div>
-        <div className="flex items-start justify-between gap-3 text-xs text-slate-600">
+        <div className="flex items-start justify-between gap-3 text-xs text-stone-600">
           <p>
             {isMock
               ? 'Sending your document and preparing a simulated result…'
@@ -40,7 +40,7 @@ export function ProcessingStatus({
           <button
             type="button"
             onClick={onCancel}
-            className="shrink-0 font-medium text-slate-700 hover:text-slate-900 hover:underline"
+            className="shrink-0 font-medium text-stone-700 hover:text-stone-800 hover:underline"
           >
             Cancel
           </button>
