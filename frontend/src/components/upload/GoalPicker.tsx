@@ -47,8 +47,8 @@ export function GoalPicker({ goals, value, recommended, onChange, disabled }: Go
               <span
                 className={`flex size-11 shrink-0 items-center justify-center rounded-xl transition ${
                   selected
-                    ? 'from-brand-400 to-brand-600 shadow-brand-500/30 bg-linear-to-br text-white shadow-md'
-                    : 'bg-brand-50 text-brand-600'
+                    ? 'from-brand-300 to-brand-500 shadow-brand-500/30 text-brand-950 bg-linear-to-br shadow-md'
+                    : 'bg-brand-50 text-brand-700'
                 }`}
               >
                 <Icon className="size-5" aria-hidden />

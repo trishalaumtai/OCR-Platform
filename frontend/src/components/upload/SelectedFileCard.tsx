@@ -33,7 +33,7 @@ export function SelectedFileCard({
         isDragging ? 'border-brand-500 bg-brand-50' : 'border-transparent bg-white'
       }`}
     >
-      <span className="bg-brand-50 text-brand-600 flex size-11 shrink-0 items-center justify-center rounded-xl">
+      <span className="bg-brand-50 text-brand-700 flex size-11 shrink-0 items-center justify-center rounded-xl">
         <Icon className="size-5" aria-hidden />
       </span>
       <div className="min-w-0 flex-1">

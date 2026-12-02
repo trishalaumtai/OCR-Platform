@@ -93,12 +93,17 @@ def test_expert_options_override_goal_when_enabled():
     assert options["expert_mode"] is True and options["modes"] == ["auto", "force_ocr", "text_layer"]
 
 
-def test_mock_scenario_ignored_outside_development():
+def test_mock_scenario_rejected_outside_development():
+    # Day 3: rejected (it used to be silently ignored) so a misconfigured client finds out.
     with TestClient(create_app(make_settings(app_env="production"))) as client:
-        body = post(client, "a.png", SAMPLE_BYTES["png"], mock_scenario="failure").json()
+        response = post(client, "a.png", SAMPLE_BYTES["png"], mock_scenario="failure")
         options = client.get("/api/ocr/options").json()
-    assert body["mock_scenario"] == "standard" and body["simulated"] is True
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "mock_scenario_unavailable"
     assert options["mock_scenarios"] == []
+    # Without a scenario the same server still processes normally.
+    with TestClient(create_app(make_settings(app_env="production"))) as client:
+        assert post(client, "a.png", SAMPLE_BYTES["png"]).json()["mock_scenario"] == "standard"
 
 
 @pytest.mark.parametrize("scenario", [s for s in MockScenario if s is not MockScenario.failure], ids=lambda s: s.value)

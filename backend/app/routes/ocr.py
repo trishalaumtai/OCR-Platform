@@ -23,7 +23,11 @@ router = APIRouter(prefix="/ocr", tags=["ocr"])
 
 _ERROR_RESPONSES = {
     413: {"description": "File larger than MAX_UPLOAD_MB"},
-    422: {"description": "Unsupported, empty, mislabelled or damaged file, invalid option, or expert options while disabled"},
+    422: {
+        "description": "Unsupported, empty, mislabelled or damaged file, invalid option, "
+        "or expert options / mock scenario while they are not available"
+    },
+    501: {"description": "Live mode: the OCR service queued the document as an async job (not supported yet)"},
     502: {"description": "The OCR service failed (or a simulated failure in mock mode)"},
     503: {"description": "Live mode without OCR_SERVICE_URL, or the service is unreachable"},
     504: {"description": "The OCR service timed out"},
@@ -42,6 +46,7 @@ async def ocr_options(settings: Settings = Depends(get_settings)) -> OcrCapabili
         modes=list(Mode) if settings.expert_options_enabled else [],
         engines=list(Engine) if settings.expert_options_enabled else [],
         mock_scenarios=scenario_catalogue() if settings.mock_scenarios_enabled else [],
+        processing_timeout_seconds=settings.ocr_request_timeout,
     )
 
 
@@ -64,10 +69,15 @@ async def process(
     settings: Settings = Depends(get_settings),
     ocr_client: OcrClient = Depends(get_ocr_client),
 ) -> ProcessDocumentResponse:
-    """Validate the upload, decide the OCR options from the goal, and run the OCR integration layer.
+    """Validate the options, then the upload, decide the OCR options from the goal, and run the OCR
+    integration layer.
+
+    Order matters: option problems are cheap to detect and are reported before the (possibly large)
+    upload is read, and nothing reaches the OCR client until both are valid.
 
     In mock mode the response is a predefined sample (``simulated: true``), not a recognition of this file.
     """
+    # 1. Options. Enum values (goal, mode, engine, mock_scenario) were already checked by FastAPI.
     overrides = ExpertOverrides(
         mode=mode, engine=engine, describe_pictures=describe_pictures, include_crops=include_crops
     )
@@ -77,11 +87,14 @@ async def process(
             "expert_options_disabled",
             "Advanced OCR settings are disabled on this server. Choose a goal instead, or set EXPERT_MODE=true on the backend.",
         )
+    if mock_scenario is not None and not settings.mock_scenarios_enabled:
+        raise PlatformError(
+            422,
+            "mock_scenario_unavailable",
+            "Mock scenarios are a development tool and are not available on this server "
+            "(they need OCR_MOCK_MODE=true and APP_ENV=development).",
+        )
+    # 2. The file itself.
     validated = await validate_upload(document, settings.max_upload_bytes)
-    return await process_document(
-        ocr_client,
-        validated,
-        goal,
-        overrides,
-        mock_scenario if settings.mock_scenarios_enabled else None,
-    )
+    # 3. OCR (mock or live, chosen at startup).
+    return await process_document(ocr_client, validated, goal, overrides, mock_scenario)

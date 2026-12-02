@@ -82,6 +82,54 @@ describe('session reducer', () => {
   })
 })
 
+describe('session reducer ignores out-of-order events', () => {
+  const processing = run({ type: 'select', file: fileA }, { type: 'start' })
+
+  it('ignores a second start while processing (no duplicate submission)', () => {
+    expect(reducer(processing, { type: 'start' })).toBe(processing)
+  })
+
+  it('cannot start without a file', () => {
+    expect(reducer(INITIAL_STATE, { type: 'start' })).toBe(INITIAL_STATE)
+  })
+
+  it('drops a late result that arrives after cancel', () => {
+    const cancelled = reducer(processing, { type: 'cancelled' })
+    const late = reducer(cancelled, { type: 'succeed', response, goal })
+    expect(late).toBe(cancelled)
+    expect(late.response).toBeNull()
+  })
+
+  it('drops a late result for the previous file after a new file is selected', () => {
+    const replaced = reducer(processing, { type: 'select', file: fileB })
+    const late = reducer(replaced, { type: 'succeed', response, goal })
+    expect(late.file).toBe(fileB)
+    expect(late.status).toBe('ready')
+    expect(late.response).toBeNull()
+  })
+
+  it('ignores a late failure after completion', () => {
+    const done = reducer(processing, { type: 'succeed', response, goal })
+    expect(reducer(done, { type: 'fail', error })).toBe(done)
+  })
+
+  it('locks settings while processing', () => {
+    expect(reducer(processing, { type: 'settings', patch: { goal: 'tables' } })).toBe(processing)
+  })
+
+  it('can retry after a failure and succeed', () => {
+    const state = run(
+      { type: 'select', file: fileA },
+      { type: 'start' },
+      { type: 'fail', error },
+      { type: 'start' },
+      { type: 'succeed', response, goal },
+    )
+    expect(state.status).toBe('completed')
+    expect(state.error).toBeNull()
+  })
+})
+
 describe('toProcessingError', () => {
   it.each([
     [new ApiError(0, 'network_error', 'down'), true],

@@ -95,10 +95,28 @@ class OcrResult(BaseModel):
     warnings: list[str] = Field(default_factory=list)
 
 
+# --- Asynchronous jobs (CONTRACT.md §2.1, §2.2; ocr-service-main/app/schemas.py) ---
+# The platform does not poll jobs yet. These mirror the service so polling can be added
+# later without guessing the shapes. ``done`` and ``error`` are terminal.
+JobStatusValue = Literal["queued", "running", "done", "error"]
+
+
 class JobAccepted(BaseModel):
-    """Body of an asynchronous ``POST /ocr`` (HTTP 202). Job polling is a future platform feature."""
+    """Body of an asynchronous ``POST /ocr`` (HTTP 202): the job was queued, poll ``result_url``."""
 
     job_id: str
-    status: Literal["queued", "running", "done", "error"]
+    status: JobStatusValue
     result_url: str
     document_count: int | None = None
+
+
+class SingleJobStatus(BaseModel):
+    """Body of ``GET /ocr/jobs/{job_id}`` for a single-document job. Not used yet (future polling)."""
+
+    job_id: str
+    kind: Literal["single"] = "single"
+    status: JobStatusValue
+    created_at: str
+    updated_at: str
+    result: OcrResult | None = None
+    error: str | None = None

@@ -73,7 +73,7 @@ function TechnicalMeta({ element }: { element: OcrElement }) {
       {element.raw_type && <span>raw:{element.raw_type}</span>}
       <span>{element.ocr_source}</span>
       {element.confidence !== null && <span>conf:{element.confidence.toFixed(2)}</span>}
-      {element.truncated && <span className="text-amber-700">truncated</span>}
+      {element.truncated && <span className="text-orange-700">truncated</span>}
       <span>
         bbox:[{bbox.xmin.toFixed(2)}, {bbox.ymin.toFixed(2)}, {bbox.xmax.toFixed(2)},{' '}
         {bbox.ymax.toFixed(2)}]

@@ -315,3 +315,135 @@ is expected, not verified); very large PDFs (hundreds of pages, near 100 MB).
 - Is `OCR_MAX_UPLOAD_MB` still 100 on the deployed service, and is `OCR_SYNC_MAX_PAGES` still 10?
 - Is it acceptable for Advanced settings to be visible in development by default?
 - The deployed `OCR_DEFAULT_MODE` (still open from Day 1), since the platform does not send `mode` by default.
+
+---
+
+## Day 3: Wednesday 2 December 2026 (Week 1: robust processing lifecycle, ready for live integration)
+
+### Objectives
+
+Make the processing lifecycle robust end to end, improve error handling on both sides, make sure
+options flow correctly through the backend, prepare the architecture for the OCR service's async jobs
+without building a queue, keep live OCR disconnected and mock mode the default, and add tests and docs.
+The client-friendly extraction goals stay exactly as they are.
+
+### Review at the start of the day
+
+Most of the lifecycle the Day 3 brief asks for was already built on Day 2 and was checked again rather
+than rebuilt:
+
+| Brief item | Status before today |
+|---|---|
+| idle → selected → processing → completed/failed | Done (reducer, unit-tested) |
+| Duplicate submissions | Done (ref guard; walkthrough: three clicks send one request) |
+| Controls disabled while processing | Done (goals, advanced settings, scenario, replace, remove, process) |
+| Indeterminate progress, no percentage | Done |
+| Timeout, network failure, invalid response, mock failure | Done, but the browser timeout was a fixed 180 s unrelated to the backend's `OCR_REQUEST_TIMEOUT` |
+| Retry, stale result cleared, safe Review page | Done |
+| Session in React Context only, no `localStorage` | Done |
+| Options validated before the OCR client | Partly: a `mock_scenario` was silently ignored when scenarios were unavailable |
+| Mock mode never contacts the service | True by construction, but not proven by a test that records connections |
+| Live mode without URL | `503` per request, but nothing at startup |
+| Async-job readiness | Only a `501` placeholder; no agreed types |
+
+### Work completed
+
+**Backend**
+- Options are validated in a fixed order before anything else: option values, Advanced-settings
+  permission, and now **mock scenario availability** (`422 mock_scenario_unavailable` instead of being
+  silently ignored). Only then is the upload read and validated, and only then is the OCR client called.
+- Startup warning when `OCR_MOCK_MODE=false` and `OCR_SERVICE_URL` is empty; the app still starts and
+  each request fails with `503 live_service_not_configured`. No fallback to mock data.
+- `/api/ocr/options` reports `processing_timeout_seconds` (`OCR_REQUEST_TIMEOUT`) so the browser can
+  wait just long enough for the backend's own timeout message.
+- Responses carry `status: "completed"`.
+- **Async-job readiness (interfaces only, nothing runs):**
+  - `schemas/ocr_service.py`: `JobStatusValue`, `JobAccepted`, `SingleJobStatus`, copied from
+    `ocr-service-main/app/schemas.py` and CONTRACT.md §2.
+  - `schemas/platform.py`: `ProcessingStatus` and `ProcessingJobResponse` (future `202` body:
+    `status` queued/running, `job_id`, `source`, `simulated`, `poll_url`).
+  - `services/ocr_client.py`: `OcrJob` and the `AsyncOcrClient` protocol (`submit`, `get_job`), with
+    the planned route → service → client flow in the module docstring.
+  - `LiveOcrClient._interpret` now returns the parsed `JobAccepted` for a `202` (a malformed one is
+    `502 invalid_ocr_response`); `process` turns it into `501 async_job_not_supported` with a
+    plain-language message. Polling will replace that one branch.
+
+**Frontend**
+- The browser timeout follows the backend: `processing_timeout_seconds` + 30 s (150 s by default).
+  `VITE_PROCESS_TIMEOUT_SECONDS` is now an optional override.
+- `isProcessDocumentResponse` requires `status: "completed"`, so a future job handle can never be
+  mistaken for a result.
+- The session reducer ignores events that do not fit the current state: a second `start`, `start`
+  without a file, late `succeed`/`fail` after Cancel or after a new file, settings changes while
+  processing. The provider already prevented these; the reducer is now a second line of defence.
+- `ProcessingJobResponse` type mirrors the backend's future `202` shape.
+- Extraction goals, labels and the goal picker's behaviour are unchanged.
+
+**UI changes made earlier today at the user's request** (before the Day 3 brief)
+- Bolder, rounded MTAI-style design: orange welcome banner, icon-tile goal cards, pill buttons, rounded
+  cards, sidebar tip card (committed as `3b9f6ea`).
+- Brand colour changed to a golden orange-yellow. Because white text is unreadable on yellow, text on
+  yellow surfaces is dark brown (`brand-950`); brand-coloured text on white uses the darker shades.
+  Warnings moved from amber to orange so they stay distinct from the brand colour.
+- Banner text: "Extract text, tables and more from any document" / "Upload a file, check the preview,
+  then choose what you need from it."
+
+**Tests**
+- New `backend/tests/test_processing_lifecycle.py`: successful mock request (full envelope validated),
+  failed mock request (simulated `502`, no partial result), recovery after a failure, seven kinds of
+  invalid options that never reach the OCR client, options checked before the file,
+  `processing_timeout_seconds`, **mock mode makes zero external requests** (every scenario, with a URL
+  and key configured, HTTP and socket connections recorded) plus a control test proving the recorder
+  catches live mode's request, live mode without URL (startup warning, `503`, no fallback), and the job
+  types against the service's shapes.
+- `test_live_client.py`: malformed `202` → `502 invalid_ocr_response`.
+- `test_ocr_process.py`: scenario outside development is now rejected (was: ignored).
+- New `frontend/src/services/processDocument.test.ts` (fake `fetch`): form fields sent, backend not
+  running → `network_error`, backend error code/message/simulated kept, non-JSON error page,
+  unexpected and non-JSON `200`, timeout (fake timers), cancel → `AbortError`; `processTimeoutMs`.
+- `sessionReducer.test.ts`: the out-of-order event rules and retry-after-failure.
+
+### Files changed
+
+| Created | Modified |
+|---|---|
+| `backend/tests/test_processing_lifecycle.py`, `frontend/src/services/processDocument.test.ts` | Backend: `main.py`, `routes/ocr.py`, `schemas/ocr_service.py`, `schemas/platform.py`, `services/live_ocr.py`, `services/ocr_client.py`, `tests/test_live_client.py`, `tests/test_ocr_process.py`. Frontend: `services/api.ts`, `types/ocr.ts`, `context/sessionReducer.ts`, `context/OcrSessionProvider.tsx`, `services/api.test.ts`, `context/sessionReducer.test.ts`, plus the colour/text changes in `index.css`, `buttonStyles.ts`, `UploadHero.tsx`, `Sidebar.tsx`, `GoalPicker.tsx`, `FileDropzone.tsx`, `SelectedFileCard.tsx`, `ReviewPage.tsx`, `Alert.tsx`, `StatusDot.tsx`, `QualityBadge.tsx`, `ElementBlock.tsx`, `ExpertOptionsPanel.tsx`, `DocumentPreview.tsx`. Docs: `README.md`, `ARCHITECTURE.md`, `API_INTEGRATION.md`, this log |
+
+No new dependencies. `ocr-service-main/` was read (contract and job schemas) but not modified.
+
+### Verification
+
+| Check | Result |
+|---|---|
+| `cd backend && .venv/bin/python -m pytest` | **147 passed** (was 129; one Starlette/httpx deprecation warning) |
+| `cd frontend && npm test` | **65 passed** in 5 files (was 46) |
+| `npm run typecheck`, `npm run lint`, `npx prettier --check src`, `npm run build` | All clean |
+| Running backend reports `processing_timeout_seconds: 120`, `ocr_mode: mock` | Confirmed with `curl` |
+| Headless Chrome walkthrough against the running dev servers (successful mock request, simulated failure → Try again → success, cancel, triple click → one request, new file clears old result, backend down, invalid response, refresh) | **68/68 passed** on three consecutive runs, after fixing a race in the test script itself (it read the backend's echoed options before its own response listener had finished; the app was not at fault) |
+
+Not tested: the live client against the real service (not available, by design); a real browser
+timeout of 150 s (covered by the fake-timer unit test); Firefox and Safari.
+
+### Known limitations
+
+- Still mock mode only; the live client has never met the real service.
+- Async jobs: interfaces only. Live PDFs over 10 pages return `501 async_job_not_supported`.
+- Session lost on refresh; TIFF previews only in Safari; password-protected/truncated PDFs pass backend validation.
+
+### Recommended Day 4 objectives
+
+1. Build the async job flow on the interfaces defined today, in mock mode first: a mock "long document"
+   client that goes `queued → running → done`, `GET /api/ocr/jobs/{id}`, and `queued`/`running` states
+   in the session with a plain-language message (no fake percentage).
+2. Week 2 viewer groundwork: link result pages to preview pages.
+3. Picture crop proxy design (API key stays on the backend).
+4. Firefox and Safari check.
+5. Optional, if the supervisor wants it: a JSON download of the result (export is planned for Week 2).
+
+### Questions for the supervisor
+
+- For async jobs: should the platform poll `/ocr/jobs/{id}`, or use the service's `webhook_url`?
+  Polling is simpler for a prototype (no public callback URL needed).
+- Is `OCR_SYNC_MAX_PAGES` still 10 on the deployed service, and `OCR_REQUEST_TIMEOUT=120` a sensible
+  wait for synchronous requests?
+- Still open: password-protected PDFs, deployed `OCR_DEFAULT_MODE`, Advanced settings visible in development.

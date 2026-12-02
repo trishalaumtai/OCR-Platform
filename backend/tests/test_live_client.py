@@ -76,6 +76,7 @@ def test_no_auth_header_without_key():
         (504, {"detail": "timed out after 1800s"}, 504, "ocr_service_timeout"),
         (500, "Internal Server Error", 502, "ocr_service_failed"),
         (202, {"job_id": "j1", "status": "queued", "result_url": "/ocr/jobs/j1"}, 501, "async_job_not_supported"),
+        (202, {"no": "job id"}, 502, "invalid_ocr_response"),
         (200, {"unexpected": "shape"}, 502, "invalid_ocr_response"),
     ],
 )

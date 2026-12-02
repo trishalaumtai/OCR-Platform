@@ -34,8 +34,15 @@ export const INITIAL_STATE: State = {
   error: null,
 }
 
-/** Every state change in one place, so the rules (e.g. "a new file clears the old result") can't drift. */
+/**
+ * Every state change in one place, so the rules (e.g. "a new file clears the old result") can't drift.
+ *
+ * Events that make no sense in the current state are ignored (the same state is returned), e.g. a
+ * late "succeed" after the user cancelled, or a second "start" while already processing. The
+ * provider already guards against these; the reducer is the last line of defence.
+ */
 export function reducer(state: State, action: Action): State {
+  const processing = state.status === 'processing'
   switch (action.type) {
     case 'select':
       // A new document never inherits the previous document's result or error.
@@ -57,14 +64,20 @@ export function reducer(state: State, action: Action): State {
         error: null,
       }
     case 'settings':
+      // Settings are locked while a request is running: the request already uses the old ones.
+      if (processing) return state
       return { ...state, settings: { ...state.settings, ...action.patch } }
     case 'start':
+      if (processing || !state.file) return state
       return { ...state, status: 'processing', response: null, responseGoal: null, error: null }
     case 'succeed':
+      if (!processing) return state
       return { ...state, status: 'completed', response: action.response, responseGoal: action.goal }
     case 'fail':
+      if (!processing) return state
       return { ...state, status: 'failed', error: action.error }
     case 'cancelled':
+      if (!processing) return state
       return { ...state, status: state.file ? 'ready' : 'idle' }
     case 'dismissError':
       return { ...state, status: state.file ? 'ready' : 'idle', error: null }

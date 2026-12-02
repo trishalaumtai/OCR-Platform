@@ -36,7 +36,7 @@ export function FileDropzone({
           isDragging ? 'bg-brand-100' : 'bg-brand-50'
         }`}
       >
-        <CloudUpload className="text-brand-500 size-7" aria-hidden />
+        <CloudUpload className="text-brand-600 size-7" aria-hidden />
       </span>
       <p className="mt-4 text-base font-bold text-stone-800">
         {isDragging ? 'Drop the document to select it' : 'Drag and drop a document here'}

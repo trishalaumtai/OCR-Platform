@@ -49,9 +49,15 @@ def create_app(settings: Settings | None = None, ocr_client: OcrClient | None = 
     app.include_router(health.router, prefix=API_PREFIX)
     app.include_router(ocr.router, prefix=API_PREFIX)
 
-    logging.getLogger(__name__).info(
-        "platform started", extra={"ocr_mode": settings.ocr_mode, "live_configured": settings.live_service_configured}
-    )
+    log = logging.getLogger(__name__)
+    log.info("platform started", extra={"ocr_mode": settings.ocr_mode, "live_configured": settings.live_service_configured})
+    if not settings.ocr_mock_mode and not settings.live_service_configured:
+        # Start anyway (health and options still work), but make the misconfiguration obvious.
+        # Every /ocr/process request will fail with 503 live_service_not_configured.
+        log.warning(
+            "OCR_MOCK_MODE=false but OCR_SERVICE_URL is not set: document processing will fail "
+            "until OCR_SERVICE_URL is configured or OCR_MOCK_MODE=true"
+        )
     return app
 
 

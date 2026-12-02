@@ -138,7 +138,8 @@ Never includes the service URL or key, only whether they are set. Does not conta
 Supported extensions, `max_upload_mb`, the `goals` (id, label, description, `result_view`,
 `export_formats`, and the goal's `describe_pictures`/`include_crops`) and `default_goal`, `expert_mode`,
 the allowed `modes` and `engines` (empty unless Advanced settings are enabled), and the `mock_scenarios`
-(empty unless mock mode and `APP_ENV=development`). Used to build the upload form.
+(empty unless mock mode and `APP_ENV=development`), and `processing_timeout_seconds` (the backend's
+`OCR_REQUEST_TIMEOUT`; the browser waits this plus 30 s). Used to build the upload form.
 
 ### `POST /api/ocr/process`
 
@@ -148,10 +149,11 @@ the allowed `modes` and `engines` (empty unless Advanced settings are enabled), 
 |---|---|---|
 | `document` | required | One file, same formats as the service |
 | `goal` | `editable_copy` | `editable_copy`, `text_only`, `tables`, `accessible`. The platform turns it into service options (table below) |
-| `mock_scenario` | `standard` | Mock mode with `APP_ENV=development` only: `standard`, `multi_page`, `table`, `formula`, `pictures`, `quality_warnings`, `empty`, `failure`. Ignored otherwise |
+| `mock_scenario` | `standard` | Mock mode with `APP_ENV=development` only: `standard`, `multi_page`, `table`, `formula`, `pictures`, `quality_warnings`, `empty`, `failure`. Otherwise `422 mock_scenario_unavailable` (since Day 3; it used to be ignored) |
 | `mode`, `engine`, `describe_pictures`, `include_crops` | — | **Advanced settings.** Accepted when enabled (`APP_ENV=development` by default, or `EXPERT_MODE=true`); otherwise `422 expert_options_disabled`. Override the goal's choice. Values exactly as the service's: `mode` ∈ `auto`, `force_ocr`, `text_layer`; `engine` ∈ `auto`, `nemotron-parse`, `nemoretriever-ocr` |
 
-The browser only sends the advanced fields the user changed. Fields the platform never sends to the
+Options are validated **before** the file is read and before the OCR client is called. The browser
+only sends the advanced fields the user changed. Fields the platform never sends to the
 service: `async` (always `false`; job polling is not built) and `webhook_url`.
 
 #### File validation (`backend/app/services/file_service.py`), in order
@@ -185,6 +187,7 @@ How a goal becomes service options (`backend/app/services/processing_policy.py`)
 
 ```json
 {
+  "status": "completed",
   "source": "mock" | "live",
   "simulated": true | false,
   "notice": "..." | null,
@@ -209,8 +212,9 @@ Errors: `{"error": {"code", "message", "simulated"}}`.
 | 422 | `file_damaged` | Header or structure missing (truncated or fake file) |
 | 422 | `invalid_request` | Missing file or invalid option value (e.g. unknown goal) |
 | 422 | `expert_options_disabled` | `mode`/`engine`/picture options sent while Advanced settings are disabled |
+| 422 | `mock_scenario_unavailable` | `mock_scenario` sent while scenarios are unavailable (live mode, or not `APP_ENV=development`) |
 | 422 | `ocr_service_rejected_document` | Live: the service returned 422 (e.g. undecodable) |
-| 501 | `async_job_not_supported` | Live: the service returned a `202` job handle (not handled yet) |
+| 501 | `async_job_not_supported` | Live: the service returned a `202` job handle (not handled yet; usually a PDF over 10 pages) |
 | 502 | `ocr_service_failed` | Service 5xx (in mock mode: the `failure` scenario, with `simulated: true`) |
 | 502 | `ocr_service_auth_failed` | Service returned 401/403: the platform's key is wrong |
 | 502 | `invalid_ocr_response` | Service reply does not match the contract |
@@ -220,8 +224,12 @@ Errors: `{"error": {"code", "message", "simulated"}}`.
 | 500 | `internal_error` | Unexpected server error; details are logged, never returned |
 
 Client-side errors (no HTTP status from the backend): `network_error` (backend unreachable), `timeout`
-(no answer within `VITE_PROCESS_TIMEOUT_SECONDS`, default 180 s) and `invalid_response` (a `200` whose
-body is not a `ProcessDocumentResponse`).
+(no answer within `processing_timeout_seconds` + 30 s, or `VITE_PROCESS_TIMEOUT_SECONDS` if set) and
+`invalid_response` (a `200` whose body is not a `ProcessDocumentResponse`, e.g. no `status: "completed"`).
+
+**Future `202` (not returned yet):** once async jobs are supported, a long document will get
+`202 {"status": "queued", "job_id", "source", "simulated", "poll_url"}` (`ProcessingJobResponse`), and
+the browser will poll `poll_url`. Defined in `schemas/platform.py` and `types/ocr.ts` so both sides agree.
 
 #### How the frontend handles responses
 
@@ -257,7 +265,12 @@ body is not a `ProcessDocumentResponse`).
   `description` is `""` and caption-failure warnings are dropped; without crops, `image_url` is `null`.
   `mode` and `engine` are not simulated.
 - The scenario picker is only available with `APP_ENV=development`; otherwise `standard` is always returned.
-  In live mode the picker is hidden (the backend lists no scenarios) and `mock_scenario` is ignored.
+  In live mode the picker is hidden (the backend lists no scenarios) and a `mock_scenario` field is
+  rejected with `422 mock_scenario_unavailable`, so live mode can never serve fixture data.
+- **No network in mock mode:** `OCR_MOCK_MODE=true` builds only the `MockOcrClient`, which never imports
+  or calls HTTP code. A test runs every scenario with `OCR_SERVICE_URL` and a key configured while
+  recording all HTTP and socket connections, and expects none (with a control test proving the
+  recorder does catch live mode's request).
 - `OCR_MOCK_DELAY_SECONDS` (default 0.8 s) makes the loading state visible; the tests set it to 0.
 - The uploaded file is still fully validated in mock mode, so upload errors behave exactly as in live mode.
 - Mock `image_url` values point at `/media/...` paths that do not exist; nothing serves them yet.
@@ -285,7 +298,8 @@ body is not a `ProcessDocumentResponse`).
 |---|---|
 | `POST /ocr` with file + options, Bearer header; `mode`/`engine` omitted unless an expert set them | Implemented; unit-tested against a fake transport; **not yet run against the real service** |
 | Timeout / connection error / status mapping, response validation | Implemented and unit-tested |
-| Async jobs (`202`, `GET /ocr/jobs/{id}`) | **Placeholder**: returns `501 async_job_not_supported` |
+| Async jobs (`202`, `GET /ocr/jobs/{id}`) | **Placeholder**: returns `501 async_job_not_supported`. Job types and the `AsyncOcrClient` interface are defined (Day 3) |
+| Missing `OCR_SERVICE_URL` in live mode | Startup warning in the log; each request `503 live_service_not_configured` |
 | Picture crops (`/media/...`) proxy | Not implemented |
 | `/ocr_batch`, `/v1/models`, service `/health` probe | Not implemented |
 
@@ -295,8 +309,15 @@ body is not a `ProcessDocumentResponse`).
   instead of whatever the browser declared.
 - Advanced options are on by default in development. For a client-facing deployment set
   `APP_ENV=production` (or `EXPERT_MODE=false`) so only goals are offered.
-- The browser waits up to 180 s (`VITE_PROCESS_TIMEOUT_SECONDS`). If `OCR_REQUEST_TIMEOUT` is raised for
-  slow documents, raise this too so the browser does not give up first.
+- ~~The browser waits up to 180 s~~ (Day 3: the browser now follows `OCR_REQUEST_TIMEOUT` + 30 s
+  automatically, so raising `OCR_REQUEST_TIMEOUT` for slow documents needs no frontend change).
+
+### Day 3 changes that affect going live
+
+- A `mock_scenario` field is rejected in live mode (`422`) instead of ignored.
+- Responses carry `status: "completed"`; the frontend rejects a `200` without it.
+- `LiveOcrClient` parses a `202` into `JobAccepted` (a malformed one is `502 invalid_ocr_response`)
+  before reporting `501`, ready for polling to be added.
 
 ### Unverified assumptions and open questions
 

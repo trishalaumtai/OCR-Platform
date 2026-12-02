@@ -4,7 +4,7 @@ A web platform for uploading documents, sending them to the existing **Document 
 (`ocr-service-main`), and reviewing the structured results: text, tables, formulas, pictures,
 bounding boxes and page quality flags.
 
-> **Status: Day 2 prototype.** The platform runs in **mock mode**: OCR results are predefined,
+> **Status: Day 3 prototype.** The platform runs in **mock mode**: OCR results are predefined,
 > synthetic sample data. They are **not** a recognition of the file you upload. The real OCR service
 > is not connected yet; that is done later by setting environment variables (see
 > [docs/API_INTEGRATION.md](docs/API_INTEGRATION.md)).
@@ -84,7 +84,8 @@ Backend (`backend/.env`, see [`backend/.env.example`](backend/.env.example)):
 | `EXPERT_MODE` | *(unset)* | Shows **Advanced settings** (mode, engine, picture options) and lets the API accept them. Unset = on when `APP_ENV=development`, off otherwise; `true`/`false` forces it |
 
 Frontend (`frontend/.env.local`): `VITE_API_BASE_URL` (default `http://localhost:8000/api`) and
-`VITE_PROCESS_TIMEOUT_SECONDS` (default `180`, how long the browser waits for a result). Anything
+`VITE_PROCESS_TIMEOUT_SECONDS` (optional override of how long the browser waits for a result; by
+default it waits the backend's `OCR_REQUEST_TIMEOUT` plus 30 s, read from `/api/ocr/options`). Anything
 prefixed `VITE_` is bundled into the browser code, so never put secrets there.
 
 ## Supported documents
@@ -167,14 +168,18 @@ ocr-platform/
 └── docs/                        ARCHITECTURE.md, API_INTEGRATION.md, DEVELOPMENT_LOG.md
 ```
 
-## Known limitations (Day 2)
+## Known limitations (Day 3)
 
 - Mock mode only: the real OCR service has not been connected (by design, until the supervisor provides it).
 - Results live in memory: a browser refresh clears the current document and result.
 - TIFF previews work only in Safari; other browsers show a file card instead.
 - The platform does not decode documents itself, so a password-protected or truncated PDF passes the
   backend's checks. The preview warns about these; the real OCR service will reject them.
-- Live mode: PDFs over 10 pages become asynchronous jobs on the OCR service; job polling is not built yet.
+- Live mode: PDFs over 10 pages become asynchronous jobs on the OCR service; job polling is not built
+  yet (the request fails with a clear `501 async_job_not_supported`). The types and interfaces for it
+  are defined (see docs/ARCHITECTURE.md §8).
+- Live mode without `OCR_SERVICE_URL`: the backend starts and logs a warning, and every processing
+  request fails with `503 live_service_not_configured`. It never falls back to mock data.
 - No export, editing, bounding-box overlay or history yet (Week 2 and later).
 
 ## Documentation

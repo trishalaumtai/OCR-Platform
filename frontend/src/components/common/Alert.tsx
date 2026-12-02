@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 
 const VARIANTS: Record<string, { box: string; icon: LucideIcon }> = {
   error: { box: 'border-red-200 bg-red-50 text-red-800', icon: CircleX },
-  warning: { box: 'border-amber-200 bg-amber-50 text-amber-900', icon: TriangleAlert },
+  warning: { box: 'border-orange-200 bg-orange-50 text-orange-900', icon: TriangleAlert },
   info: { box: 'border-sky-200 bg-sky-50 text-sky-900', icon: Info },
   simulated: { box: 'border-violet-200 bg-violet-50 text-violet-900', icon: FlaskConical },
 }

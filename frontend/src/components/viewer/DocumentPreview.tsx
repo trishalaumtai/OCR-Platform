@@ -246,7 +246,7 @@ const PDF_ERRORS = {
 function PdfError({ reason, className }: { reason: keyof typeof PDF_ERRORS; className: string }) {
   const { title, body } = PDF_ERRORS[reason]
   return (
-    <PreviewMessage className={className} icon={<FileWarning className="size-8 text-amber-500" />}>
+    <PreviewMessage className={className} icon={<FileWarning className="size-8 text-orange-500" />}>
       <span className="font-medium text-stone-800">{title}</span>
       <span className="max-w-sm">{body}</span>
     </PreviewMessage>

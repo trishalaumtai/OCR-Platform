@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, type ReactNode } from 'react'
-import { PROCESS_TIMEOUT_MS, processDocument } from '../services/api'
+import { processDocument, processTimeoutMs } from '../services/api'
 import type { OcrCapabilities } from '../types/ocr'
 import {
   OcrSessionContext,
@@ -70,7 +70,10 @@ export function OcrSessionProvider({ children }: { children: ReactNode }) {
           mockScenario: capabilities.mock_scenarios.length > 0 ? settings.mockScenario : undefined,
           expert: capabilities.expert_mode && hasExpertValues ? settings.expert : undefined,
         },
-        { signal: controller.signal, timeoutMs: PROCESS_TIMEOUT_MS },
+        {
+          signal: controller.signal,
+          timeoutMs: processTimeoutMs(capabilities.processing_timeout_seconds),
+        },
       )
       // Cancelled (or the file replaced) while waiting: drop the late answer.
       if (inFlight.current !== controller) return 'cancelled'

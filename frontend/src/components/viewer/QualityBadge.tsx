@@ -4,7 +4,7 @@ import { QUALITY_LABELS } from '../../utils/plainLanguage'
 
 const STYLES: Record<PageQuality, { className: string; icon: typeof CircleCheck }> = {
   ok: { className: 'text-emerald-700', icon: CircleCheck },
-  review: { className: 'border-amber-300 bg-amber-50 text-amber-900 border', icon: CircleAlert },
+  review: { className: 'border-orange-300 bg-orange-50 text-orange-900 border', icon: CircleAlert },
   empty: { className: 'border-stone-300 bg-stone-100 text-stone-700 border', icon: CircleMinus },
 }
 

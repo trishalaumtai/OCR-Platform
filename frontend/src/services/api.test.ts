@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { isProcessDocumentResponse } from './api'
 
 const valid = {
+  status: 'completed',
   source: 'mock',
   simulated: true,
   uploaded_file: { filename: 'a.pdf' },
@@ -17,6 +18,7 @@ describe('isProcessDocumentResponse', () => {
     ['null', null],
     ['an HTML error page', '<html>'],
     ['an unknown source', { ...valid, source: 'cache' }],
+    ['a future job handle (not a finished result)', { ...valid, status: 'queued' }],
     ['no result', { ...valid, result: null }],
     ['pages that are not a list', { ...valid, result: { ...valid.result, pages: {} } }],
     ['a page without elements', { ...valid, result: { ...valid.result, pages: [{}] } }],

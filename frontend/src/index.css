@@ -6,20 +6,21 @@
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
   /*
-   * Brand orange, matched to the MTAI website (gold logo, orange gradient buttons).
-   * 400-500 are the bright website tones: use them for decoration only (focus rings,
-   * progress bar, highlights). White text needs 600 or darker to stay readable (WCAG AA).
+   * Brand golden orange-yellow, from the MTAI website's gold logo and orange accents.
+   * Yellow is too light for white text, so text ON yellow surfaces (buttons, banner,
+   * active tabs) is brand-950, a dark brown. Text in brand colour on white uses 700+.
    */
-  --color-brand-50: #fff8ed;
-  --color-brand-100: #ffefd6;
-  --color-brand-200: #fedcac;
-  --color-brand-300: #fdc274;
-  --color-brand-400: #f8a53c;
-  --color-brand-500: #ee8419;
-  --color-brand-600: #c2550c;
-  --color-brand-700: #a3450d;
-  --color-brand-800: #833812;
-  --color-brand-900: #6b2f12;
+  --color-brand-50: #fffaeb;
+  --color-brand-100: #fff0c6;
+  --color-brand-200: #ffdf88;
+  --color-brand-300: #ffc94a;
+  --color-brand-400: #fdb22a;
+  --color-brand-500: #f59a12;
+  --color-brand-600: #d9770a;
+  --color-brand-700: #a95a09;
+  --color-brand-800: #87450d;
+  --color-brand-900: #6e3910;
+  --color-brand-950: #401c04;
 
   /* Warm cream page background instead of grey. */
   --color-canvas: #faf5ee;

@@ -11,6 +11,19 @@ Both return an ``OcrRun``, so the frontend cannot tell the difference except
 through the explicit ``source``/``simulated`` fields. There is intentionally no
 automatic fallback from live to mock: a failing live service must surface as an
 error, never as a fake-but-plausible result.
+
+Future: asynchronous jobs
+-------------------------
+The OCR service answers long documents (PDFs over OCR_SYNC_MAX_PAGES=10 pages) with
+``202 {job_id, status: "queued"}`` and expects ``GET /ocr/jobs/{job_id}`` polling.
+The platform does not do this yet (live mode reports ``async_job_not_supported``).
+``OcrJob`` and ``AsyncOcrClient`` below fix the shape of that future work so it can be
+added beside ``process`` without changing the route or the synchronous clients:
+
+    route -> document_processing.submit_document -> AsyncOcrClient.submit   -> 202 ProcessingJobResponse
+    route -> document_processing.get_job_status  -> AsyncOcrClient.get_job  -> 200 result / 202 still running
+
+Nothing implements ``AsyncOcrClient`` yet.
 """
 
 from __future__ import annotations
@@ -19,7 +32,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from ..config import Settings
-from ..schemas.ocr_service import OcrResult
+from ..schemas.ocr_service import JobStatusValue, OcrResult
 from ..schemas.platform import MockScenario, OcrSourceMode, ServiceOptions
 from .file_service import ValidatedDocument
 
@@ -45,6 +58,38 @@ class OcrClient(Protocol):
         mock_scenario: MockScenario | None = None,
     ) -> OcrRun:
         """Run OCR on one document. ``mock_scenario`` is only honoured by the mock client."""
+        ...
+
+
+@dataclass(frozen=True)
+class OcrJob:
+    """FUTURE: an asynchronous OCR job as the platform sees it.
+
+    ``status`` uses the service's values (queued, running, done, error). ``result`` is set only
+    when ``done``; ``error`` only when ``error``.
+    """
+
+    job_id: str
+    status: JobStatusValue
+    source: OcrSourceMode
+    simulated: bool
+    result: OcrResult | None = None
+    error: str | None = None
+
+
+class AsyncOcrClient(OcrClient, Protocol):
+    """FUTURE: an OCR client that can also queue long documents and report on them later.
+
+    Planned for when the platform supports the service's async jobs. A mock implementation
+    would serve a "long document" fixture through the same queued -> running -> done steps.
+    """
+
+    async def submit(self, document: ValidatedDocument, options: ServiceOptions) -> OcrJob:
+        """Queue the document. Returns immediately with status ``queued``."""
+        ...
+
+    async def get_job(self, job_id: str) -> OcrJob:
+        """Current state of a job previously returned by ``submit``."""
         ...
 
 

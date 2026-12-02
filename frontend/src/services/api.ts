@@ -99,15 +99,33 @@ export interface ProcessDocumentOptions {
   timeoutMs?: number
 }
 
-/** Seconds to wait for /ocr/process. Longer than the backend's own OCR timeout (120 s) so its 504 arrives first. */
-export const PROCESS_TIMEOUT_MS =
-  (Number(import.meta.env.VITE_PROCESS_TIMEOUT_SECONDS) || 180) * 1000
+/** Extra time on top of the backend's OCR timeout: the upload itself, and the backend's own 504 reply. */
+const TIMEOUT_GRACE_SECONDS = 30
+const TIMEOUT_OVERRIDE_SECONDS = Number(import.meta.env.VITE_PROCESS_TIMEOUT_SECONDS) || null
+
+/**
+ * How long the browser waits for /ocr/process: the backend's OCR timeout plus a grace period,
+ * so the backend's clear "the OCR service timed out" (504) arrives before the browser gives up.
+ * VITE_PROCESS_TIMEOUT_SECONDS overrides it.
+ */
+export function processTimeoutMs(
+  backendTimeoutSeconds: number | undefined,
+  overrideSeconds: number | null = TIMEOUT_OVERRIDE_SECONDS,
+): number {
+  if (overrideSeconds && overrideSeconds > 0) return overrideSeconds * 1000
+  const backend =
+    typeof backendTimeoutSeconds === 'number' && backendTimeoutSeconds > 0
+      ? backendTimeoutSeconds
+      : 120 // the backend's default, if an older backend does not report it
+  return (backend + TIMEOUT_GRACE_SECONDS) * 1000
+}
 
 /** A light structural check, so a broken backend response fails here with a clear message, not deep in the UI. */
 export function isProcessDocumentResponse(body: unknown): body is ProcessDocumentResponse {
   if (typeof body !== 'object' || body === null) return false
   const b = body as Partial<ProcessDocumentResponse>
   return (
+    b.status === 'completed' &&
     (b.source === 'mock' || b.source === 'live') &&
     typeof b.simulated === 'boolean' &&
     typeof b.uploaded_file?.filename === 'string' &&

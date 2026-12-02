@@ -1,7 +1,7 @@
 const TONES = {
   success: 'bg-emerald-500',
   danger: 'bg-red-500',
-  warning: 'bg-amber-500',
+  warning: 'bg-orange-500',
   neutral: 'bg-stone-400',
 } as const
 

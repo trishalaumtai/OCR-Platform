@@ -132,8 +132,10 @@ export interface UploadedFileInfo {
   detected_format: string
 }
 
-/** Response of POST /api/ocr/process. Same shape in mock and live mode. */
+/** Response of POST /api/ocr/process (HTTP 200). Same shape in mock and live mode. */
 export interface ProcessDocumentResponse {
+  /** Always 'completed' for a finished result; tells it apart from a future job handle. */
+  status: 'completed'
   source: IntegrationMode
   /** True when the result is predefined sample data, not a recognition of the upload. */
   simulated: boolean
@@ -175,6 +177,22 @@ export interface OcrCapabilities {
   engines: OcrEngine[]
   /** Only listed in mock mode with APP_ENV=development. */
   mock_scenarios: MockScenarioInfo[]
+  /** How long the backend waits for the OCR service (OCR_REQUEST_TIMEOUT). */
+  processing_timeout_seconds: number
+}
+
+/**
+ * FUTURE, not returned yet: POST /api/ocr/process with HTTP 202 once the platform supports
+ * the OCR service's background jobs (PDFs over 10 pages). The session would show a
+ * "queued / running" state and poll `poll_url` until a ProcessDocumentResponse arrives.
+ * Mirrors ProcessingJobResponse in backend/app/schemas/platform.py.
+ */
+export interface ProcessingJobResponse {
+  status: 'queued' | 'running'
+  job_id: string
+  source: IntegrationMode
+  simulated: boolean
+  poll_url: string
 }
 
 /** Error body returned by every platform endpoint. */

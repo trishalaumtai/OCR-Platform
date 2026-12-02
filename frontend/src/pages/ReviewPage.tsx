@@ -125,7 +125,7 @@ function ReviewResult() {
                   onClick={() => setView(item.id)}
                   className={`rounded-full px-4 py-1.5 text-sm font-semibold transition ${
                     view === item.id
-                      ? 'from-brand-600 to-brand-700 shadow-brand-500/25 bg-linear-to-r text-white shadow-md'
+                      ? 'from-brand-300 to-brand-500 shadow-brand-500/25 text-brand-950 bg-linear-to-r shadow-md'
                       : 'hover:bg-brand-50 text-stone-600 hover:text-stone-800'
                   }`}
                 >

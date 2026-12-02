@@ -77,9 +77,17 @@ class UploadedFileInfo(BaseModel):
     detected_format: str
 
 
-class ProcessDocumentResponse(BaseModel):
-    """Body of ``POST /api/ocr/process``. Identical shape in mock and live mode."""
+# Where a document is in its processing lifecycle. Today every successful request finishes
+# synchronously ("completed"). "queued"/"running" are reserved for the future async-job flow
+# (see ProcessingJobResponse); failures are reported as errors, never as a status.
+ProcessingStatus = Literal["queued", "running", "completed"]
 
+
+class ProcessDocumentResponse(BaseModel):
+    """Body of ``POST /api/ocr/process`` (HTTP 200). Identical shape in mock and live mode."""
+
+    # Always "completed" here. Lets the frontend tell a finished result from a future job handle.
+    status: Literal["completed"] = "completed"
     source: OcrSourceMode
     simulated: bool
     notice: str | None = None
@@ -89,6 +97,22 @@ class ProcessDocumentResponse(BaseModel):
     expert_overrides_used: bool = False
     uploaded_file: UploadedFileInfo
     result: OcrResult
+
+
+class ProcessingJobResponse(BaseModel):
+    """FUTURE (not returned yet): body of ``POST /api/ocr/process`` with HTTP 202 once the platform
+    supports the OCR service's asynchronous jobs (PDFs over OCR_SYNC_MAX_PAGES pages).
+
+    The frontend would poll ``poll_url`` (a platform route such as ``GET /api/ocr/jobs/{job_id}``)
+    until it answers with a ``ProcessDocumentResponse`` or an error. Defined now so the route,
+    the OcrClient interface and the frontend agree on the shape before it is built.
+    """
+
+    status: Literal["queued", "running"]
+    job_id: str
+    source: OcrSourceMode
+    simulated: bool
+    poll_url: str
 
 
 class HealthResponse(BaseModel):
@@ -132,3 +156,6 @@ class OcrCapabilities(BaseModel):
     engines: list[Engine]
     # Listed only in mock mode with APP_ENV=development.
     mock_scenarios: list[MockScenarioInfo]
+    # How long the backend waits for the OCR service (OCR_REQUEST_TIMEOUT). The frontend waits a
+    # little longer, so the backend's clear 504 message arrives before the browser gives up.
+    processing_timeout_seconds: float

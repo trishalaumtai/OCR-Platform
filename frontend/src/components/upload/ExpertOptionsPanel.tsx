@@ -177,7 +177,7 @@ function Field({
       {label}
       {children}
       <span className="mt-1 block font-normal text-stone-500">{hint}</span>
-      {note && <span className="mt-0.5 block font-normal text-amber-800">{note}</span>}
+      {note && <span className="mt-0.5 block font-normal text-orange-800">{note}</span>}
     </label>
   )
 }

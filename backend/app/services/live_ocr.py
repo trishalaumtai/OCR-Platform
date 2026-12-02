@@ -1,7 +1,8 @@
 """Live OCR client: forwards a document to the existing OCR service over HTTP.
 
-Status (Day 1): implemented and unit-tested against a fake transport, but never
-run against the real service. It is only constructed when OCR_MOCK_MODE=false.
+Status (Day 3): implemented and unit-tested against a fake transport, but never
+run against the real service. It is only constructed when OCR_MOCK_MODE=false,
+so mock mode can never reach OCR_SERVICE_URL.
 
 Implemented:
 - POST {OCR_SERVICE_URL}/ocr with the multipart field ``document`` and the options
@@ -89,7 +90,17 @@ class LiveOcrClient:
             log.warning("OCR service unreachable", extra={"error": type(exc).__name__})
             raise PlatformError(503, "ocr_service_unreachable", "Could not connect to the OCR service.")
 
-        return OcrRun(result=self._interpret(response), source="live", simulated=False)
+        outcome = self._interpret(response)
+        if isinstance(outcome, JobAccepted):
+            # Future: return an OcrJob here (see ocr_client.AsyncOcrClient) instead of failing.
+            raise PlatformError(
+                501,
+                "async_job_not_supported",
+                f"The OCR service queued this document as a background job ({outcome.job_id}), "
+                "which the platform cannot follow yet. Documents over 10 pages are processed this way; "
+                "please try a shorter document for now.",
+            )
+        return OcrRun(result=outcome, source="live", simulated=False)
 
     @staticmethod
     def _detail(response: httpx.Response) -> str:
@@ -102,7 +113,8 @@ class LiveOcrClient:
             pass
         return response.text[:300] or response.reason_phrase
 
-    def _interpret(self, response: httpx.Response) -> OcrResult:
+    def _interpret(self, response: httpx.Response) -> OcrResult | JobAccepted:
+        """A finished result (200), a queued job handle (202), or a PlatformError for anything else."""
         status = response.status_code
         if status == 200:
             try:
@@ -113,15 +125,11 @@ class LiveOcrClient:
                 )
         if status == 202:
             try:
-                job_id = JobAccepted.model_validate(response.json()).job_id
+                return JobAccepted.model_validate(response.json())
             except (ValueError, ValidationError):
-                job_id = "unknown"
-            raise PlatformError(
-                501,
-                "async_job_not_supported",
-                f"The OCR service queued this document as an asynchronous job ({job_id}). "
-                "Job polling is not implemented in the platform yet.",
-            )
+                raise PlatformError(
+                    502, "invalid_ocr_response", "The OCR service queued the document but returned an unreadable job handle."
+                )
         detail = self._detail(response)
         if status in (401, 403):
             # A credentials problem on our side, not the user's: report it as a gateway error.

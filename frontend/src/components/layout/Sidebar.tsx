@@ -28,10 +28,10 @@ export function Sidebar() {
     <aside className="flex w-16 shrink-0 flex-col border-r border-stone-200/70 bg-white md:w-64">
       <div className="flex h-16 items-center justify-center gap-2.5 px-3 md:justify-start md:px-5">
         <span className="from-brand-400 to-brand-600 shadow-brand-500/30 flex size-9 shrink-0 items-center justify-center rounded-xl bg-linear-to-br shadow-sm">
-          <ScanText className="size-4.5 text-white" aria-hidden />
+          <ScanText className="text-brand-950 size-4.5" aria-hidden />
         </span>
         <span className="hidden text-lg font-extrabold tracking-tight md:inline">
-          OCR <span className="text-brand-600">Platform</span>
+          OCR <span className="text-brand-700">Platform</span>
         </span>
       </div>
 
@@ -71,8 +71,8 @@ export function Sidebar() {
       </nav>
 
       {/* Helpful tip card, styled like the promo card in a dashboard sidebar. */}
-      <div className="from-brand-600 to-brand-700 shadow-brand-600/25 m-4 hidden rounded-2xl bg-linear-to-br p-4 text-white shadow-lg md:block">
-        <span className="flex size-9 items-center justify-center rounded-xl bg-white/20">
+      <div className="from-brand-200 to-brand-400 shadow-brand-500/25 text-brand-950 m-4 hidden rounded-2xl bg-linear-to-br p-4 shadow-lg md:block">
+        <span className="flex size-9 items-center justify-center rounded-xl bg-white/50">
           <Lightbulb className="size-5" aria-hidden />
         </span>
         <p className="mt-3 text-sm font-bold">Tip for best results</p>

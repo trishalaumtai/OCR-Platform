@@ -180,11 +180,14 @@ DocumentPreview(file)                      keyed per file: zoom/page reset on a 
    no-ops (checked with a ref, so even a fast double-click sends one request), and the button is
    disabled while processing.
 2. `api.processDocument` sends `POST /api/ocr/process` (`multipart/form-data`: file, `goal`,
-   development-only `mock_scenario`, and changed advanced options). It aborts after
-   `VITE_PROCESS_TIMEOUT_SECONDS` (180 s, longer than the backend's own 120 s OCR timeout so the
-   backend's clearer `504` normally arrives first) and checks the response shape before trusting it.
-3. The backend validates the form fields (enums → `422 invalid_request`; advanced fields while
-   disabled → `422 expert_options_disabled`), then `file_service.validate_upload`:
+   development-only `mock_scenario`, and changed advanced options). It aborts after the backend's
+   `OCR_REQUEST_TIMEOUT` (reported as `processing_timeout_seconds` by `/api/ocr/options`) plus 30 s,
+   so the backend's clearer `504` normally arrives first; `VITE_PROCESS_TIMEOUT_SECONDS` overrides it.
+   It checks the response shape (including `status: "completed"`) before trusting it.
+3. The backend validates the **options first** (enums → `422 invalid_request`; advanced fields while
+   disabled → `422 expert_options_disabled`; `mock_scenario` while scenarios are unavailable →
+   `422 mock_scenario_unavailable`), so nothing invalid reaches the OCR client and the upload is not
+   read for a request that will fail anyway. Then `file_service.validate_upload`:
    extension → declared MIME type (generic types such as `application/octet-stream` are fine; a
    *different specific* type is not) → size (from the declared size if known, otherwise while reading
    in 1 MB chunks) → non-empty → magic bytes → cheap structure checks (PNG `IHDR`, BMP header size,
@@ -220,7 +223,11 @@ idle --select--> ready --process--> processing --> completed
 | `error` | Code, message, `simulated`, and `retryable` (network, timeout, 5xx: offer **Try again**; file problems: ask for another file) |
 
 Rules the reducer enforces: a new or removed file clears the result and error; starting a run clears
-the previous result; a failed run leaves no result behind. "Uploading" and "processing" are one state,
+the previous result; a failed run leaves no result behind. Since Day 3 it also **ignores events that
+make no sense in the current state** (it returns the state unchanged): a second `start` while
+processing, `start` without a file, a late `succeed`/`fail` after Cancel or after a new file was
+selected, and settings changes while processing. The provider already prevents these (a ref guards
+double clicks, an `AbortController` per request), so the reducer is a second line of defence. "Uploading" and "processing" are one state,
 because `fetch` reports no upload progress and the OCR service reports no processing progress. The UI
 shows an indeterminate bar, never an invented percentage.
 
@@ -233,8 +240,10 @@ Refresh: everything is in memory, so a refresh starts a new session (the review 
 browser warning appears if the user tries to leave while a request is running. Documents and results
 are never stored in `localStorage`.
 
-**Future job IDs:** an async OCR job would add a `jobId` to the session and a `polling` status between
-`processing` and `completed`; the reducer is where that transition goes.
+**Future job IDs:** an async OCR job would add a `jobId` to the session and `queued`/`running`
+statuses between `processing` and `completed`; the reducer is where that transition goes. The
+response already carries `status: "completed"`, and `ProcessingJobResponse` (`types/ocr.ts`) is the
+agreed shape of the future `202` reply, so the frontend can tell the two apart.
 
 ## 6. Frontend structure
 
@@ -288,7 +297,7 @@ are never stored in `localStorage`.
 
 | Future feature | Where it plugs in |
 |---|---|
-| Async jobs (`202` + `GET /ocr/jobs/{id}`) | New `OcrClient.get_job()`; new route `GET /api/ocr/jobs/{id}`; `LiveOcrClient` currently reports `501 async_job_not_supported`. Frontend: a `jobId` and `polling` status in the session reducer |
+| Async jobs (`202` + `GET /ocr/jobs/{id}`) | **Interfaces defined (Day 3), nothing implemented.** Backend: `AsyncOcrClient` protocol (`submit`, `get_job`) and `OcrJob` in `services/ocr_client.py`; `JobAccepted`/`SingleJobStatus` mirror the service in `schemas/ocr_service.py`; `ProcessingJobResponse` (`status: queued/running`, `job_id`, `poll_url`) in `schemas/platform.py`. `LiveOcrClient._interpret` already returns the parsed `JobAccepted` for a `202`; `process` turns it into `501 async_job_not_supported` for now. To build: a mock "long document" client, `document_processing.submit_document`/`get_job_status`, route `GET /api/ocr/jobs/{id}`, and `queued`/`running` statuses in the session reducer |
 | Bounding boxes on the preview | `DocumentPreview`'s `renderOverlay(page)` slot: multiply each 0..1 bbox by the page's displayed width/height |
 | Picture crops | Backend proxy route for `/media/{job_id}/{file}` (keeps the API key server-side) |
 | Batch | `POST /api/ocr/batch` → service `/ocr_batch` |
