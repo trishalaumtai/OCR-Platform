@@ -44,3 +44,24 @@ function unescapeCell(cell: string): string {
 export function stripFormulaDelimiters(latex: string): string {
   return latex.replace(/^\s*\\[([]\s*/, '').replace(/\s*\\[)\]]\s*$/, '')
 }
+
+/**
+ * Writes rows back as a simple LaTeX table, the reverse of `parseLatexTable`. Used when a reviewer
+ * corrects table cells, so the edited table keeps the same shape as the OCR service's tables and
+ * every view and export reads it the same way. Special characters are escaped so a cell containing
+ * "&" or "%" cannot split or break the table.
+ */
+export function rowsToLatexTable(rows: string[][]): string {
+  const padded = rows.length > 0 ? padRows(rows) : [['']]
+  const width = padded[0].length
+  const body = padded.map((row) => `${row.map(escapeCell).join(' & ')} \\\\`).join('\n')
+  return `\\begin{tabular}{${'l'.repeat(width)}}\n${body}\n\\end{tabular}`
+}
+
+function escapeCell(cell: string): string {
+  return cell
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/\\/g, '')
+    .replace(/([&%$#_{}])/g, '\\$1')
+}

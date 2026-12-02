@@ -95,7 +95,11 @@ export type MockScenario =
 /** What the client wants from the document. The backend turns it into OCR settings. */
 export type ExtractionGoal = 'editable_copy' | 'text_only' | 'tables' | 'accessible'
 export type ResultView = 'document' | 'text' | 'tables'
-/** Planned for Week 2. The first format listed for a goal is its default. */
+/**
+ * A goal's preferred formats, best first. txt, md, csv and json are exported in the browser
+ * (utils/exportResult.ts); docx and xlsx are planned. The review page marks the first supported
+ * one as "Recommended".
+ */
 export type ExportFormat = 'docx' | 'txt' | 'xlsx' | 'csv' | 'md' | 'json'
 
 export interface GoalInfo {

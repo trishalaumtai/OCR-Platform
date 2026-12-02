@@ -3,8 +3,14 @@ import { useState } from 'react'
 import type { OcrResult } from '../../types/ocr'
 import { documentToPlainText } from '../../utils/resultText'
 
-/** The whole document as plain text, ready to copy. */
-export function TextView({ result }: { result: OcrResult }) {
+/** The whole document as plain text (with the reviewer's corrections), ready to copy. */
+export function TextView({
+  result,
+  correctionCount = 0,
+}: {
+  result: OcrResult
+  correctionCount?: number
+}) {
   const text = documentToPlainText(result)
   const [copied, setCopied] = useState(false)
 
@@ -26,7 +32,12 @@ export function TextView({ result }: { result: OcrResult }) {
 
   return (
     <div className="card">
-      <div className="flex justify-end border-b border-stone-200 px-3 py-2">
+      <div className="flex items-center justify-end gap-3 border-b border-stone-200 px-3 py-2">
+        {correctionCount > 0 && (
+          <span className="mr-auto text-xs text-stone-500">
+            Includes your {correctionCount} correction{correctionCount === 1 ? '' : 's'}.
+          </span>
+        )}
         <button
           type="button"
           onClick={copy}

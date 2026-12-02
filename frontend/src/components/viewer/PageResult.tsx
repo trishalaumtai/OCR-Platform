@@ -1,14 +1,25 @@
-import { CircleMinus, FileQuestion, TriangleAlert } from 'lucide-react'
+import { CircleMinus, FileQuestion, PencilLine, TriangleAlert } from 'lucide-react'
 import { useEffect, useRef, type ReactNode } from 'react'
 import type { OcrPage } from '../../types/ocr'
+import { elementKey, isEditable, type ElementEdits } from '../../utils/edits'
 import type { PlainWarning } from '../../utils/plainLanguage'
 import { QUALITY_LABELS } from '../../utils/plainLanguage'
 import { ElementBlock } from './ElementBlock'
 import { QualityBadge } from './QualityBadge'
 
 interface PageResultProps {
-  /** The page's result, or null when the result has nothing for this page (partial result). */
+  /**
+   * The page's result with the reviewer's corrections applied, or null when the result has nothing
+   * for this page (partial result).
+   */
   page: OcrPage | null
+  /** The same page exactly as the OCR returned it (for "Show original"). */
+  originalPage?: OcrPage | null
+  /** The reviewer's corrections for the whole result. */
+  edits?: ElementEdits
+  /** Save a correction (key from utils/edits.ts). Omitted = read-only. */
+  onEdit?: (key: string, text: string) => void
+  onRevert?: (key: string) => void
   pageIndex: number
   /** Plain-language warnings for this page only. */
   warnings: PlainWarning[]
@@ -32,7 +43,12 @@ export function PageResult({
   onSelect,
   onHover,
   picturesDescribed,
+  originalPage = null,
+  edits = {},
+  onEdit,
+  onRevert,
 }: PageResultProps) {
+  const canEdit = Boolean(onEdit) && Boolean(page?.elements.some(isEditable))
   const listRef = useRef<HTMLDivElement>(null)
 
   // A box clicked on the preview: scroll its text block into view.
@@ -59,6 +75,14 @@ export function PageResult({
           </span>
         )}
       </header>
+
+      {canEdit && (
+        <p className="flex items-center gap-1.5 border-b border-stone-100 bg-stone-50/60 px-5 py-2 text-xs text-stone-600">
+          <PencilLine className="size-3.5 shrink-0 text-stone-400" aria-hidden />
+          Spotted a mistake? Use the pencil beside any block to correct it. Corrections are used in
+          the Text and Tables views and in exports.
+        </p>
+      )}
 
       {warnings.length > 0 && (
         <ul className="space-y-1 border-b border-orange-100 bg-orange-50/60 px-5 py-2.5 text-sm text-orange-900">
@@ -88,19 +112,28 @@ export function PageResult({
         </EmptyPage>
       ) : (
         <div ref={listRef} className="divide-y divide-stone-100">
-          {page.elements.map((element, index) => (
-            <div key={index} data-element-index={index}>
-              <ElementBlock
-                element={element}
-                showDetails={showDetails}
-                selected={index === selectedIndex}
-                highlighted={index === hoveredIndex}
-                onSelect={onSelect ? () => onSelect(index) : undefined}
-                onHover={onHover ? (hovering) => onHover(hovering ? index : null) : undefined}
-                picturesDescribed={picturesDescribed}
-              />
-            </div>
-          ))}
+          {page.elements.map((element, index) => {
+            const key = elementKey(page.page_number, index)
+            return (
+              // Keyed by page too, so an open editor never carries over to another page's element.
+              <div key={key} data-element-index={index}>
+                <ElementBlock
+                  element={element}
+                  showDetails={showDetails}
+                  selected={index === selectedIndex}
+                  highlighted={index === hoveredIndex}
+                  onSelect={onSelect ? () => onSelect(index) : undefined}
+                  onHover={onHover ? (hovering) => onHover(hovering ? index : null) : undefined}
+                  picturesDescribed={picturesDescribed}
+                  originalText={
+                    key in edits ? (originalPage?.elements[index]?.text ?? '') : undefined
+                  }
+                  onEdit={onEdit && isEditable(element) ? (text) => onEdit(key, text) : undefined}
+                  onRevert={onRevert ? () => onRevert(key) : undefined}
+                />
+              </div>
+            )
+          })}
         </div>
       )}
     </section>

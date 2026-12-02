@@ -4,7 +4,7 @@ A web platform for uploading documents, sending them to the existing **Document 
 (`ocr-service-main`), and reviewing the structured results: text, tables, formulas, pictures,
 bounding boxes and page quality flags.
 
-> **Status: Day 4 prototype.** The platform runs in **mock mode**: OCR results are predefined,
+> **Status: end of Week 1 (Day 5), ready for supervisor integration.** The platform runs in **mock mode**: OCR results are predefined,
 > synthetic sample data. They are **not** a recognition of the file you upload. The real OCR service
 > is not connected yet; that is done later by setting environment variables (see
 > [docs/API_INTEGRATION.md](docs/API_INTEGRATION.md)).
@@ -13,6 +13,18 @@ bounding boxes and page quality flags.
 Browser (React) ──▶ Platform backend (FastAPI, :8000) ──▶ OCR integration layer ──▶ mock fixtures  (now)
                                                                                └──▶ OCR service   (later)
 ```
+
+## Current features (end of Week 1)
+
+| Area | What works |
+|---|---|
+| Upload | Drag and drop or browse; PDF, JPG/JPEG, PNG, BMP, TIFF, WebP up to 100 MB; checked in the browser and again on the backend |
+| Preview | The original file, page by page (PDF.js) with zoom, before and after processing |
+| Processing | Four client-friendly goals instead of OCR options; progress, cancel, plain-language errors and **Try again** |
+| Review | Original and result side by side, synced pages, coloured regions linked to text blocks, readable tables and formulas, picture descriptions, page quality and warnings |
+| Correction | Fix any text, heading, caption, formula or table cell in place; corrections are marked, can be undone, and the original OCR text stays one click away |
+| Export | Plain text, Markdown, CSV (tables) and full JSON, built in the browser from the corrected result; per-table CSV in the Tables view |
+| Mock mode | Eight sample scenarios (including a failure) with every result clearly labelled as simulated |
 
 ## Technology stack
 
@@ -132,8 +144,20 @@ image clean-up) and the same original bytes are what gets sent for processing.
    or hover a text block to see its region. Pages that need checking are listed at the top. Formulas
    are shown in readable form (source under "Show formula source"), and **Technical details** adds
    the raw JSON. In mock mode the regions come from the sample, so they will not match your file.
-9. **Back to upload** keeps your file, settings and result. Selecting a different file clears the old
-   result. Everything is kept in memory only: refreshing the browser starts a new, empty session.
+9. **Correct mistakes**: hover a block (on a phone the button is always shown) and press the pencil.
+   Text, headings, captions and formulas open in a text box; tables open as a grid of cells. Press
+   **Save correction** (or Ctrl/⌘ + Enter). Corrected blocks are marked *Corrected by you* with
+   **Undo correction** and **Show original OCR text**. The Text and Tables views and every export use
+   the corrected version.
+10. **Export** (top right) downloads the result as **Plain text**, **Markdown**, **Tables (.csv)** or
+    **Full data (.json)**. The format that suits your goal is marked *Recommended*; formats with
+    nothing to export are greyed out. The JSON file lists every correction next to the original OCR
+    text. Simulated results are saved as `name-ocr-simulated.ext` so they are never mistaken for a
+    real reading. The Tables view also has **Download CSV** for each table.
+11. **Back to upload** keeps your file, settings, result and corrections. Processing again or choosing a
+    different file asks first if you have corrections, because they belong to the current result.
+    Everything is kept in memory only: refreshing the browser starts a new, empty session (the browser
+    warns you first if you have corrections).
 
 From the command line:
 
@@ -174,7 +198,7 @@ ocr-platform/
 └── docs/                        ARCHITECTURE.md, API_INTEGRATION.md, DEVELOPMENT_LOG.md
 ```
 
-## Known limitations (Day 4)
+## Known limitations (end of Week 1)
 
 - Mock mode only: the real OCR service has not been connected (by design, until the supervisor provides it).
 - Results live in memory: a browser refresh clears the current document and result.
@@ -188,7 +212,15 @@ ocr-platform/
   are defined (see docs/ARCHITECTURE.md §8).
 - Live mode without `OCR_SERVICE_URL`: the backend starts and logs a warning, and every processing
   request fails with `503 live_service_not_configured`. It never falls back to mock data.
-- No export, editing, bounding-box overlay or history yet (Week 2 and later).
+- Corrections are kept in browser memory only (no saving, no history, single user). Export to keep them.
+- Corrections change text only: regions cannot be moved, elements cannot be added, removed or
+  re-typed, and table editing cannot add or remove rows or columns. Pictures cannot be corrected.
+- Export: no Word (.docx) or Excel (.xlsx) yet; formulas are exported as LaTeX source in Markdown and
+  as plain text in TXT. Tables with merged cells are not included in the CSV (they are kept as source
+  in Markdown and JSON).
+- **Technical details** (raw JSON) on the review page is shown only when expert mode is on
+  (development by default), not to clients.
+- Not tested yet in Firefox or Safari (checked in Chrome, desktop and phone size).
 
 ## Documentation
 

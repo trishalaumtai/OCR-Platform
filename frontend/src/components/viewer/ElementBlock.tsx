@@ -1,9 +1,11 @@
-import { CircleAlert, Crosshair, ImageIcon, Scissors } from 'lucide-react'
+import { CircleAlert, Crosshair, ImageIcon, PencilLine, Scissors, Undo2 } from 'lucide-react'
+import { useState } from 'react'
 import type { OcrElement } from '../../types/ocr'
 import { usableBBox } from '../../utils/bbox'
 import { formulaToReadable } from '../../utils/formula'
 import { parseLatexTable } from '../../utils/latexTable'
 import { DataTable } from './DataTable'
+import { ElementEditor } from './ElementEditor'
 import { ELEMENT_STYLES } from './elementStyles'
 
 /** Below this confidence (only the backup engine reports one) the block asks the reader to check it. */
@@ -19,6 +21,12 @@ interface ElementBlockProps {
   onHover?: (hovering: boolean) => void
   /** Whether picture descriptions were requested (from the response's options). */
   picturesDescribed?: boolean
+  /** The OCR's original text when the reviewer has corrected this element; undefined otherwise. */
+  originalText?: string
+  /** Save a correction. Omitted = this element cannot be edited. */
+  onEdit?: (text: string) => void
+  /** Undo this element's correction. */
+  onRevert?: () => void
 }
 
 /**
@@ -34,13 +42,21 @@ export function ElementBlock({
   onSelect,
   onHover,
   picturesDescribed = true,
+  originalText,
+  onEdit,
+  onRevert,
 }: ElementBlockProps) {
   const style = ELEMENT_STYLES[element.type] ?? ELEMENT_STYLES.Text
-  const canLocate = Boolean(onSelect) && usableBBox(element.bbox) !== null
+  const [editing, setEditing] = useState(false)
+  const canLocate = Boolean(onSelect) && usableBBox(element.bbox) !== null && !editing
+  const edited = originalText !== undefined
+  // Hidden until hover on a mouse; always visible on touch screens, which cannot hover.
+  const hoverReveal =
+    'opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100'
 
   return (
     <div
-      className={`group relative py-3 pr-4 pl-5 transition-colors ${
+      className={`group relative py-3 pr-10 pl-5 transition-colors ${
         selected ? 'bg-brand-50/70' : highlighted ? 'bg-stone-50' : ''
       } ${canLocate ? 'cursor-pointer' : ''}`}
       onClick={canLocate ? onSelect : undefined}
@@ -54,26 +70,107 @@ export function ElementBlock({
           selected || highlighted ? 'opacity-100' : 'opacity-0'
         }`}
       />
-      {canLocate && (
-        <button
-          type="button"
-          onClick={(event) => {
-            event.stopPropagation()
-            onSelect?.()
-          }}
-          aria-pressed={selected}
-          aria-label={`Show this ${style.label.toLowerCase()} on the page`}
-          title="Show on the page"
-          className={`absolute top-2.5 right-2 rounded-full p-1 text-stone-400 transition hover:bg-white hover:text-stone-700 focus-visible:opacity-100 ${
-            selected ? 'text-brand-700 opacity-100' : 'opacity-0 group-hover:opacity-100'
-          }`}
-        >
-          <Crosshair className="size-3.5" />
-        </button>
+      {!editing && (
+        <div className="absolute top-2.5 right-2 flex flex-col gap-1">
+          {canLocate && (
+            <button
+              type="button"
+              onClick={(event) => {
+                event.stopPropagation()
+                onSelect?.()
+              }}
+              aria-pressed={selected}
+              aria-label={`Show this ${style.label.toLowerCase()} on the page`}
+              title="Show on the page"
+              className={`rounded-full p-1 text-stone-400 transition hover:bg-white hover:text-stone-700 ${
+                selected ? 'text-brand-700 opacity-100' : hoverReveal
+              }`}
+            >
+              <Crosshair className="size-3.5" />
+            </button>
+          )}
+          {onEdit && (
+            <button
+              type="button"
+              onClick={(event) => {
+                event.stopPropagation()
+                setEditing(true)
+              }}
+              aria-label={`Correct this ${style.label.toLowerCase()}`}
+              title="Correct the text"
+              className={`rounded-full p-1 text-stone-400 transition hover:bg-white hover:text-stone-700 ${hoverReveal}`}
+            >
+              <PencilLine className="size-3.5" />
+            </button>
+          )}
+        </div>
       )}
       {showDetails && <TechnicalMeta element={element} />}
-      <ElementContent element={element} picturesDescribed={picturesDescribed} />
+      {editing && onEdit ? (
+        // Clicks inside the editor must not select the element (and close nothing by accident).
+        <div onClick={(event) => event.stopPropagation()}>
+          <ElementEditor
+            element={element}
+            onSave={(text) => {
+              onEdit(text)
+              setEditing(false)
+            }}
+            onCancel={() => setEditing(false)}
+          />
+        </div>
+      ) : (
+        <ElementContent element={element} picturesDescribed={picturesDescribed} />
+      )}
+      {edited && !editing && (
+        <CorrectionNote
+          original={{ ...element, text: originalText }}
+          onRevert={onRevert}
+          picturesDescribed={picturesDescribed}
+        />
+      )}
       <ElementFlags element={element} />
+    </div>
+  )
+}
+
+/** Marks a corrected element, with the OCR's original one click away and an undo. */
+function CorrectionNote({
+  original,
+  onRevert,
+  picturesDescribed,
+}: {
+  original: OcrElement
+  onRevert?: () => void
+  picturesDescribed: boolean
+}) {
+  return (
+    <div className="mt-1.5 pr-6" onClick={(event) => event.stopPropagation()}>
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <span className="bg-brand-100 text-brand-900 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold">
+          <PencilLine className="size-3" aria-hidden /> Corrected by you
+        </span>
+        {onRevert && (
+          <button
+            type="button"
+            onClick={onRevert}
+            className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold text-stone-600 hover:bg-stone-100 hover:text-stone-800"
+          >
+            <Undo2 className="size-3" aria-hidden /> Undo correction
+          </button>
+        )}
+      </div>
+      <details className="mt-1">
+        <summary className="cursor-pointer text-xs text-stone-500 select-none hover:text-stone-700">
+          Show original OCR text
+        </summary>
+        <div className="mt-1 rounded-lg border border-dashed border-stone-200 bg-stone-50/60 py-2 pl-3 opacity-80">
+          {original.text ? (
+            <ElementContent element={original} picturesDescribed={picturesDescribed} />
+          ) : (
+            <p className="text-xs text-stone-500">(The OCR found no text here.)</p>
+          )}
+        </div>
+      </details>
     </div>
   )
 }

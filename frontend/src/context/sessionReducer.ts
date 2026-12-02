@@ -4,6 +4,7 @@
  */
 import { ApiError } from '../services/api'
 import type { GoalInfo, ProcessDocumentResponse } from '../types/ocr'
+import { elementAtKey, isEditable, type ElementEdits } from '../utils/edits'
 import type { ProcessingError, ProcessingSettings, ProcessingStatus } from './ocrSessionContext'
 
 export interface State {
@@ -13,6 +14,8 @@ export interface State {
   response: ProcessDocumentResponse | null
   responseGoal: GoalInfo | null
   error: ProcessingError | null
+  /** The reviewer's corrections to `response` (see utils/edits.ts). Always belong to `response`. */
+  edits: ElementEdits
 }
 
 export type Action =
@@ -24,6 +27,9 @@ export type Action =
   | { type: 'fail'; error: ProcessingError }
   | { type: 'cancelled' }
   | { type: 'dismissError' }
+  | { type: 'editElement'; key: string; text: string }
+  | { type: 'revertElement'; key: string }
+  | { type: 'revertAllEdits' }
 
 export const INITIAL_STATE: State = {
   file: null,
@@ -32,6 +38,7 @@ export const INITIAL_STATE: State = {
   response: null,
   responseGoal: null,
   error: null,
+  edits: {},
 }
 
 /**
@@ -53,6 +60,7 @@ export function reducer(state: State, action: Action): State {
         response: null,
         responseGoal: null,
         error: null,
+        edits: {},
       }
     case 'remove':
       return {
@@ -62,6 +70,7 @@ export function reducer(state: State, action: Action): State {
         response: null,
         responseGoal: null,
         error: null,
+        edits: {},
       }
     case 'settings':
       // Settings are locked while a request is running: the request already uses the old ones.
@@ -69,10 +78,23 @@ export function reducer(state: State, action: Action): State {
       return { ...state, settings: { ...state.settings, ...action.patch } }
     case 'start':
       if (processing || !state.file) return state
-      return { ...state, status: 'processing', response: null, responseGoal: null, error: null }
+      return {
+        ...state,
+        status: 'processing',
+        response: null,
+        responseGoal: null,
+        error: null,
+        edits: {},
+      }
     case 'succeed':
       if (!processing) return state
-      return { ...state, status: 'completed', response: action.response, responseGoal: action.goal }
+      return {
+        ...state,
+        status: 'completed',
+        response: action.response,
+        responseGoal: action.goal,
+        edits: {},
+      }
     case 'fail':
       if (!processing) return state
       return { ...state, status: 'failed', error: action.error }
@@ -81,6 +103,22 @@ export function reducer(state: State, action: Action): State {
       return { ...state, status: state.file ? 'ready' : 'idle' }
     case 'dismissError':
       return { ...state, status: state.file ? 'ready' : 'idle', error: null }
+    case 'editElement': {
+      // Only real, editable elements of the current result can be corrected.
+      const element = state.response && elementAtKey(state.response.result, action.key)
+      if (!element || !isEditable(element)) return state
+      const { [action.key]: _previous, ...others } = state.edits
+      // Typing the original text back is the same as undoing the edit.
+      if (action.text === element.text) return { ...state, edits: others }
+      return { ...state, edits: { ...others, [action.key]: action.text } }
+    }
+    case 'revertElement': {
+      if (!(action.key in state.edits)) return state
+      const { [action.key]: _removed, ...others } = state.edits
+      return { ...state, edits: others }
+    }
+    case 'revertAllEdits':
+      return Object.keys(state.edits).length === 0 ? state : { ...state, edits: {} }
   }
 }
 

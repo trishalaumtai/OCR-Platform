@@ -1,4 +1,13 @@
-import { ArrowLeft, Eye, EyeOff, FilePlus2, FileSearch, LoaderCircle } from 'lucide-react'
+import {
+  ArrowLeft,
+  Eye,
+  EyeOff,
+  FilePlus2,
+  FileSearch,
+  LoaderCircle,
+  PencilLine,
+  Undo2,
+} from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { Alert } from '../components/common/Alert'
@@ -7,6 +16,7 @@ import { PageHeader } from '../components/common/PageHeader'
 import { Panel } from '../components/common/Panel'
 import { BoundingBoxOverlay } from '../components/viewer/BoundingBoxOverlay'
 import { DocumentPreview } from '../components/viewer/DocumentPreview'
+import { ExportMenu } from '../components/viewer/ExportMenu'
 import { LEGEND } from '../components/viewer/elementStyles'
 import { PageNavigator, type PageStatus } from '../components/viewer/PageNavigator'
 import { PageResult } from '../components/viewer/PageResult'
@@ -16,7 +26,9 @@ import { TablesView } from '../components/viewer/TablesView'
 import { TextView } from '../components/viewer/TextView'
 import { WarningsList } from '../components/viewer/WarningsList'
 import { useOcrSession } from '../context/ocrSessionContext'
+import { useOcrCapabilities } from '../hooks/useOcrCapabilities'
 import type { ResultView } from '../types/ocr'
+import { applyEdits } from '../utils/edits'
 import { pageAt, pagesNeedingAttention, sortWarnings, totalPages } from '../utils/resultPages'
 
 const VIEWS: { id: ResultView; label: string }[] = [
@@ -32,7 +44,12 @@ const VIEWS: { id: ResultView; label: string }[] = [
  * One page index drives both sides, so the preview and the result always show the same page.
  * Each recognised element has a box on the preview; selecting either the box or the text block
  * highlights both. The result opens on the view that matches the client's goal, and technical
- * metadata (plus the raw JSON) appears only with "Technical details" on.
+ * metadata (plus the raw JSON) appears only with "Technical details" on, which is offered only when
+ * the backend has expert mode enabled (development), not to clients.
+ *
+ * Corrections: the reviewer can correct any text block. Corrections live in the session (`edits`)
+ * and are applied to a separate "reviewed" copy of the result, which every view and export uses;
+ * the original OCR output is never changed.
  */
 export function ReviewPage() {
   const { file, status, error, response } = useOcrSession()
@@ -78,7 +95,16 @@ export function ReviewPage() {
 }
 
 function ReviewResult() {
-  const { file, response, responseGoal: goal } = useOcrSession()
+  const {
+    file,
+    response,
+    responseGoal: goal,
+    edits,
+    editElement,
+    revertElement,
+    revertAllEdits,
+  } = useOcrSession()
+  const { capabilities } = useOcrCapabilities()
   const [view, setView] = useState<ResultView>(goal?.result_view ?? 'document')
   const [showDetails, setShowDetails] = useState(false)
   const [showBoxes, setShowBoxes] = useState(true)
@@ -88,10 +114,15 @@ function ReviewResult() {
 
   const result = response?.result
   const warnings = useMemo(() => sortWarnings(result?.warnings ?? []), [result])
-  if (!response || !result) return null
+  const reviewed = useMemo(() => (result ? applyEdits(result, edits) : null), [result, edits])
+  if (!response || !result || !reviewed) return null
 
+  const editCount = Object.keys(edits).length
+  const technicalAvailable = capabilities?.expert_mode === true
+  const detailsOn = showDetails && technicalAvailable
   const pageCount = totalPages(result)
-  const page = pageAt(result, pageIndex)
+  const page = pageAt(reviewed, pageIndex)
+  const originalPage = pageAt(result, pageIndex)
   const attention = pagesNeedingAttention(result, warnings)
   const attentionSet = new Set(attention)
   const statusOf = (index: number): PageStatus => pageAt(result, index)?.quality ?? 'missing'
@@ -114,9 +145,16 @@ function ReviewResult() {
         title={response.uploaded_file.filename}
         description={`${goal?.label ?? 'Result'} · ${result.page_count} page${result.page_count === 1 ? '' : 's'}`}
         actions={
-          <Link to="/upload" className={SECONDARY_BUTTON}>
-            <ArrowLeft className="size-4" aria-hidden /> Back to upload
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link to="/upload" className={SECONDARY_BUTTON}>
+              <ArrowLeft className="size-4" aria-hidden /> Back to upload
+            </Link>
+            <ExportMenu
+              response={response}
+              edits={edits}
+              goalFormats={goal?.export_formats ?? []}
+            />
+          </div>
         }
       />
 
@@ -140,8 +178,32 @@ function ReviewResult() {
           goToPage(index)
           setView('document')
         }}
-        showDetails={showDetails}
+        showDetails={detailsOn}
       />
+
+      {editCount > 0 && (
+        <div
+          role="status"
+          className="border-brand-200 bg-brand-50 text-brand-950 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl border px-4 py-2.5 text-sm"
+        >
+          <PencilLine className="size-4 shrink-0" aria-hidden />
+          <span>
+            You have made <strong>{editCount}</strong> correction{editCount === 1 ? '' : 's'}. They
+            are included in the Text and Tables views and in every export, and are kept until you
+            process another document or close this tab.
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              if (window.confirm('Undo all your corrections and go back to the original OCR text?'))
+                revertAllEdits()
+            }}
+            className="ml-auto inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold text-stone-700 hover:bg-white"
+          >
+            <Undo2 className="size-3.5" aria-hidden /> Undo all corrections
+          </button>
+        </div>
+      )}
 
       {result.pages.length === 0 ? (
         <Panel>
@@ -243,21 +305,29 @@ function ReviewResult() {
                   </button>
                 ))}
               </div>
-              <label className="flex items-center gap-2 text-xs text-stone-600">
-                <input
-                  type="checkbox"
-                  checked={showDetails}
-                  onChange={(e) => setShowDetails(e.target.checked)}
-                  className="accent-brand-600 size-3.5"
-                />
-                Technical details
-              </label>
+              {technicalAvailable && (
+                <label className="flex items-center gap-2 text-xs text-stone-600">
+                  <input
+                    type="checkbox"
+                    checked={showDetails}
+                    onChange={(e) => setShowDetails(e.target.checked)}
+                    className="accent-brand-600 size-3.5"
+                  />
+                  Technical details
+                </label>
+              )}
             </div>
 
-            {showDetails && (
+            {detailsOn && (
               <Panel title="Technical details">
                 <ResultSummary response={response} />
-                <RawJsonPanel label={`Raw data for page ${pageIndex + 1} (JSON)`} data={page} />
+                <p className="px-5 pt-3 text-xs text-stone-500">
+                  Raw data is exactly what the OCR returned, without your corrections.
+                </p>
+                <RawJsonPanel
+                  label={`Raw data for page ${pageIndex + 1} (JSON)`}
+                  data={originalPage}
+                />
                 <RawJsonPanel label="Raw data for the whole result (JSON)" data={result} />
               </Panel>
             )}
@@ -275,17 +345,27 @@ function ReviewResult() {
                   page={page}
                   pageIndex={pageIndex}
                   warnings={warnings.byPage.get(pageIndex) ?? []}
-                  showDetails={showDetails}
+                  showDetails={detailsOn}
                   selectedIndex={selected}
                   hoveredIndex={hovered}
                   onSelect={showBoxes ? select : undefined}
                   onHover={setHovered}
                   picturesDescribed={response.options.describe_pictures}
+                  originalPage={originalPage}
+                  edits={edits}
+                  onEdit={editElement}
+                  onRevert={revertElement}
                 />
               </>
             )}
-            {view === 'text' && <TextView result={result} />}
-            {view === 'tables' && <TablesView result={result} />}
+            {view === 'text' && <TextView result={reviewed} correctionCount={editCount} />}
+            {view === 'tables' && (
+              <TablesView
+                result={reviewed}
+                uploadedName={response.uploaded_file.filename}
+                simulated={response.simulated}
+              />
+            )}
           </div>
         </div>
       )}

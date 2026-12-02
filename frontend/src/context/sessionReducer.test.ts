@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../services/api'
 import type { GoalInfo, ProcessDocumentResponse } from '../types/ocr'
+import { responseOf, SAMPLE } from '../test/fixtures'
 import { INITIAL_STATE, reducer, toProcessingError, type State } from './sessionReducer'
 
 const fileA = new File(['a'], 'a.pdf')
@@ -150,5 +151,59 @@ describe('toProcessingError', () => {
     expect(toProcessingError(new TypeError('x')).message).toBe(
       'Something went wrong while processing the document.',
     )
+  })
+})
+
+describe('session reducer: corrections', () => {
+  const real = responseOf(SAMPLE)
+  const completed = run(
+    { type: 'select', file: fileA },
+    { type: 'start' },
+    { type: 'succeed', response: real, goal },
+  )
+
+  it('stores a correction without touching the response', () => {
+    const state = reducer(completed, { type: 'editElement', key: '0:1', text: 'Fixed' })
+    expect(state.edits).toEqual({ '0:1': 'Fixed' })
+    expect(state.response?.result.pages[0].elements[1].text).toBe('Ordered for the spring term.')
+  })
+
+  it('treats typing the original text back as undoing the correction', () => {
+    const edited = reducer(completed, { type: 'editElement', key: '0:1', text: 'Fixed' })
+    const back = reducer(edited, {
+      type: 'editElement',
+      key: '0:1',
+      text: 'Ordered for the spring term.',
+    })
+    expect(back.edits).toEqual({})
+  })
+
+  it('ignores unknown elements, pictures, and edits without a result', () => {
+    expect(reducer(completed, { type: 'editElement', key: '7:0', text: 'x' })).toBe(completed)
+    expect(reducer(completed, { type: 'editElement', key: '0:3', text: 'x' })).toBe(completed)
+    expect(reducer(INITIAL_STATE, { type: 'editElement', key: '0:0', text: 'x' })).toBe(
+      INITIAL_STATE,
+    )
+  })
+
+  it('undoes one or all corrections', () => {
+    const two = [
+      { type: 'editElement', key: '0:0', text: 'A' },
+      { type: 'editElement', key: '0:1', text: 'B' },
+    ] as const
+    const state = two.reduce(reducer, completed)
+    expect(reducer(state, { type: 'revertElement', key: '0:0' }).edits).toEqual({ '0:1': 'B' })
+    expect(reducer(state, { type: 'revertAllEdits' }).edits).toEqual({})
+  })
+
+  it('clears corrections whenever the result changes', () => {
+    const edited = reducer(completed, { type: 'editElement', key: '0:0', text: 'A' })
+    expect(reducer(edited, { type: 'start' }).edits).toEqual({})
+    expect(reducer(edited, { type: 'select', file: fileB }).edits).toEqual({})
+    expect(reducer(edited, { type: 'remove' }).edits).toEqual({})
+    // Going back to the upload page and returning (settings changes) keeps them.
+    expect(reducer(edited, { type: 'settings', patch: { goal: 'tables' } }).edits).toEqual({
+      '0:0': 'A',
+    })
   })
 })

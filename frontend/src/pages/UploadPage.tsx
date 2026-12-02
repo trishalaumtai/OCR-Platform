@@ -40,6 +40,16 @@ export function UploadPage() {
   }, [])
 
   const isProcessing = status === 'processing'
+  const editCount = Object.keys(session.edits).length
+
+  /** Corrections belong to the current result: ask before an action would throw them away. */
+  function okToDiscardCorrections(): boolean {
+    if (editCount === 0) return true
+    return window.confirm(
+      `You made ${editCount} correction${editCount === 1 ? '' : 's'} to the current result. ` +
+        'They will be lost. Export the result first if you want to keep them. Continue?',
+    )
+  }
   const goalId = settings.goal ?? capabilities?.default_goal ?? null
   const goal = capabilities?.goals.find((g) => g.id === goalId) ?? null
 
@@ -53,7 +63,7 @@ export function UploadPage() {
     const problem = await validateSelectedFile(candidate, capabilities)
     // A rejected file never replaces a valid one that is already selected.
     setSelectionError(problem)
-    if (!problem) session.selectFile(candidate)
+    if (!problem && okToDiscardCorrections()) session.selectFile(candidate)
   }
 
   async function handleProcess() {
@@ -62,6 +72,7 @@ export function UploadPage() {
       setSelectionError('Please select a document before processing.')
       return
     }
+    if (!okToDiscardCorrections()) return
     const outcome = await session.process(capabilities)
     if (outcome === 'completed' && mounted.current) navigate('/review')
   }
@@ -99,6 +110,7 @@ export function UploadPage() {
                 acceptedExtensions={capabilities.supported_extensions}
                 onReplace={handleFiles}
                 onRemove={() => {
+                  if (!okToDiscardCorrections()) return
                   setSelectionError(null)
                   session.removeFile()
                 }}

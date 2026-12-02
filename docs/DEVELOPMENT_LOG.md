@@ -550,3 +550,177 @@ hundreds of pages (the navigator switches to "Page x of N" above 12 pages; not e
   pages and rotated scans? The overlay assumes so.
 - Should the platform proxy picture crops, or should exports fetch them server-side only?
 - Still open: async polling vs webhook, password-protected PDFs, `OCR_DEFAULT_MODE`.
+
+## Day 5: Friday 4 December 2026 (Week 1 wrap-up: correction, export, QA, handover)
+
+### Objectives
+
+Final weekday of the compressed Week 1: lightweight text correction, practical export, a full
+end-to-end QA pass, high-priority fixes only, and documentation the supervisor can integrate from.
+No live OCR connection, no rebuilding of completed features, no weekend work.
+
+### Review at the start of the day
+
+| Area | Finding |
+|---|---|
+| Baseline | Backend 154 passed; frontend 97 tests, lint, typecheck clean |
+| Correction | None: the review page was read-only |
+| Export | None. Goals already listed preferred formats (`GoalInfo.export_formats`) for later |
+| Config | `.env` / `.env.local` git-ignored; `.env.example` files hold placeholders only; local `OCR_SERVICE_URL` and `OCR_SERVICE_API_KEY` empty; `OCR_MOCK_MODE=true` |
+| Developer clutter | The "Technical details" (raw JSON) switch was shown to every user |
+
+### Work completed
+
+**Manual correction** (frontend session state only)
+- Corrections are a separate map in the session, `edits: { "page:element": text }`
+  (`utils/edits.ts`); `applyEdits` builds a "reviewed" copy for the views and exports. The original OCR
+  result and the backend mock fixtures are never changed.
+- Reducer actions `editElement`, `revertElement`, `revertAllEdits`. Editing is limited to real, editable
+  elements of the current result; saving the original text again removes the edit; edits are cleared
+  whenever the result changes (new file, remove, process again).
+- Pencil button on every text, heading, caption, formula and table block (hover on desktop, always
+  visible on touch). Text box for text and formulas; a cell grid for simple tables, written back as
+  LaTeX (`rowsToLatexTable`, the reverse of the parser). Ctrl/⌘+Enter saves, Escape cancels.
+- Corrected blocks: *Corrected by you* badge, **Undo correction**, **Show original OCR text**. Banner
+  with the number of corrections and **Undo all corrections**. Text view notes "Includes your N corrections".
+- Protection against losing corrections: browser warning on refresh/close, and a confirmation before
+  **Process again**, **Replace** or **Remove** on the upload page.
+
+**Export** (client-side, `utils/exportResult.ts`, `ExportMenu.tsx`; no new dependency)
+- **Plain text (.txt)**, **Markdown (.md)**, **Tables (.csv)**, **Full data (.json)** from the reviewed result.
+- JSON includes `simulated`, `source`, `goal`, and every correction with its original text.
+- CSV: RFC 4180 quoting, UTF-8 BOM for Excel, spreadsheet-formula injection guard, several tables
+  stacked with title rows; plus **Download CSV** per table in the Tables view.
+- Simulated results download as `<name>-ocr-simulated.<ext>`. Formats with nothing to export are
+  disabled with a reason; the goal's preferred format is marked *Recommended*.
+- PDF/DOCX/XLSX were not started (not nearly complete; deferred to Week 2 as a backend export service).
+
+**UI polish**
+- Technical details (raw JSON) shown only when the backend has expert mode on (development by default),
+  so clients do not see it. Raw data is labelled as the OCR's original output, without corrections.
+- Mock mode label, simulated banner and client-friendly goals unchanged.
+
+### Bugs fixed and risks prevented
+
+The two P2 bugs were found by the walkthrough. The two "prevented" rows are risks in the new
+correction feature that were designed out before release, not bugs in earlier work.
+
+| Priority | Bug | Fix |
+|---|---|---|
+| P2 | On phones the review header did not wrap, pushing **Export** off the screen | `PageHeader` wraps; actions move under the title |
+| P2 | On phones the export menu was wider than the space beside the sidebar | Menu opens as a sheet along the bottom on small screens |
+| P0 (prevented) | Corrections could be lost silently by refreshing or re-processing | `beforeunload` warning and confirmations (see above) |
+| P1 (prevented) | An editor open on page 1 could reappear on another page's element (React reused the component) | Element rows keyed by `page:element` |
+
+No P0/P1 bugs were found in the existing upload → review workflow.
+
+### Files
+
+| Created | Modified |
+|---|---|
+| `frontend/src/utils/edits.ts`, `exportResult.ts`; `components/viewer/ElementEditor.tsx`, `ExportMenu.tsx`; tests `utils/edits.test.ts`, `utils/exportResult.test.ts`; `src/test/fixtures.ts` (hand-built test results) | `context/sessionReducer.ts` (+ test), `ocrSessionContext.ts`, `OcrSessionProvider.tsx`; `pages/ReviewPage.tsx`, `UploadPage.tsx`; `components/viewer/ElementBlock.tsx`, `PageResult.tsx`, `TextView.tsx`, `TablesView.tsx`; `components/common/PageHeader.tsx`; `utils/latexTable.ts` (+ test); `types/ocr.ts` (comment); README, ARCHITECTURE, API_INTEGRATION, this log |
+
+No backend code changes. No new dependencies. Mock fixtures unchanged.
+
+### Test results (all run on Day 5)
+
+| Check | Result |
+|---|---|
+| `cd backend && .venv/bin/python -m pytest` | **154 passed**, 1 warning (Starlette deprecation: `httpx` test client → `httpx2`; harmless, see below) |
+| `cd frontend && npm test` | **120 passed** in 11 files (was 97; new: corrections reducer, `applyEdits`/audit list, TXT/MD/CSV/JSON builders, CSV escaping and formula guard, file names, LaTeX table round trip) |
+| `npm run lint` (oxlint) | Clean |
+| `npm run typecheck` (`tsc -b`) | Clean |
+| `npm run format:check` (Prettier) | Clean |
+| `npm run build` | Succeeds |
+| End-to-end walkthrough in headless Chrome against the running dev servers (backend in mock mode) | **56/56 passed** (after fixing the two phone-layout bugs above and three wrong assumptions in the test script itself) |
+
+The end-to-end walkthrough covered: open the platform; backend connected; mock label; upload a 3-page
+PDF with preview; choose *Just the text*; process (multi-page scenario); review; page navigation; edit
+a title; *Corrected by you*; original still available; edit survives page changes; no editor carried
+to another page; Escape cancels; Text view uses the correction; TXT, JSON (with the correction and its
+original) and Markdown downloads; CSV disabled when there are no tables; undo; **Process again** asks
+first and dismissing keeps the corrections; a second file (JPG) with the table scenario opens on the
+Tables view; table cell edited in the grid; CSV export with the corrected, correctly quoted cell and
+BOM; per-table CSV; simulated failure shown on the upload page, then **Try again** succeeds;
+unsupported (`.docx`) and empty files rejected; formula, pictures (no pencil on pictures), quality
+warnings and empty/partial scenarios; Technical details available in development; phone size (390 px):
+no horizontal overflow, pencil visible on touch, export menu on screen; **no requests to any host
+other than localhost**; no console errors apart from the expected HTTP 502 of the failure scenario.
+
+Integration readiness was checked by inspection: `OCR_MOCK_MODE=true`, `OCR_SERVICE_URL=` and
+`OCR_SERVICE_API_KEY=` (empty), `OCR_REQUEST_TIMEOUT=120`, `CORS_ORIGINS=http://localhost:5173`,
+`VITE_API_BASE_URL=http://localhost:8000/api`; no `OCR_SERVICE*` or key references anywhere in the
+frontend; the frontend imports nothing from the backend's fixtures; only the two `.env.example` files
+are tracked; the only key-like strings in tracked files are dummy values in backend tests that prove
+the key is never exposed; the backend test suite fails any real network connection.
+
+Not tested: Firefox and Safari; real OCR output; very large results (hundreds of pages or very long
+tables in the cell editor).
+
+### Known limitations
+
+- Corrections live in browser memory only (single user, lost on refresh after the warning). Export to keep them.
+- Text-only correction: no moving regions, changing element types, adding/removing elements, or adding
+  table rows/columns. Pictures cannot be corrected.
+- No DOCX/XLSX/PDF export. Formulas are LaTeX in Markdown and plain text in TXT; tables with merged
+  cells are left out of CSV (kept as source in Markdown and JSON).
+- Mock-mode regions do not line up with the uploaded file (by design, labelled).
+- Low priority, documented instead of fixed: the corrections banner wraps its "Undo all" button onto a
+  second line at some widths; the Starlette `httpx` deprecation warning in the backend tests (move to
+  `httpx2` when upgrading FastAPI); the e2e walkthrough lives outside the repository.
+
+### Integration blockers
+
+None on the platform side. Going live needs only the supervisor's values: `OCR_SERVICE_URL`,
+`OCR_SERVICE_API_KEY` (if the service requires one), `OCR_MOCK_MODE=false`, and for a client-facing
+deployment `APP_ENV=production` and the deployed origin in `CORS_ORIGINS`
+(see docs/API_INTEGRATION.md §4, "Handover checklist"). Still open with the supervisor: async jobs for
+PDFs over 10 pages (currently `501`), picture crop proxy, bbox convention for rotated scans and
+text-layer pages, and the deployed `OCR_DEFAULT_MODE`.
+
+### Recommended Week 2 tasks
+
+1. **First live run** with the supervisor: a small synthetic document through the real service; compare
+   regions, tables and warnings against the mock assumptions; adjust only the adapter if needed.
+2. **Async jobs**: mock "long document" client, `GET /api/ocr/jobs/{id}`, queued/running states in the
+   session (interfaces from Day 3).
+3. **Searchable PDF export** (Week 2 Days 1–2, first; listed as a popular format in the OCR
+   Architecture overview §4). The original page with an invisible, selectable text layer from the
+   corrected result. Plan:
+   - Built in the browser with `pdf-lib` (+ `@pdf-lib/fontkit`, both MIT; new dependencies, lazy-loaded
+     only on export). The original file is already in the session, so nothing is uploaded again.
+   - PDF uploads: invisible text (text render mode 3) added to the original pages, which are not
+     re-rendered. JPG/PNG embedded as-is; BMP/WebP converted to PNG in the browser; TIFF disabled with
+     a reason (browsers cannot decode it) until a backend version exists.
+   - Pages with `text_layer_available: true` are skipped, since they are already searchable and a
+     second layer would duplicate search hits.
+   - An embedded Unicode font (Noto Sans, OFL, about 0.5 MB, loaded on demand) for characters outside
+     basic Latin.
+   - Mock mode: a visible "Simulated OCR" stamp on each page as well as the `-simulated` file name,
+     because the sample text does not line up with the uploaded document.
+   - Known limit: the service returns one box per block, not per word or line, so search and copy
+     work but selecting a single word highlights a stretched block (question for the supervisor below).
+   - Map bbox fractions to each page's crop box and handle rotated pages; check the result in a real
+     PDF reader (search, select, copy) as well as unit tests.
+4. **DOCX export** (Week 2 Days 1–2, second). Built in the browser with `docx` (MIT, lazy-loaded):
+   headings as Word headings, lists as lists, tables as real Word tables, formulas in the readable
+   form used on the review page. Pictures as a labelled placeholder with their description until the
+   crop proxy (5) exists. XLSX stays a later option; CSV covers tables for now.
+5. **Picture crop proxy** (`/api/ocr/media/...`) so images show in the review page and in exports.
+6. Correction extras if wanted: add/remove table rows and columns, keep corrections across a refresh
+   (`sessionStorage`), keyboard navigation between blocks.
+7. Cross-browser and accessibility pass (Firefox, Safari, keyboard-only, screen reader labels); move the
+   e2e walkthrough into the repository as a Playwright test.
+
+### Deliberately deferred (to avoid weekend work)
+
+Searchable PDF and DOCX export (planned above), XLSX, persistence of corrections, region editing, picture crops, async jobs, and
+cross-browser testing. None of these block the supervisor's integration. TSV and hOCR/ALTO (also
+in the overview's format list) were considered and dropped from the plan.
+
+### Questions for the supervisor
+
+- Can the OCR service return line- or word-level boxes (the backup engine may have them)? Block-level
+  boxes are enough for a searchable PDF, but word boxes would make text selection accurate.
+- Still open from earlier days: async polling vs webhook, picture crop proxy, bbox convention for
+  rotated scans and text-layer pages, deployed `OCR_DEFAULT_MODE`.

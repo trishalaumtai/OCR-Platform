@@ -47,6 +47,12 @@ export function OcrSessionProvider({ children }: { children: ReactNode }) {
   )
 
   const dismissError = useCallback(() => dispatch({ type: 'dismissError' }), [])
+  const editElement = useCallback(
+    (key: string, text: string) => dispatch({ type: 'editElement', key, text }),
+    [],
+  )
+  const revertElement = useCallback((key: string) => dispatch({ type: 'revertElement', key }), [])
+  const revertAllEdits = useCallback(() => dispatch({ type: 'revertAllEdits' }), [])
 
   const process = useCallback(async (capabilities: OcrCapabilities): Promise<ProcessOutcome> => {
     const file = latestFile.current
@@ -88,20 +94,44 @@ export function OcrSessionProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  // Warn before a refresh or tab close would throw away a request in progress.
+  // Warn before a refresh or tab close would throw away a request in progress or the reviewer's
+  // corrections (they live in memory only).
+  const hasEdits = Object.keys(state.edits).length > 0
   useEffect(() => {
-    if (state.status !== 'processing') return
+    if (state.status !== 'processing' && !hasEdits) return
     const warn = (event: BeforeUnloadEvent) => event.preventDefault()
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
-  }, [state.status])
+  }, [state.status, hasEdits])
 
   // Abort any request if the whole app unmounts.
   useEffect(() => () => inFlight.current?.abort(), [])
 
   const value = useMemo<OcrSession>(
-    () => ({ ...state, selectFile, removeFile, updateSettings, process, cancel, dismissError }),
-    [state, selectFile, removeFile, updateSettings, process, cancel, dismissError],
+    () => ({
+      ...state,
+      selectFile,
+      removeFile,
+      updateSettings,
+      process,
+      cancel,
+      dismissError,
+      editElement,
+      revertElement,
+      revertAllEdits,
+    }),
+    [
+      state,
+      selectFile,
+      removeFile,
+      updateSettings,
+      process,
+      cancel,
+      dismissError,
+      editElement,
+      revertElement,
+      revertAllEdits,
+    ],
   )
   return <OcrSessionContext.Provider value={value}>{children}</OcrSessionContext.Provider>
 }

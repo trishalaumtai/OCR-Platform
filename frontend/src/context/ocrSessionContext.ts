@@ -7,6 +7,7 @@ import type {
   OcrCapabilities,
   ProcessDocumentResponse,
 } from '../types/ocr'
+import type { ElementEdits } from '../utils/edits'
 
 /**
  * Where the current document is in its lifecycle.
@@ -52,6 +53,11 @@ export interface OcrSession {
   /** The goal that produced `response` (settings may have changed since). */
   responseGoal: GoalInfo | null
   error: ProcessingError | null
+  /**
+   * The reviewer's corrections to `response`, keyed "page:element" (utils/edits.ts). The original
+   * OCR output in `response` is never changed. Cleared whenever `response` changes.
+   */
+  edits: ElementEdits
 
   selectFile: (file: File) => void
   removeFile: () => void
@@ -60,6 +66,10 @@ export interface OcrSession {
   process: (capabilities: OcrCapabilities) => Promise<ProcessOutcome>
   cancel: () => void
   dismissError: () => void
+  /** Correct one element's text. Setting it back to the original text removes the edit. */
+  editElement: (key: string, text: string) => void
+  revertElement: (key: string) => void
+  revertAllEdits: () => void
 }
 
 export const OcrSessionContext = createContext<OcrSession | null>(null)

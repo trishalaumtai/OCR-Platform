@@ -292,6 +292,54 @@ the browser will poll `poll_url`. Defined in `schemas/platform.py` and `types/oc
    `"live_service_configured": true`, and the header badge changes to **Live OCR**.
 3. Upload a small synthetic document (≤ 10 pages so the service answers synchronously).
 
+### Handover checklist (end of Week 1)
+
+What the supervisor needs to provide or decide; nothing else in the platform has to change.
+
+| # | Item | Where | Notes |
+|---|---|---|---|
+| 1 | Service base URL | `OCR_SERVICE_URL` in `backend/.env` | Without the `/ocr` path, no trailing slash, e.g. `http://ocr-host:8088` |
+| 2 | API key (if the service has `OCR_SERVICE_API_KEY` set) | `OCR_SERVICE_API_KEY` in `backend/.env` | Sent only as `Authorization: Bearer <key>` from the backend. Never in the frontend, never in a `VITE_*` variable, never committed (`.env` is git-ignored; only `.env.example` with empty values is tracked) |
+| 3 | Switch to live | `OCR_MOCK_MODE=false` | Restart the backend; health shows `"ocr_mode": "live"` |
+| 4 | Timeout | `OCR_REQUEST_TIMEOUT` (default 120 s) | The browser automatically waits this + 30 s |
+| 5 | Browser origin(s) of the deployed frontend | `CORS_ORIGINS` | Comma-separated, e.g. `https://ocr.example.com` |
+| 6 | Frontend API URL | `VITE_API_BASE_URL` in `frontend/.env.local` (build time) | Default `http://localhost:8000/api` |
+| 7 | Client-facing deployment | `APP_ENV=production` (or `EXPERT_MODE=false`) | Hides Advanced settings, the mock scenario picker and Technical details |
+| 8 | Confirm open questions | Below | `OCR_DEFAULT_MODE`, bbox convention, crops, async jobs |
+
+The live adapter is `backend/app/services/live_ocr.py` (`LiveOcrClient`). It is the only file that
+talks to the service; it receives everything through `Settings` (`backend/app/config.py`), so no code
+edit is needed to point it at a different host or key.
+
+### Mock/live switching behaviour
+
+| `OCR_MOCK_MODE` | `OCR_SERVICE_URL` | Result |
+|---|---|---|
+| `true` (default) | anything | `MockOcrClient` only. No network requests at all (enforced by tests). Every result has `simulated: true`, a notice, and the UI shows **Mock mode · simulated OCR**; exported files end in `-simulated` |
+| `false` | set | `LiveOcrClient` calls `POST {OCR_SERVICE_URL}/ocr`. `simulated: false`, header badge **Live OCR**. `mock_scenario` is rejected (`422`) |
+| `false` | empty | Backend starts with a warning; every processing request fails with `503 live_service_not_configured`. **Never falls back to mock data** |
+
+The mode is read once at startup; changing it needs a backend restart. The frontend asks the backend
+(`/api/health`, `/api/ocr/options`) and never decides the mode itself.
+
+### What review, correction and export expect from a live result
+
+Nothing new on the wire: Day 5 features run in the browser on the `OcrResult` the backend already
+returns (contract v2.3, unchanged). They rely on:
+
+- `pages[].page_number` (zero-based) and the order of `elements` on a page: corrections are keyed by
+  `page_number:element index`, so the result must not be re-ordered after it is shown (it is not).
+- `Table.text` as a LaTeX `tabular`: simple tables become editable grids and CSV; tables with
+  `\multicolumn`/`\multirow` stay as source (still correctable as text, kept in Markdown/JSON, not in CSV).
+- `Formula.text` as LaTeX (corrected as source; exported as `$$...$$` in Markdown).
+- The JSON export's `result` keeps the contract shape, so a later backend DOCX/XLSX export can accept it
+  as input unchanged.
+
+### Day 5 changes that affect going live
+
+- None on the backend or the API. Correction and TXT/Markdown/CSV/JSON export are client-side.
+- Technical details (raw JSON) on the review page now follows expert mode like Advanced settings.
+
 ### Live client status
 
 | Function | Status |

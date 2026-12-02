@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { padRows, parseLatexTable } from './latexTable'
+import { padRows, parseLatexTable, rowsToLatexTable } from './latexTable'
 
 describe('parseLatexTable', () => {
   it('reads the simple tables the OCR service returns', () => {
@@ -49,5 +49,31 @@ describe('padRows', () => {
       ['c', 'd'],
     ]
     expect(padRows(rows)).toEqual(rows)
+  })
+})
+
+describe('rowsToLatexTable', () => {
+  it('round-trips through parseLatexTable', () => {
+    const rows = [
+      ['Item', 'Price'],
+      ['Glue & tape', '50%'],
+      ['Ruler', ''],
+    ]
+    const latex = rowsToLatexTable(rows)
+    expect(latex).toBe(
+      String.raw`\begin{tabular}{ll}
+Item & Price \\
+Glue \& tape & 50\% \\
+Ruler &  \\
+\end{tabular}`,
+    )
+    expect(parseLatexTable(latex)).toEqual(rows)
+  })
+
+  it('pads short rows and drops backslashes that would break the table', () => {
+    expect(parseLatexTable(rowsToLatexTable([['a', 'b'], ['c\\\\d']]))).toEqual([
+      ['a', 'b'],
+      ['cd', ''],
+    ])
   })
 })

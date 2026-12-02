@@ -311,7 +311,69 @@ regions come from the sample result and will not line up with the uploaded file.
 
 **Raw data.** With Technical details on, collapsible "Raw data ... (JSON)" panels show the current
 page and the whole result, with a Copy button. They are developer tools, secondary to the readable
-views.
+views: the Technical details switch is shown only when the backend reports `expert_mode: true`
+(development by default), so clients never see it. Raw data is always the OCR's original output,
+without the reviewer's corrections.
+
+### 5.7 Corrections and export (Day 5)
+
+```
+ response.result (OCR output, never changed) ──┐
+                                               ├─ applyEdits() ──▶ reviewed result ──▶ Document / Text / Tables views
+ session.edits  { "0:2": "corrected text" } ───┘                                  └──▶ TXT · Markdown · CSV · JSON export
+```
+
+**Where corrections live.** In the OCR session, next to the response they belong to:
+`edits: Record<"pageNumber:elementIndex", string>` (`utils/edits.ts`). The reducer
+(`context/sessionReducer.ts`) has three actions: `editElement`, `revertElement`, `revertAllEdits`.
+Rules it enforces, all unit-tested:
+
+- Only existing, editable elements of the current response can be edited (Title, Section-header, Text,
+  Caption, Formula, Table; not Picture, whose text is the image's own).
+- Saving the original text again removes the edit, so "edited" always means "different".
+- `edits` is cleared whenever `response` changes (`select`, `remove`, `start`, `succeed`), so a
+  correction can never be applied to another document's result. Going to the upload page and back
+  keeps them.
+- The original `response.result` is never mutated; `applyEdits` copies only the pages and elements that
+  changed (and returns the same object when there are no edits).
+
+Keys use `page_number` (not array position), matching how the review page finds pages. Element rows in
+`PageResult` are keyed by the same key, so an editor that is open on page 1 cannot carry over to page 2.
+
+**Editing UI** (`ElementBlock.tsx`, `ElementEditor.tsx`). A pencil button beside each editable block
+(shown on hover with a mouse, always on touch screens) opens an inline editor: a text box for text and
+formulas (LaTeX source), or a grid of cell inputs for tables that `parseLatexTable` can read. A table is
+saved back as LaTeX by `rowsToLatexTable` (the reverse of the parser, with `& % $ # _ { }` escaped), so
+every view and export reads corrected tables the same way as OCR tables. Ctrl/⌘+Enter saves, Escape
+cancels. A corrected block shows *Corrected by you*, **Undo correction**, and **Show original OCR text**
+(the original rendered the same way as the block). A banner above the result counts the corrections and
+offers **Undo all corrections** (with a confirmation).
+
+**Not losing corrections.** They are in memory only, like the rest of the session. The browser warns
+before a refresh or tab close while corrections exist (`beforeunload`, as during processing), and the
+upload page asks before **Process again**, **Replace** or **Remove** would discard them.
+
+**Export** (`utils/exportResult.ts`, `ExportMenu.tsx`). Built entirely in the browser from the reviewed
+result; nothing is sent to the backend, and no new dependency was needed.
+
+| Format | Content |
+|---|---|
+| TXT | Same text as the Text view: elements in reading order, tables as tab-separated rows, formulas without delimiters, pictures skipped |
+| Markdown | `#`/`##` headings, list items as `-`, captions in italics, tables as GitHub tables (pipes escaped), complex tables as a `latex` code block, formulas as `$$...$$`, pictures as `> **Image**: description`; pages separated by `---` |
+| CSV | Every table that could be read as a grid. One table as-is; several one under another, each with a "Table N (page P): caption" title row. RFC 4180 quoting, UTF-8 byte-order mark for Excel, and cells starting with `= + - @` prefixed with `'` (unless they are plain numbers) so a spreadsheet never runs them as formulas |
+| JSON | `export_version`, `exported_at`, `document`, `simulated`, `source`, `mock_scenario`, `goal`, `corrected`, `corrections: [{page, element_index, type, original, edited}]` and `result` (the reviewed result in the OCR contract shape). The audit trail keeps every original |
+
+File names: `<upload name>-ocr.<ext>`, or `<upload name>-ocr-simulated.<ext>` for mock results, so a
+sample result cannot be mistaken for a real reading once it leaves the platform. Formats with nothing
+to export are disabled with the reason ("No tables to export"). The first of the goal's
+`export_formats` that the platform supports is marked *Recommended* (Editable copy and Accessible
+version → Markdown, Just the text → TXT, Tables → CSV). The Tables view also offers **Download CSV**
+per table. On phones the menu opens as a sheet along the bottom of the screen.
+
+**Why client-side.** Every format above is a pure function of data the browser already has, so a
+backend round trip would add an endpoint and a second upload of the result, and nothing else. The
+planned searchable PDF and DOCX exports (§8) follow the same approach, with lazy-loaded libraries.
+Only real picture images need the backend, because the crops sit behind the service's API key.
 
 ## 6. Frontend structure
 
@@ -330,13 +392,15 @@ views.
   `ProcessingStatus` (progress, cancel, error with retry, "processed" notice).
 - `components/viewer`: `DocumentPreview`, `PreviewToolbar`, `PdfPageCanvas`, `BoundingBoxOverlay`;
   the result views `PageNavigator`, `PageResult`, `ElementBlock`, `TextView`, `TablesView`, `DataTable`,
-  `WarningsList` (top summary), `ResultSummary`, `RawJsonPanel`; `elementStyles.ts` (labels and
-  colours per element type).
+  `WarningsList` (top summary), `ResultSummary`, `RawJsonPanel`; `ElementEditor` (inline correction),
+  `ExportMenu`; `elementStyles.ts` (labels and colours per element type).
 - `utils/`: `fileValidation.ts` (client-side checks), `zoom.ts` (fit and zoom maths), `latexTable.ts`
   (simple LaTeX `tabular` → rows, padded; anything unusual is shown as source text), `formula.ts`
   (readable formulas), `bbox.ts` (box validation and CSS percentages), `resultPages.ts` (page lookup,
-  per-page warnings, pages needing attention), formatting helpers.
-  Pure modules have Vitest tests next to them (`*.test.ts`).
+  per-page warnings, pages needing attention), `edits.ts` (correction keys, `applyEdits`, audit list),
+  `exportResult.ts` (TXT/Markdown/CSV/JSON builders and the download helper), formatting helpers.
+  Pure modules have Vitest tests next to them (`*.test.ts`); `src/test/fixtures.ts` holds small
+  hand-built results for them (the frontend never imports the backend's mock fixtures).
 
 ## 7. Key decisions
 
@@ -364,6 +428,10 @@ views.
 | Per-request `httpx.AsyncClient` in the live client | Simplest correct option for a prototype; can be moved to a shared client in the app lifespan if needed |
 | oxlint instead of ESLint | The Vite template now ships TypeScript 7, which `typescript-eslint` does not support yet (peer range `<6.1`). oxlint is the template's default and enforces the same React-hooks rules |
 | No database, Docker, Redis or job queue | Not needed for a single-user prototype |
+| Corrections stored as a separate `edits` map, not by editing the result | The original OCR output stays intact for "Show original", undo and the JSON audit trail; clearing one map resets everything |
+| TXT/Markdown/CSV/JSON export in the browser | Pure functions of data the browser already has; no endpoint, no extra upload, no dependency. Searchable PDF and DOCX planned the same way (§8) |
+| Simulated exports named `-simulated` | Mock output must stay recognisable after it is downloaded |
+| Technical details only with expert mode | Raw JSON is a developer tool; clients see only the readable views |
 
 ## 8. Designed for later (not built yet)
 
@@ -373,7 +441,7 @@ views.
 | Bounding boxes on the preview | **Built** (read-only, §5.6). Later: drag-to-edit together with manual correction |
 | Picture crops | Backend proxy route for `/media/{job_id}/{file}` (keeps the API key server-side) |
 | Batch | `POST /api/ocr/batch` → service `/ocr_batch` |
-| Export (DOCX, TXT, XLSX/CSV, Markdown, JSON) | New `services/export_service.py` working on `OcrResult`; each goal already lists its export formats (`GoalInfo.export_formats`, default first) |
+| Export | **TXT, Markdown, CSV and JSON built (Day 5, client-side, §5.7).** Planned for Week 2, also client-side: **searchable PDF** (`pdf-lib`: invisible text over the original pages, placed by block bboxes; pages with a text layer skipped; TIFF needs a backend version) and **DOCX** (`docx`; pictures as placeholders until the crop proxy exists). XLSX later. See DEVELOPMENT_LOG Day 5 "Recommended Week 2 tasks" |
 | Forms, checkboxes, language selection | Only once the OCR service supports them; then as new goals or options in `processing_policy` |
-| Manual correction | Frontend state on top of `OcrResult`; export uses the edited copy |
+| Manual correction | **Text correction built (Day 5, §5.7).** Later: move/resize regions, change an element's type, add or delete elements, add table rows/columns, keep corrections across refreshes (sessionStorage or a backend store) |
 | History | Optional SQLite store; currently in-memory only |
