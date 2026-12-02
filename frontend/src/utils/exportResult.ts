@@ -187,7 +187,7 @@ export function buildExport(
 /** Saves text as a file through the browser's normal download. */
 export function downloadFile(filename: string, content: string, mime: string): void {
   // A byte-order mark lets Excel open UTF-8 CSV files with accents and symbols intact.
-  const parts = mime.startsWith('text/csv') ? ['﻿', content] : [content]
+  const parts = mime.startsWith('text/csv') ? ['\uFEFF', content] : [content]
   downloadBlob(filename, new Blob(parts, { type: mime }))
 }
 
