@@ -58,6 +58,8 @@ export interface OcrSession {
    * OCR output in `response` is never changed. Cleared whenever `response` changes.
    */
   edits: ElementEdits
+  /** Zero-based page shown on the review page. Reset to 0 for each new result. */
+  reviewPage: number
 
   selectFile: (file: File) => void
   removeFile: () => void
@@ -70,6 +72,7 @@ export interface OcrSession {
   editElement: (key: string, text: string) => void
   revertElement: (key: string) => void
   revertAllEdits: () => void
+  setReviewPage: (pageIndex: number) => void
 }
 
 export const OcrSessionContext = createContext<OcrSession | null>(null)

@@ -7,22 +7,25 @@ import {
   Settings,
   type LucideIcon,
 } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { NavLink } from 'react-router'
 
 interface NavItem {
+  /** Translation key under shell.nav. */
   label: string
   icon: LucideIcon
   to?: string // undefined = planned feature, shown but not clickable
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { label: 'New Document', icon: FilePlus2, to: '/upload' },
-  { label: 'Document Review', icon: FileSearch, to: '/review' },
-  { label: 'History', icon: History },
-  { label: 'Settings', icon: Settings },
+  { label: 'newDocument', icon: FilePlus2, to: '/upload' },
+  { label: 'review', icon: FileSearch, to: '/review' },
+  { label: 'history', icon: History },
+  { label: 'settings', icon: Settings },
 ]
 
 export function Sidebar() {
+  const { t } = useTranslation()
   return (
     // Icons only below the md breakpoint, so phones keep most of the width for the document.
     <aside className="flex w-16 shrink-0 flex-col border-r border-stone-200/70 bg-white md:w-64">
@@ -31,15 +34,16 @@ export function Sidebar() {
           <ScanText className="text-brand-950 size-4.5" aria-hidden />
         </span>
         <span className="hidden text-lg font-extrabold tracking-tight md:inline">
-          OCR <span className="text-brand-700">Platform</span>
+          {t('shell.brand.first')} <span className="text-brand-700">{t('shell.brand.second')}</span>
         </span>
       </div>
 
-      <nav className="flex-1 space-y-1.5 p-2 pt-4 md:p-4" aria-label="Main">
-        {NAV_ITEMS.map(({ label, icon: Icon, to }) =>
-          to ? (
+      <nav className="flex-1 space-y-1.5 p-2 pt-4 md:p-4" aria-label={t('shell.nav.label')}>
+        {NAV_ITEMS.map(({ label: key, icon: Icon, to }) => {
+          const label = t(`shell.nav.${key}`)
+          return to ? (
             <NavLink
-              key={label}
+              key={key}
               to={to}
               title={label}
               className={({ isActive }) =>
@@ -55,19 +59,19 @@ export function Sidebar() {
             </NavLink>
           ) : (
             <div
-              key={label}
+              key={key}
               className="flex cursor-not-allowed items-center justify-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-stone-400 md:justify-start"
               aria-disabled="true"
-              title="Planned for a later milestone"
+              title={t('shell.nav.planned')}
             >
               <Icon className="size-4 shrink-0" aria-hidden />
               <span className="sr-only md:not-sr-only">{label}</span>
               <span className="ml-auto hidden rounded-full bg-stone-100 px-2 py-0.5 text-[10px] font-semibold tracking-wide text-stone-500 uppercase md:inline">
-                Soon
+                {t('shell.nav.soon')}
               </span>
             </div>
-          ),
-        )}
+          )
+        })}
       </nav>
 
       {/* Helpful tip card, styled like the promo card in a dashboard sidebar. */}
@@ -75,12 +79,12 @@ export function Sidebar() {
         <span className="flex size-9 items-center justify-center rounded-xl bg-white/50">
           <Lightbulb className="size-5" aria-hidden />
         </span>
-        <p className="mt-3 text-sm font-bold">Tip for best results</p>
-        <p className="mt-1 text-xs leading-relaxed">
-          Clear, upright scans or photos taken in good light are read most accurately.
-        </p>
+        <p className="mt-3 text-sm font-bold">{t('shell.tip.title')}</p>
+        <p className="mt-1 text-xs leading-relaxed">{t('shell.tip.body')}</p>
       </div>
-      <p className="hidden px-5 pb-4 text-xs text-stone-400 md:block">Prototype · v0.1.0</p>
+      <p className="hidden px-5 pb-4 text-xs text-stone-400 md:block">
+        {t('shell.version', { version: '0.1.0' })}
+      </p>
     </aside>
   )
 }

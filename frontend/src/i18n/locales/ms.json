@@ -1,0 +1,472 @@
+{
+  "common": {
+    "cancel": "Batal",
+    "close": "Tutup",
+    "dismiss": "Tutup",
+    "tryAgain": "Cuba lagi",
+    "show": "Tunjuk",
+    "copied": "Disalin",
+    "on": "hidup",
+    "off": "mati",
+    "onTitle": "Hidup",
+    "offTitle": "Mati",
+    "yes": "ya",
+    "no": "tidak",
+    "default": "Lalai",
+    "recommended": "Disyorkan",
+    "optional": "Pilihan",
+    "loading": "Memuatkan…",
+    "pageOf": "Halaman {{page}} daripada {{count}}",
+    "page": "Halaman {{page}}",
+    "previousPage": "Halaman sebelumnya",
+    "nextPage": "Halaman seterusnya",
+    "auto": "Auto"
+  },
+  "language": {
+    "label": "Bahasa antara muka",
+    "en": "English",
+    "ms": "Bahasa Melayu",
+    "short": { "en": "EN", "ms": "BM" }
+  },
+  "shell": {
+    "brand": { "first": "Platform", "second": "OCR" },
+    "nav": {
+      "label": "Utama",
+      "newDocument": "Dokumen Baharu",
+      "review": "Semakan Dokumen",
+      "history": "Sejarah",
+      "settings": "Tetapan",
+      "soon": "Akan datang",
+      "planned": "Dirancang untuk fasa seterusnya"
+    },
+    "tip": {
+      "title": "Petua untuk hasil terbaik",
+      "body": "Imbasan atau foto yang jelas, tegak dan diambil dalam cahaya yang baik paling tepat dibaca."
+    },
+    "version": "Prototaip · v{{version}}"
+  },
+  "status": {
+    "connecting": "Menyambung…",
+    "online": "Pelayan bersambung",
+    "onlineShort": "Dalam talian",
+    "offline": "Pelayan tidak tersedia",
+    "offlineShort": "Luar talian",
+    "retry": "Cuba sambung semula",
+    "mockShort": "Simulasi",
+    "mockLong": "Mod simulasi · OCR simulasi",
+    "mockTitle": "Hasil OCR ialah contoh yang telah ditetapkan. Tiada dokumen yang benar-benar dikenal pasti.",
+    "live": "OCR sebenar",
+    "liveNotConfigured": "OCR sebenar · belum dikonfigurasi"
+  },
+  "upload": {
+    "hero": {
+      "badge": "Dokumen baharu",
+      "title": "Ekstrak teks, jadual dan banyak lagi daripada sebarang dokumen",
+      "subtitle": "Muat naik fail, semak pratonton, kemudian pilih apa yang anda perlukan daripadanya."
+    },
+    "dropzone": {
+      "drag": "Seret dan lepaskan dokumen di sini",
+      "drop": "Lepaskan dokumen untuk memilihnya",
+      "or": "atau",
+      "browse": "Pilih fail",
+      "limits": "{{formats}} · sehingga {{max}} MB · satu dokumen pada satu masa"
+    },
+    "file": {
+      "dropToReplace": "Lepaskan untuk menggantikan dokumen ini",
+      "replace": "Ganti",
+      "remove": "Buang fail"
+    },
+    "preview": "Pratonton",
+    "goalLegend": "Apa yang anda perlukan daripada dokumen ini?",
+    "process": "Proses dokumen",
+    "processAgain": "Proses semula",
+    "processing": "Sedang diproses…",
+    "selectFirst": "Sila pilih dokumen sebelum memproses.",
+    "oneAtATime": "Sila pilih satu dokumen pada satu masa.",
+    "mockNote": "Mod simulasi: hasilnya ialah data contoh yang telah ditetapkan, bukan teks yang dibaca daripada dokumen anda.",
+    "rejectedTitle": "Fail ini tidak boleh digunakan",
+    "unavailableTitle": "Platform tidak tersedia buat masa ini",
+    "loadOptionsFailed": "Pilihan pemprosesan tidak dapat dimuatkan.",
+    "discardConfirm_one": "Anda telah membuat {{count}} pembetulan pada hasil semasa. Pembetulan ini akan hilang. Eksport hasil dahulu jika anda mahu menyimpannya. Teruskan?",
+    "discardConfirm_other": "Anda telah membuat {{count}} pembetulan pada hasil semasa. Pembetulan ini akan hilang. Eksport hasil dahulu jika anda mahu menyimpannya. Teruskan?",
+    "status": {
+      "sendingMock": "Menghantar dokumen anda dan menyediakan hasil simulasi…",
+      "sendingLive": "Memuat naik dan membaca dokumen anda. Dokumen yang panjang boleh mengambil masa beberapa minit.",
+      "failedSimulated": "Kegagalan pemprosesan simulasi",
+      "failed": "Dokumen ini tidak dapat diproses",
+      "notRetryable": "Pilih fail lain atau ubah tetapan, kemudian cuba lagi.",
+      "processedTitle": "Dokumen ini telah diproses",
+      "viewResult": "Lihat hasil",
+      "processAgainNote": "Memproses semula akan menggantikan hasil semasa."
+    },
+    "advanced": {
+      "title": "Tetapan lanjutan",
+      "changed": "{{count}} diubah",
+      "intro": "Biarkan pada “Lalai” kecuali anda sedang menguji perkhidmatan OCR. Hanya nilai yang anda ubah akan dihantar.",
+      "readingMode": "Mod bacaan",
+      "engine": "Enjin pengecaman",
+      "serviceDecides": "Perkhidmatan OCR yang menentukan (biasanya Auto).",
+      "imagesNote": "Hanya mempengaruhi PDF. Imej sentiasa dibaca secara visual.",
+      "textLayerNote": "Dengan “Lapisan teks sahaja”, halaman PDF yang mempunyai teks terbenam tidak melalui enjin.",
+      "describePictures": {
+        "label": "Huraikan gambar",
+        "hint": "Menulis huraian ringkas bagi setiap gambar. Menambah kira-kira 2 saat bagi setiap gambar."
+      },
+      "includeCrops": {
+        "label": "Simpan imej gambar",
+        "hint": "Menyimpan setiap gambar sebagai imej berasingan supaya boleh disertakan dalam eksport."
+      },
+      "defaultFor": "Lalai untuk {{goal}} ({{state}})",
+      "reset": "Tetapkan semula semua kepada lalai",
+      "preprocessingNote": "Pembersihan imej (prapemprosesan) dan pembetulan hasil (pascapemprosesan) dikendalikan oleh perkhidmatan OCR dan belum mempunyai tetapan di sini.",
+      "modes": {
+        "auto": {
+          "label": "Auto",
+          "hint": "Model membaca setiap halaman; lapisan teks PDF digunakan apabila sepadan dengan bacaan model."
+        },
+        "force_ocr": {
+          "label": "Paksa OCR",
+          "hint": "Abaikan lapisan teks PDF dan baca setiap halaman secara visual."
+        },
+        "text_layer": {
+          "label": "Lapisan teks sahaja",
+          "hint": "Baca PDF digital daripada teks terbenamnya. Tiada jadual atau gambar pada halaman tersebut."
+        }
+      },
+      "engines": {
+        "auto": "nemotron-parse, beralih kepada nemoretriever-ocr jika gagal.",
+        "nemotron-parse": "Susun atur, teks, jadual dan formula.",
+        "nemoretriever-ocr": "Teks dengan skor keyakinan."
+      }
+    },
+    "mockScenario": {
+      "title": "Untuk pembangunan sahaja · senario simulasi",
+      "intro": "Pilih hasil contoh yang akan dipulangkan. Hasil simulasi telah ditetapkan; ia tidak dibaca daripada dokumen anda."
+    }
+  },
+  "fileProblems": {
+    "unsupported": "Format fail ini tidak disokong. Sila pilih PDF atau imej ({{formats}}).",
+    "empty": "Fail yang dipilih kosong.",
+    "tooLarge": "Fail yang dipilih melebihi saiz maksimum yang dibenarkan, iaitu {{max}} MB.",
+    "unreadable": "Dokumen tidak dapat dibuka. Ia mungkin telah dialihkan atau dipadam.",
+    "mismatch": "Dokumen tidak dapat dibuka. Kandungannya tidak sepadan dengan sambungan .{{ext}}, jadi ia mungkin rosak atau telah dinamakan semula."
+  },
+  "fileTypes": {
+    "pdf": "Dokumen PDF",
+    "jpeg": "Imej JPEG",
+    "png": "Imej PNG",
+    "bmp": "Imej BMP",
+    "tiff": "Imej TIFF",
+    "webp": "Imej WebP",
+    "other": "Fail .{{ext}}",
+    "unknown": "Jenis fail tidak diketahui"
+  },
+  "preview": {
+    "selectDocument": "Pilih dokumen untuk melihat pratonton.",
+    "openingPdf": "Membuka PDF…",
+    "pageFailed": "Halaman {{page}} tidak dapat dipaparkan. Halaman lain mungkin masih boleh dipratonton, dan fail masih boleh diproses.",
+    "pdfErrors": {
+      "password": {
+        "title": "PDF ini dilindungi kata laluan",
+        "body": "Ia tidak boleh dipratonton, dan kemungkinan besar perkhidmatan OCR juga tidak dapat membacanya. Buang kata laluan (contohnya dengan mencetaknya ke PDF baharu) dan pilih semula."
+      },
+      "damaged": {
+        "title": "Dokumen tidak dapat dibuka",
+        "body": "PDF ini kelihatan rosak atau tidak lengkap. Anda masih boleh cuba memprosesnya; pelayan akan menyemaknya sekali lagi."
+      },
+      "other": {
+        "title": "Pratonton tidak tersedia",
+        "body": "PDF ini tidak dapat dipratonton dalam pelayar. Anda masih boleh cuba memprosesnya."
+      }
+    },
+    "notInPreview_one": "Fail asal hanya mempunyai satu halaman, jadi halaman {{page}} dalam hasil tiada pratonton. Dalam mod simulasi ini dijangka: hasilnya ialah data contoh, bukan bacaan fail ini.",
+    "notInPreview_other": "Fail asal mempunyai {{count}} halaman, jadi halaman {{page}} dalam hasil tiada pratonton. Dalam mod simulasi ini dijangka: hasilnya ialah data contoh, bukan bacaan fail ini.",
+    "unavailableTitle": "Pratonton tidak tersedia dalam pelayar ini",
+    "unavailableTiff": "Pelayar ini tidak dapat memaparkan imej TIFF, tetapi fail masih boleh diproses.",
+    "unavailableOther": "Pelayar ini tidak dapat memaparkan fail ini, tetapi ia masih boleh diproses.",
+    "name": "Nama",
+    "type": "Jenis",
+    "size": "Saiz",
+    "imageAlt": "Pratonton {{name}}",
+    "zoomOut": "Zum keluar",
+    "zoomIn": "Zum masuk",
+    "zoomTitle": "Berbanding saiz muat satu halaman penuh",
+    "fit": "Muat",
+    "fitTitle": "Muatkan seluruh halaman dalam pratonton"
+  },
+  "review": {
+    "processingTitle": "Masih diproses",
+    "processingBody": "{{name}} sedang diproses. Hasilnya akan dipaparkan di sini apabila siap.",
+    "yourDocument": "Dokumen anda",
+    "failedSimulated": "Kegagalan pemprosesan simulasi",
+    "failed": "Pemprosesan gagal",
+    "noDocTitle": "Tiada dokumen untuk disemak",
+    "noDocBody": "Proses dokumen terlebih dahulu; hasilnya akan dipaparkan di sini. Hasil hanya disimpan selagi tab ini dibuka, jadi memuat semula halaman akan memadamkannya.",
+    "newDocument": "Dokumen baharu",
+    "backToUpload": "Kembali ke muat naik",
+    "resultFallback": "Hasil",
+    "description_one": "{{goal}} · {{count}} halaman",
+    "description_other": "{{goal}} · {{count}} halaman",
+    "simulatedTitle": "Hasil simulasi",
+    "scenario": "Senario:",
+    "corrections_one": "Anda telah membuat <strong>{{count}}</strong> pembetulan. Ia digunakan dalam paparan Teks dan Jadual serta dalam setiap eksport, dan disimpan sehingga anda memproses dokumen lain atau menutup tab ini.",
+    "corrections_other": "Anda telah membuat <strong>{{count}}</strong> pembetulan. Ia digunakan dalam paparan Teks dan Jadual serta dalam setiap eksport, dan disimpan sehingga anda memproses dokumen lain atau menutup tab ini.",
+    "undoAll": "Buat asal semua pembetulan",
+    "undoAllConfirm": "Buat asal semua pembetulan anda dan kembali kepada teks OCR asal?",
+    "noPagesTitle": "Tiada halaman dipulangkan",
+    "noPagesBody": "Perkhidmatan OCR tidak memulangkan sebarang kandungan untuk dokumen ini. Pastikan fail boleh dibuka dengan betul, kemudian cuba proses semula.",
+    "original": "Dokumen asal",
+    "hideRegions": "Sembunyikan kawasan",
+    "showRegions": "Tunjukkan kawasan",
+    "regionColours": "Warna kawasan",
+    "mockRegions": "Dalam mod simulasi, kawasan ini datang daripada hasil contoh, jadi ia tidak sejajar dengan dokumen anda.",
+    "views": {
+      "label": "Paparan hasil",
+      "document": "Dokumen",
+      "text": "Teks",
+      "tables": "Jadual"
+    },
+    "technicalDetails": "Butiran teknikal",
+    "rawNote": "Data mentah ialah apa yang dipulangkan oleh OCR, tanpa pembetulan anda.",
+    "rawPage": "Data mentah untuk halaman {{page}} (JSON)",
+    "rawAll": "Data mentah untuk keseluruhan hasil (JSON)",
+    "copyJson": "Salin JSON",
+    "summary": {
+      "uploadedFile": "Fail dimuat naik",
+      "resultDocument": "Dokumen hasil",
+      "pages": "Halaman",
+      "goal": "Matlamat",
+      "modeUsed": "Mod digunakan",
+      "modeEngineSent": "Mod / enjin dihantar",
+      "serviceDefault": "lalai perkhidmatan",
+      "pictureDescriptions": "Huraian gambar",
+      "pictureCrops": "Keratan gambar",
+      "expertOverrides": "Tetapan pakar",
+      "parser": "Penghurai",
+      "jobId": "ID tugasan"
+    },
+    "page": {
+      "resultFor": "Hasil untuk halaman {{page}}",
+      "editHint": "Nampak kesilapan? Gunakan ikon pensel di sebelah mana-mana blok untuk membetulkannya. Pembetulan digunakan dalam paparan Teks dan Jadual serta dalam eksport.",
+      "noData": "Hasil tiada data untuk halaman ini. Perkhidmatan OCR mungkin hanya memulangkan sebahagian dokumen.",
+      "nothingFound": "Tiada apa-apa ditemui pada halaman ini. Jika halaman ini ada teks, ia mungkin kosong, sangat pudar atau berupa foto; bandingkan dengan dokumen asal di sebelah kiri."
+    },
+    "navigator": {
+      "label": "Halaman hasil",
+      "chip": "Halaman {{page}}, {{status}}",
+      "chipTitle": "Halaman {{page}}: {{status}}",
+      "status": {
+        "ok": "kelihatan baik",
+        "review": "sila semak",
+        "empty": "tiada teks ditemui",
+        "missing": "tiada hasil"
+      }
+    },
+    "warnings": {
+      "checkPages": "Sila semak {{pages}}",
+      "oneThing": "Satu perkara untuk disemak",
+      "mayBeWrong_one": "Ada kandungan pada halaman ini yang mungkin tertinggal atau salah.",
+      "mayBeWrong_other": "Ada kandungan pada halaman ini yang mungkin tertinggal atau salah.",
+      "goToPage": "Pergi ke halaman {{page}}"
+    },
+    "pageList": {
+      "one": "halaman {{page}}",
+      "many": "halaman {{list}} dan {{last}}"
+    }
+  },
+  "quality": {
+    "ok": { "label": "Kelihatan baik", "hint": "Halaman ini dibaca dengan jelas." },
+    "review": {
+      "label": "Sila semak",
+      "hint": "Ada kandungan pada halaman ini yang mungkin tertinggal atau salah. Bandingkan dengan dokumen asal."
+    },
+    "empty": { "label": "Tiada teks ditemui", "hint": "Tiada teks ditemui pada halaman ini." }
+  },
+  "ocrWarnings": {
+    "picturesFailed_one": "Satu imej tidak dapat dihuraikan secara automatik.",
+    "picturesFailed_other": "{{count}} imej tidak dapat dihuraikan secara automatik.",
+    "fallback": "Halaman ini dibaca dengan pembaca sandaran, jadi susun aturnya mungkin kurang tepat.",
+    "cutOff": "Sebahagian halaman ini mungkin tertinggal (bacaan berhenti lebih awal).",
+    "repeatedRemoved": "Sebahagian teks berulang telah dibuang daripada halaman ini.",
+    "noText": "Tiada teks ditemui pada halaman ini.",
+    "textLayerLow": "Teks pada halaman ini mungkin terputus-putus atau tidak tersusun.",
+    "generic": "Ada sesuatu yang tidak berjalan dengan sempurna di sini. Sila semak hasilnya."
+  },
+  "elements": {
+    "types": {
+      "Title": "Tajuk",
+      "Section-header": "Subtajuk",
+      "Text": "Teks",
+      "Caption": "Kapsyen",
+      "Table": "Jadual",
+      "Picture": "Imej",
+      "Formula": "Formula"
+    },
+    "legendTitleHeading": "Tajuk / subtajuk",
+    "showOnPage": "Tunjukkan {{type}} ini pada halaman",
+    "showOnPageTitle": "Tunjukkan pada halaman",
+    "correct": "Betulkan {{type}} ini",
+    "correctTitle": "Betulkan teks",
+    "footnote": "Nota kaki",
+    "pageHeader": "Pengepala halaman",
+    "pageFooter": "Pengaki halaman",
+    "formulaEmpty": "Formula (tiada teks dikenal pasti)",
+    "showFormulaSource": "Tunjukkan sumber formula (LaTeX)",
+    "tableComplex": "Jadual ini mempunyai susun atur yang kompleks dan dipaparkan dalam bentuk asalnya.",
+    "emptyTable": "(jadual kosong)",
+    "showTableData": "Tunjukkan data jadual asal",
+    "image": "Imej",
+    "description": "Huraian: ",
+    "noDescription": "Huraian tidak dapat dibuat untuk imej ini.",
+    "notRequested": "Huraian imej tidak diminta. Pilih “Versi mudah akses” untuk mendapatkannya.",
+    "textInImage": "Teks dalam imej: ",
+    "cropSaved": "Salinan imej ini telah disimpan oleh perkhidmatan OCR; paparannya di sini belum disambungkan.",
+    "flagCutOff": "Bahagian ini mungkin terpotong",
+    "flagCheck": "Sila semak teks ini dengan dokumen asal",
+    "boxLabel": "{{type}}: {{snippet}}. Tunjukkan dalam hasil.",
+    "boxLabelEmpty": "{{type}}. Tunjukkan dalam hasil.",
+    "boxTitle": "{{type}}: klik untuk mencarinya dalam hasil"
+  },
+  "correction": {
+    "badge": "Dibetulkan oleh anda",
+    "undo": "Buat asal pembetulan",
+    "showOriginal": "Tunjukkan teks OCR asal",
+    "originalEmpty": "(OCR tidak menemui teks di sini.)",
+    "correctedText": "Teks yang dibetulkan",
+    "formulaSource": "Sumber formula (LaTeX)",
+    "tableSource": "Sumber jadual (LaTeX)",
+    "correctCells": "Betulkan sel jadual",
+    "cell": "Baris {{row}}, lajur {{column}}",
+    "save": "Simpan pembetulan",
+    "shortcuts": "Ctrl/⌘ + Enter untuk simpan · Esc untuk batal"
+  },
+  "textView": {
+    "empty": "Tiada teks ditemui dalam dokumen ini.",
+    "includes_one": "Termasuk {{count}} pembetulan anda.",
+    "includes_other": "Termasuk {{count}} pembetulan anda.",
+    "copy": "Salin teks"
+  },
+  "tablesView": {
+    "emptyTitle": "Tiada jadual ditemui dalam dokumen ini.",
+    "emptyBody": "Anda masih boleh melihat kandungan lain dalam paparan Dokumen.",
+    "table": "Jadual {{number}}",
+    "onPage": "halaman {{page}}",
+    "downloadCsv": "Muat turun CSV"
+  },
+  "export": {
+    "button": "Eksport",
+    "menuLabel": "Format eksport",
+    "includes_one": "Termasuk {{count}} pembetulan anda.",
+    "includes_other": "Termasuk {{count}} pembetulan anda.",
+    "asShown": "Mengeksport hasil OCR seperti yang dipaparkan.",
+    "simulatedNote": "Hasil simulasi: nama fail berakhir dengan “-simulated”.",
+    "planned": "Format Word dan Excel sedang dirancang.",
+    "downloaded": "{{file}} dimuat turun",
+    "noText": "Tiada teks ditemui",
+    "noTables": "Tiada jadual untuk dieksport",
+    "formats": {
+      "txt": { "label": "Teks biasa (.txt)", "hint": "Semua teks, tanpa format" },
+      "md": { "label": "Markdown (.md)", "hint": "Teks dengan tajuk dan jadual" },
+      "csv": { "label": "Jadual (.csv)", "hint": "Boleh dibuka dalam Excel atau Google Sheets" },
+      "json": { "label": "Data penuh (.json)", "hint": "Semua data, termasuk pembetulan anda" }
+    }
+  },
+  "assistant": {
+    "title": "Pembantu AI",
+    "open": "Buka Pembantu AI",
+    "close": "Tutup Pembantu AI",
+    "clear": "Kosongkan perbualan",
+    "messagesLabel": "Perbualan",
+    "you": "Anda",
+    "assistantName": "Pembantu",
+    "status": {
+      "checking": "Menyemak ketersediaan…",
+      "ready": "Sedia · {{model}}",
+      "mock": "Jawapan simulasi (tiada model AI)",
+      "unavailable": "Pembantu AI tidak tersedia buat masa ini.",
+      "disabled": "Pembantu AI dimatikan pada platform ini."
+    },
+    "intro": "Tanya cara menggunakan platform ini. Anda juga boleh bertanya tentang dokumen anda jika anda memilih untuk berkongsi teksnya.",
+    "examples": {
+      "one": "Bagaimana saya memuat naik PDF?",
+      "two": "Apa maksud “Sila semak”?",
+      "three": "Ringkaskan dokumen ini."
+    },
+    "inputLabel": "Mesej kepada Pembantu AI",
+    "placeholder": "Tanya soalan…",
+    "send": "Hantar",
+    "thinking": "Sedang berfikir…",
+    "retryStatus": "Semak semula",
+    "tooLong": "Sila pastikan mesej anda kurang daripada {{max}} aksara.",
+    "consent": {
+      "label": "Benarkan pembantu menggunakan teks dokumen yang diekstrak",
+      "hint": "Dimatikan secara lalai. Apabila dihidupkan, hanya teks yang anda pilih di bawah akan dihantar bersama soalan anda. Fail asal tidak pernah dihantar.",
+      "scopeLabel": "Teks untuk dikongsi",
+      "page": "Halaman ini ({{page}})",
+      "document": "Seluruh dokumen",
+      "noDocument": "Proses dokumen untuk bertanya tentangnya."
+    },
+    "simulatedWarning": "Teks dokumen ialah data OCR simulasi.",
+    "documentUsed": "Teks dokumen digunakan",
+    "documentTruncated": "Hanya bahagian awal teks yang muat; selebihnya tidak dikongsi.",
+    "mockReply": "Jawapan simulasi",
+    "disclaimer": "Jawapan mungkin salah. Semak butiran penting dengan dokumen."
+  },
+  "backend": {
+    "goals": {
+      "editable_copy": {
+        "label": "Salinan boleh disunting",
+        "description": "Dokumen yang boleh anda sunting, dengan tajuk, jadual, formula dan imej dikekalkan."
+      },
+      "text_only": {
+        "label": "Teks sahaja",
+        "description": "Teks biasa untuk disalin, ditampal atau dicari. Pilihan paling pantas."
+      },
+      "tables": {
+        "label": "Jadual ke hamparan",
+        "description": "Keluarkan jadual supaya anda boleh menggunakannya dalam Excel."
+      },
+      "accessible": {
+        "label": "Versi mudah akses",
+        "description": "Semua kandungan salinan boleh disunting, serta huraian bertulis bagi setiap imej. Mengambil masa lebih lama."
+      }
+    },
+    "notice": {
+      "mock": "Hasil OCR simulasi daripada mod simulasi. Kandungan di bawah ialah data contoh yang telah ditetapkan dan TIDAK dikenal pasti daripada dokumen yang dimuat naik."
+    },
+    "errors": {
+      "network_error": "Pelayan platform tidak dapat dihubungi. Pastikan ia sedang berjalan.",
+      "timeout": "Tiada jawapan dalam masa yang ditetapkan, jadi permintaan dihentikan. Pelayan mungkin sibuk; sila cuba lagi.",
+      "invalid_response": "Pelayan memulangkan jawapan yang tidak dapat dibaca.",
+      "http_error": "Permintaan gagal. Sila cuba lagi.",
+      "unexpected": "Berlaku masalah semasa memproses dokumen.",
+      "internal_error": "Berlaku masalah pada pelayan. Sila cuba lagi.",
+      "invalid_request": "Permintaan tidak sah.",
+      "empty_file": "Fail yang dipilih kosong.",
+      "file_too_large": "Fail yang dipilih melebihi saiz maksimum yang dibenarkan.",
+      "unsupported_file_type": "Format fail ini tidak disokong. Sila pilih PDF atau imej.",
+      "media_type_mismatch": "Format fail ini tidak disokong: jenis fail tidak sepadan dengan kandungannya.",
+      "file_content_mismatch": "Dokumen tidak dapat dibuka: kandungannya tidak sepadan dengan sambungan fail.",
+      "file_damaged": "Dokumen tidak dapat dibuka. Fail mungkin rosak atau tidak dimuat naik sepenuhnya.",
+      "ocr_service_failed": "Perkhidmatan OCR gagal memproses dokumen ini.",
+      "ocr_service_failed_simulated": "Kegagalan simulasi: perkhidmatan OCR memulangkan ralat (HTTP 502).",
+      "ocr_service_timeout": "Perkhidmatan OCR tidak menjawab dalam masa yang ditetapkan.",
+      "ocr_service_unreachable": "Perkhidmatan OCR tidak dapat dihubungi.",
+      "ocr_service_auth_failed": "Perkhidmatan OCR menolak kelayakan platform.",
+      "ocr_service_rejected_document": "Perkhidmatan OCR tidak dapat menerima dokumen ini.",
+      "invalid_ocr_response": "Perkhidmatan OCR memulangkan jawapan dalam format yang tidak dijangka.",
+      "live_service_not_configured": "Perkhidmatan OCR sebenar belum dikonfigurasi pada pelayan ini.",
+      "async_job_not_supported": "Dokumen ini terlalu panjang untuk diproses serta-merta. Pemprosesan latar belakang belum disokong.",
+      "expert_options_disabled": "Tetapan lanjutan dimatikan pada pelayan ini. Sila pilih matlamat.",
+      "mock_scenario_unavailable": "Senario simulasi tidak tersedia pada pelayan ini.",
+      "assistant_disabled": "Pembantu AI dimatikan pada platform ini.",
+      "assistant_unreachable": "Pembantu AI tidak tersedia buat masa ini.",
+      "assistant_not_configured": "Pembantu AI tidak tersedia buat masa ini (tiada model dikonfigurasi).",
+      "assistant_model_missing": "Pembantu AI tidak tersedia buat masa ini (model AI belum dipasang).",
+      "assistant_timeout": "Pembantu AI mengambil masa terlalu lama untuk menjawab. Sila cuba lagi.",
+      "assistant_failed": "Pembantu AI tidak dapat menjawab. Sila cuba lagi.",
+      "assistant_invalid_response": "Pembantu AI memberikan jawapan yang tidak dapat dibaca. Sila cuba lagi.",
+      "message_too_long": "Mesej anda terlalu panjang."
+    }
+  }
+}

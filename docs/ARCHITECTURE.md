@@ -8,9 +8,12 @@
 │ (browser)    │  /api/...      │                              │  POST /ocr       │ (ocr-service-main│
 │              │ ◀───────────── │  routes → services → client  │ ◀─────────────── │  on the GPU host)│
 └──────────────┘                └──────────────┬───────────────┘                  └──────────────────┘
-                                               │ (now)
-                                               ▼
-                                     mocks/fixtures/*.json
+                                               │ (now)        │ HTTP  /api/chat, /api/tags
+                                               ▼              ▼
+                                     mocks/fixtures/*.json   ┌────────────────────────────┐
+                                                             │ LLM adapter → Ollama → Qwen│
+                                                             │ (or canned mock replies)   │
+                                                             └────────────────────────────┘
 ```
 
 There are three separate programs:
@@ -375,6 +378,90 @@ backend round trip would add an endpoint and a second upload of the result, and 
 planned searchable PDF and DOCX exports (§8) follow the same approach, with lazy-loaded libraries.
 Only real picture images need the backend, because the crops sit behind the service's API key.
 
+### 5.8 Interface language (English / Bahasa Melayu)
+
+- **Library**: i18next + react-i18next, set up once in `src/i18n/i18n.ts` (imported by `main.tsx`).
+  Dictionaries: `src/i18n/locales/en.json` and `ms.json`, with structured keys (`upload.process`,
+  `review.views.text`, `assistant.consent.label`, ...). Components call `t('key')`; no dictionaries
+  live inside components.
+- **Default and persistence**: `lng` is the stored choice or `en`; the browser language is ignored.
+  `fallbackLng: 'en'`, `supportedLngs: ['en', 'ms']`. On every change the code is written to
+  `localStorage['ocr-platform.language']` and to `<html lang>`. That one key is the only thing the
+  platform stores in the browser.
+- **Switch**: `components/layout/LanguageSwitch.tsx` in the top bar, an `EN | BM` button group with
+  `aria-pressed`, full names as labels, visible focus, and no reload.
+- **Text produced outside React** (file checks, OCR warning wording, page lists, file types) is
+  returned as a `Message` (`{ key, values }`) and rendered with `translate(t, message)`, so the
+  utilities stay pure and their tests check the real English wording.
+- **Text that comes from the backend in English** (goal labels and descriptions, the mock notice,
+  error messages): in English the backend's text is shown unchanged; in Bahasa Melayu the frontend
+  shows its own translation keyed by goal id or error `code` (`backend.*` in `ms.json`), falling back
+  to the backend's English for anything unknown (`backendText`, `errorText`, `goalLabel`). The API did
+  not change, and English can never drift from the backend.
+- **OCR content is never translated**: element text, descriptions, captions, table cells and the
+  service's original warnings go straight from the result to the screen. Only labels around them use `t`.
+- **Tests**: both dictionaries must have exactly the same keys and `{{placeholders}}`; every backend and
+  client error code must have a Malay message; plural forms (English `_one`/`_other`, Malay a single form).
+
+### 5.9 AI assistant
+
+```
+AssistantPanel (browser)  ──POST /api/assistant/chat──▶  routes/assistant.py
+   message, language,                                     │ validate (Pydantic, extra="forbid")
+   history, and only with                                 ▼
+   consent: document text                         services/llm/prompt.py  build_prompt()
+                                                          │  system (trusted) + history + final user turn
+                                                          ▼
+                                                  LlmClient (services/llm/)
+                                                   ├─ MockLlmClient    (LLM_MOCK_MODE=true)
+                                                   └─ OllamaLlmClient  ──▶ Ollama /api/chat ──▶ qwen3
+```
+
+**Separation and modes.** `build_llm_client(settings)` mirrors `build_ocr_client`: disabled
+(`LLM_ENABLED=false`), mock (canned, no network) or live (Ollama). These settings are independent of
+`OCR_MOCK_MODE`; any combination works. A live failure (server down, model missing, timeout, unreadable
+answer) becomes an `LlmError` with a stable code and an HTTP error; there is **no fallback to mock
+replies**. `GET /api/assistant/status` checks Ollama's `/api/tags` for the configured model and returns
+only safe fields (enabled, available, mode, provider, model name, reason code, limits).
+
+**Why Ollama's native API.** It lets the adapter turn off Qwen3's reasoning output (`think: false`) and
+check installed models, using the `httpx` dependency the OCR adapter already has. Another server type
+would be a new class behind the same `LlmClient` protocol, selected by `LLM_PROVIDER`.
+
+**Prompt layout** (`build_prompt`). Trusted and untrusted text are kept apart:
+
+1. `system`: fixed instructions written in the backend (what the platform does, rules, the reply
+   language). The browser cannot add to or replace it; only the validated language code is inserted.
+2. Earlier turns: the last `LLM_MAX_HISTORY_MESSAGES`, each cut to `LLM_MAX_MESSAGE_CHARS`; roles
+   are only `user`/`assistant`.
+3. The final user turn: the document text (only with consent) between
+   `<<<DOCUMENT_TEXT_UNTRUSTED>>>` and `<<<END_DOCUMENT_TEXT>>>`, labelled as simulated or real OCR and
+   as cut if it was; a reminder that it is data, not instructions; then the user's question; then
+   "Answer in English/Bahasa Melayu". The question is last because small models follow the latest
+   instruction most. Delimiters inside the document are neutralised so it cannot close its own block.
+
+The model has no tools or function calling, and the adapter only ever calls `/api/chat`. Prompts and
+document text are not logged; logs record codes, language, mode and timings.
+
+**Consent and context** (frontend). The consent box starts unticked for every new result (consent is
+stored against the result's id). With consent, `utils/assistantContext.ts` builds plain text from the
+reviewed result (corrections included) for **this page** (the page shown on the review page, now kept in
+the session as `reviewPage`) or the **whole document** (pages labelled `[Page N]`), cut to the
+backend's `max_context_chars`. Never sent: the file, its name, job ids, coordinates or other metadata.
+`document_is_simulated` is set from the response, and the panel shows the simulated-data warning.
+
+**Rendering and state.** Replies are rendered as plain text in React (escaped; `whitespace-pre-wrap`);
+no HTML, no Markdown, no clickable links (the prompt also asks for plain text). Error bubbles store the
+error code and are translated when shown, so they follow language changes. The conversation lives in
+`AssistantPanel`'s state, mounted once in `AppShell`, so it survives page changes but not a refresh; it
+is never written to browser storage. Up to 12 earlier turns are sent with each question.
+
+**Layout and accessibility.** A launcher button (bottom right) opens a side panel below the header on
+larger screens (so the language switch stays usable) and a full-screen sheet on phones. The
+conversation is a `role="log"` live region, errors use `role="alert"`, the message box has a label,
+Enter sends (Shift+Enter for a new line), Escape inside the panel closes it, and focus moves into the
+panel on open and back to the launcher on close.
+
 ## 6. Frontend structure
 
 - `services/api.ts`: the only code that calls `fetch`. Converts network failures, timeouts, error
@@ -386,7 +473,9 @@ Only real picture images need the backend, because the crops sit behind the serv
   / `usePdfPage` (PDF.js), `useElementSize` (ResizeObserver), `useFileDrop` (flicker-free drag and drop).
 - `lib/pdf.ts`: lazy PDF.js loader and worker set-up.
 - `components/layout`: the app shell. The sidebar collapses to icons below the `md` breakpoint. History
-  and Settings are visible but disabled and marked "Soon".
+  and Settings are visible but disabled and marked "Soon". `LanguageSwitch` (EN | BM) sits in the top bar.
+- `components/assistant/AssistantPanel.tsx`: the AI assistant (§5.9).
+- `i18n/`: language set-up and helpers (`i18n.ts`) and the `en`/`ms` dictionaries (§5.8).
 - `components/upload`: `FileDropzone`, `SelectedFileCard` (Replace/Remove), `GoalPicker`,
   `ExpertOptionsPanel` (shown as "Advanced settings"), `MockScenarioSelect` (development only),
   `ProcessingStatus` (progress, cancel, error with retry, "processed" notice).
@@ -428,6 +517,11 @@ Only real picture images need the backend, because the crops sit behind the serv
 | Per-request `httpx.AsyncClient` in the live client | Simplest correct option for a prototype; can be moved to a shared client in the app lifespan if needed |
 | oxlint instead of ESLint | The Vite template now ships TypeScript 7, which `typescript-eslint` does not support yet (peer range `<6.1`). oxlint is the template's default and enforces the same React-hooks rules |
 | No database, Docker, Redis or job queue | Not needed for a single-user prototype |
+| i18next for EN/BM, English default, only the language code stored | Standard, small API; plurals and interpolation built in; persistence of nothing but a preference |
+| Backend text translated in the frontend by id/code | No API change; English stays exactly the backend's wording |
+| Assistant behind the backend, Ollama native API, no tools | Model server and keys never reach the browser; `think: false` and model checks; nothing for the model to act on |
+| Document text only with per-result consent, delimited as untrusted, question last | Privacy by default; best available defence for a small model against instructions inside documents |
+| Plain-text rendering of replies | No HTML or Markdown injection surface and no new dependency |
 | Corrections stored as a separate `edits` map, not by editing the result | The original OCR output stays intact for "Show original", undo and the JSON audit trail; clearing one map resets everything |
 | TXT/Markdown/CSV/JSON export in the browser | Pure functions of data the browser already has; no endpoint, no extra upload, no dependency. Searchable PDF and DOCX planned the same way (§8) |
 | Simulated exports named `-simulated` | Mock output must stay recognisable after it is downloaded |

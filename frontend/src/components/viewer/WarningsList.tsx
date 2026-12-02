@@ -1,4 +1,6 @@
 import type { PlainWarning } from '../../utils/plainLanguage'
+import { useTranslation } from 'react-i18next'
+import { translate } from '../../i18n/i18n'
 import { describePageList } from '../../utils/resultPages'
 import { Alert } from '../common/Alert'
 
@@ -23,6 +25,7 @@ export function WarningsList({
   onGoToPage: (pageIndex: number) => void
   showDetails: boolean
 }) {
+  const { t } = useTranslation()
   if (documentWarnings.length === 0 && attentionPages.length === 0) return null
 
   return (
@@ -30,16 +33,15 @@ export function WarningsList({
       variant="warning"
       title={
         attentionPages.length > 0
-          ? `Please check ${describePageList(attentionPages)}`
-          : 'One thing to check'
+          ? t('review.warnings.checkPages', {
+              pages: translate(t, describePageList(attentionPages)),
+            })
+          : t('review.warnings.oneThing')
       }
     >
       {attentionPages.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5">
-          <span>
-            Something on {attentionPages.length === 1 ? 'this page' : 'these pages'} may be missing
-            or wrong.
-          </span>
+          <span>{t('review.warnings.mayBeWrong', { count: attentionPages.length })}</span>
           {attentionPages.map((index) => (
             <button
               key={index}
@@ -48,7 +50,7 @@ export function WarningsList({
               aria-current={index === currentPage ? 'page' : undefined}
               className="rounded-full border border-orange-300 bg-white px-2.5 py-0.5 text-xs font-semibold text-orange-900 hover:bg-orange-100 aria-[current=page]:bg-orange-100"
             >
-              Go to page {index + 1}
+              {t('review.warnings.goToPage', { page: index + 1 })}
             </button>
           ))}
         </div>
@@ -57,7 +59,7 @@ export function WarningsList({
         <ul className="mt-1 list-disc space-y-0.5 pl-4">
           {documentWarnings.map((item, i) => (
             <li key={i}>
-              {item.message}
+              {translate(t, item.message)}
               {showDetails && (
                 <span className="block font-mono text-[11px] opacity-70">{item.original}</span>
               )}

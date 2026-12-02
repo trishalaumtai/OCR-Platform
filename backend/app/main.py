@@ -17,13 +17,22 @@ from fastapi.middleware.cors import CORSMiddleware
 from . import __version__
 from .config import Settings
 from .errors import register_error_handlers
-from .routes import health, ocr
+from .routes import assistant, health, ocr
+from .services.llm import build_llm_client
+from .services.llm.base import LlmClient
 from .services.ocr_client import OcrClient, build_ocr_client
 
 API_PREFIX = "/api"
 
 
-def create_app(settings: Settings | None = None, ocr_client: OcrClient | None = None) -> FastAPI:
+_UNSET = object()
+
+
+def create_app(
+    settings: Settings | None = None,
+    ocr_client: OcrClient | None = None,
+    llm_client: LlmClient | None | object = _UNSET,
+) -> FastAPI:
     """Build the app. Tests pass their own ``settings``/``ocr_client``; production uses the environment."""
     settings = settings or Settings()
 
@@ -37,6 +46,7 @@ def create_app(settings: Settings | None = None, ocr_client: OcrClient | None = 
     )
     app.state.settings = settings
     app.state.ocr_client = ocr_client or build_ocr_client(settings)
+    app.state.llm_client = build_llm_client(settings) if llm_client is _UNSET else llm_client
 
     app.add_middleware(
         CORSMiddleware,
@@ -48,6 +58,7 @@ def create_app(settings: Settings | None = None, ocr_client: OcrClient | None = 
     register_error_handlers(app)
     app.include_router(health.router, prefix=API_PREFIX)
     app.include_router(ocr.router, prefix=API_PREFIX)
+    app.include_router(assistant.router, prefix=API_PREFIX)
 
     log = logging.getLogger(__name__)
     log.info("platform started", extra={"ocr_mode": settings.ocr_mode, "live_configured": settings.live_service_configured})
@@ -58,6 +69,9 @@ def create_app(settings: Settings | None = None, ocr_client: OcrClient | None = 
             "OCR_MOCK_MODE=false but OCR_SERVICE_URL is not set: document processing will fail "
             "until OCR_SERVICE_URL is configured or OCR_MOCK_MODE=true"
         )
+    if settings.llm_mode == "live" and not settings.llm_model:
+        log.warning("LLM_MOCK_MODE=false but LLM_MODEL is not set: the AI assistant will report unavailable")
+    log.info("assistant configured", extra={"llm_mode": settings.llm_mode, "llm_model": settings.llm_model or None})
     return app
 
 

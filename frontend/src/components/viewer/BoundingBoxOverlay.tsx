@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react'
+import { useTranslation } from 'react-i18next'
 import type { OcrElement } from '../../types/ocr'
 import { bboxToPercentStyle, usableBBox } from '../../utils/bbox'
-import { ELEMENT_STYLES } from './elementStyles'
+import { ELEMENT_STYLES, elementLabelKey } from './elementStyles'
 
 interface BoundingBoxOverlayProps {
   elements: OcrElement[]
@@ -30,6 +31,7 @@ export function BoundingBoxOverlay({
   onSelect,
   onHover,
 }: BoundingBoxOverlayProps) {
+  const { t } = useTranslation()
   const selectedRef = useRef<HTMLButtonElement | null>(null)
 
   // When an element is selected in the result list, bring its box into view in the preview.
@@ -45,7 +47,9 @@ export function BoundingBoxOverlay({
         const style = ELEMENT_STYLES[element.type] ?? ELEMENT_STYLES.Text
         const selected = index === selectedIndex
         const highlighted = selected || index === hoveredIndex
+        // The snippet is OCR text, quoted as-is; only the surrounding words are translated.
         const snippet = (element.text || element.description).slice(0, 60)
+        const type = t(elementLabelKey(element.type))
         return (
           <button
             key={index}
@@ -56,8 +60,12 @@ export function BoundingBoxOverlay({
             onMouseEnter={() => onHover(index)}
             onMouseLeave={() => onHover(null)}
             aria-pressed={selected}
-            aria-label={`${style.label}${snippet ? `: ${snippet}` : ''}. Show in the result.`}
-            title={`${style.label}: click to find it in the result`}
+            aria-label={
+              snippet
+                ? t('elements.boxLabel', { type, snippet })
+                : t('elements.boxLabelEmpty', { type })
+            }
+            title={t('elements.boxTitle', { type })}
             style={bboxToPercentStyle(box)}
             className={`pointer-events-auto absolute cursor-pointer rounded-[2px] border transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-stone-800 ${
               highlighted ? `${style.boxSelected} border-2 ring-4` : `${style.box} hover:border-2`

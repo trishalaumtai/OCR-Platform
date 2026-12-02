@@ -242,6 +242,49 @@ the browser will poll `poll_url`. Defined in `schemas/platform.py` and `types/oc
 
 ---
 
+### `GET /api/assistant/status`
+
+```json
+{"enabled": true, "available": true, "mode": "live", "provider": "ollama", "model": "qwen3:4b-instruct",
+ "mock": false, "reason": null, "max_message_chars": 2000, "max_context_chars": 12000}
+```
+
+`mode` is `disabled`, `mock` or `live`. When not available, `reason` is one of `assistant_disabled`,
+`assistant_not_configured` (no `LLM_MODEL`), `assistant_unreachable`, `assistant_model_missing`. In live
+mode this calls Ollama's `GET /api/tags`. Never includes `LLM_BASE_URL` or `LLM_API_KEY`.
+
+### `POST /api/assistant/chat`
+
+JSON body (unknown fields are rejected with `422`, so the browser cannot choose the model, server,
+key or system prompt):
+
+```json
+{"message": "What is the invoice total?", "language": "en",
+ "history": [{"role": "user", "content": "..."}, {"role": "assistant", "content": "..."}],
+ "include_document_context": true, "document_context": "INVOICE 2291\nJumlah Bayaran RM 4,500",
+ "document_is_simulated": false}
+```
+
+| Field | Rules |
+|---|---|
+| `message` | Required, not blank, at most `LLM_MAX_MESSAGE_CHARS` (else `422 message_too_long`; hard cap 8000) |
+| `language` | `en` or `ms` (default `en`); the reply language unless the user asks otherwise |
+| `history` | Up to 50 turns (hard cap); roles `user`/`assistant` only; the backend keeps the last `LLM_MAX_HISTORY_MESSAGES` |
+| `include_document_context` / `document_context` | Document text is used only when the flag is true **and** text is sent; cut to `LLM_MAX_CONTEXT_CHARS` (hard cap 200 000, else `422`) |
+| `document_is_simulated` | Marks the text as mock sample data in the prompt |
+
+Response:
+
+```json
+{"reply": "The invoice total is RM 4,500.", "language": "en", "mode": "live", "provider": "ollama",
+ "model": "qwen3:4b-instruct", "mock": false, "document_context_used": true, "document_context_truncated": false}
+```
+
+Errors use the usual shape. Codes: `assistant_disabled` (503), `assistant_not_configured` (503),
+`assistant_unreachable` (503), `assistant_model_missing` (503), `assistant_timeout` (504),
+`assistant_failed` (502), `assistant_invalid_response` (502), `message_too_long` / `invalid_request`
+(422). A live failure is never answered with mock text.
+
 ## 3. Mock mode
 
 - Enabled by default (`OCR_MOCK_MODE=true`). Makes no network requests.
@@ -334,6 +377,14 @@ returns (contract v2.3, unchanged). They rely on:
 - `Formula.text` as LaTeX (corrected as source; exported as `$$...$$` in Markdown).
 - The JSON export's `result` keeps the contract shape, so a later backend DOCX/XLSX export can accept it
   as input unchanged.
+
+### AI assistant (independent of the OCR service)
+
+The assistant uses its own model server, configured with `LLM_*` variables (README, "Environment
+configuration"). Going live with the OCR service does not change it, and `OCR_MOCK_MODE` does not
+affect it. For a shared deployment: run Ollama (or another server behind a new adapter) where only the
+backend can reach it, set `LLM_BASE_URL`, `LLM_MODEL`, and `LLM_API_KEY` only if a proxy requires one.
+Do not expose Ollama's port to browsers.
 
 ### Day 5 changes that affect going live
 

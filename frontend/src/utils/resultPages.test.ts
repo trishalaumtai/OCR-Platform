@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { inEnglish, inMalay } from '../test/i18n'
 import type { OcrPage, OcrResult } from '../types/ocr'
 import {
   describePageList,
@@ -44,8 +45,8 @@ describe('warnings', () => {
   ])
 
   it('files page warnings under their zero-based page, in plain language', () => {
-    expect(warnings.byPage.get(0)?.[0].message).toMatch(/backup reader/)
-    expect(warnings.byPage.get(1)?.map((w) => w.message)).toEqual([
+    expect(inEnglish(warnings.byPage.get(0)![0].message)).toMatch(/backup reader/)
+    expect(warnings.byPage.get(1)?.map((w) => inEnglish(w.message))).toEqual([
       'Part of this page may be missing (the reading stopped early).',
       'No text was found on this page.',
     ])
@@ -68,6 +69,13 @@ describe('describePageList', () => {
     [[1, 2], 'pages 2 and 3'],
     [[0, 3, 4], 'pages 1, 4 and 5'],
   ])('%j -> %s', (indexes, text) => {
-    expect(describePageList(indexes)).toBe(text)
+    expect(inEnglish(describePageList(indexes))).toBe(text)
+  })
+})
+
+describe('page lists in Bahasa Melayu', () => {
+  it('uses "halaman" and "dan"', () => {
+    expect(inMalay(describePageList([1]))).toBe('halaman 2')
+    expect(inMalay(describePageList([0, 3, 4]))).toBe('halaman 1, 4 dan 5')
   })
 })

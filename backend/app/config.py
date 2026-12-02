@@ -11,6 +11,8 @@ from functools import cached_property
 from pathlib import Path
 from urllib.parse import urlparse
 
+from typing import Literal
+
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -48,6 +50,21 @@ class Settings(BaseSettings):
     # Kept as a plain string: pydantic-settings would otherwise expect JSON for a list.
     cors_origins: str = "http://localhost:5173"
 
+    # ── AI assistant (LLM). Independent of the OCR settings above: OCR_MOCK_MODE does not affect it.
+    # LLM_ENABLED=false hides the assistant. LLM_MOCK_MODE=true answers with canned text (no network).
+    # LLM_MOCK_MODE=false calls the model server; if it fails the user gets an error, never mock text.
+    llm_enabled: bool = False
+    llm_mock_mode: bool = True
+    llm_provider: Literal["ollama"] = "ollama"
+    llm_base_url: str = "http://localhost:11434"
+    llm_model: str = ""
+    # Only for a model server behind an authenticating proxy; plain local Ollama needs none.
+    llm_api_key: SecretStr = SecretStr("")
+    llm_timeout_seconds: float = Field(default=60, gt=0)
+    llm_max_context_chars: int = Field(default=12000, ge=500)
+    llm_max_history_messages: int = Field(default=12, ge=0)
+    llm_max_message_chars: int = Field(default=2000, ge=50)
+
     @field_validator("ocr_service_url")
     @classmethod
     def _validate_service_url(cls, value: str) -> str:
@@ -57,6 +74,27 @@ class Settings(BaseSettings):
             if parsed.scheme not in ("http", "https") or not parsed.netloc:
                 raise ValueError("OCR_SERVICE_URL must be an http(s) URL such as http://ocr-host:8088")
         return value
+
+    @field_validator("llm_base_url")
+    @classmethod
+    def _validate_llm_url(cls, value: str) -> str:
+        value = value.strip().rstrip("/")
+        if value:
+            parsed = urlparse(value)
+            if parsed.scheme not in ("http", "https") or not parsed.netloc:
+                raise ValueError("LLM_BASE_URL must be an http(s) URL such as http://localhost:11434")
+        return value
+
+    @field_validator("llm_model")
+    @classmethod
+    def _strip_model(cls, value: str) -> str:
+        return value.strip()
+
+    @property
+    def llm_mode(self) -> Literal["disabled", "mock", "live"]:
+        if not self.llm_enabled:
+            return "disabled"
+        return "mock" if self.llm_mock_mode else "live"
 
     @cached_property
     def cors_origin_list(self) -> list[str]:

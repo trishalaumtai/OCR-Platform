@@ -1,9 +1,10 @@
 import { Outlet } from 'react-router'
 import { useBackendHealth } from '../../hooks/useBackendHealth'
+import { AssistantPanel } from '../assistant/AssistantPanel'
 import { Sidebar } from './Sidebar'
 import { TopBar } from './TopBar'
 
-/** Fixed sidebar + header, with the current page rendered in the main workspace. */
+/** Fixed sidebar + header, with the current page rendered in the main workspace, and the AI assistant. */
 export function AppShell() {
   const { status, refresh } = useBackendHealth()
 
@@ -16,6 +17,8 @@ export function AppShell() {
           <Outlet />
         </main>
       </div>
+      {/* Mounted once for the whole app, so the conversation survives moving between pages. */}
+      <AssistantPanel />
     </div>
   )
 }

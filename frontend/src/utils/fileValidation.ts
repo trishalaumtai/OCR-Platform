@@ -4,6 +4,7 @@
  * The backend repeats every check (and a few more) because anything running in the
  * browser can be bypassed. These rules mirror backend/app/services/file_service.py.
  */
+import type { Message } from '../i18n/i18n'
 import type { OcrCapabilities } from '../types/ocr'
 import { fileExtension } from './format'
 
@@ -19,13 +20,14 @@ const EXTENSION_FORMATS: Record<string, string> = {
   webp: 'webp',
 }
 
-const FORMAT_LABELS: Record<string, { short: string; long: string }> = {
-  pdf: { short: 'PDF', long: 'PDF document' },
-  jpeg: { short: 'JPG/JPEG', long: 'JPEG image' },
-  png: { short: 'PNG', long: 'PNG image' },
-  bmp: { short: 'BMP', long: 'BMP image' },
-  tiff: { short: 'TIFF/TIF', long: 'TIFF image' },
-  webp: { short: 'WebP', long: 'WebP image' },
+/** Short names are format names, the same in every language; long names are translated (fileTypes.*). */
+const FORMAT_LABELS: Record<string, { short: string }> = {
+  pdf: { short: 'PDF' },
+  jpeg: { short: 'JPG/JPEG' },
+  png: { short: 'PNG' },
+  bmp: { short: 'BMP' },
+  tiff: { short: 'TIFF/TIF' },
+  webp: { short: 'WebP' },
 }
 
 /** How the preview can show a file. TIFF is 'image': it is tried, and falls back if the browser can't. */
@@ -41,12 +43,14 @@ export function previewKind(fileName: string): PreviewKind {
   return format === 'pdf' ? 'pdf' : 'image'
 }
 
-/** "PDF document", "PNG image", or ".docx file" for anything unsupported. */
-export function describeFileType(fileName: string): string {
+/** "PDF document", "PNG image", or ".docx file" for anything unsupported (translated by the caller). */
+export function describeFileType(fileName: string): Message {
   const format = formatOf(fileName)
-  if (format) return FORMAT_LABELS[format].long
+  if (format) return { key: `fileTypes.${format}` }
   const extension = fileExtension(fileName)
-  return extension ? `.${extension} file` : 'Unknown file type'
+  return extension
+    ? { key: 'fileTypes.other', values: { ext: extension } }
+    : { key: 'fileTypes.unknown' }
 }
 
 /** "PDF, JPG/JPEG, PNG, BMP, TIFF/TIF, WebP" from the backend's list of extensions. */
@@ -75,16 +79,17 @@ export function sniffFormat(head: Uint8Array): string | null {
 export function checkFileBasics(
   file: File,
   capabilities: Pick<OcrCapabilities, 'supported_extensions' | 'max_upload_mb'>,
-): string | null {
+): Message | null {
   const extension = fileExtension(file.name)
   if (!capabilities.supported_extensions.includes(extension)) {
-    return `This file format is not supported. Please choose a PDF or an image (${supportedFormatsLabel(
-      capabilities.supported_extensions,
-    )}).`
+    return {
+      key: 'fileProblems.unsupported',
+      values: { formats: supportedFormatsLabel(capabilities.supported_extensions) },
+    }
   }
-  if (file.size === 0) return 'The selected file is empty.'
+  if (file.size === 0) return { key: 'fileProblems.empty' }
   if (file.size > capabilities.max_upload_mb * 1024 * 1024) {
-    return `The selected file exceeds the maximum allowed size of ${capabilities.max_upload_mb} MB.`
+    return { key: 'fileProblems.tooLarge', values: { max: capabilities.max_upload_mb } }
   }
   return null
 }
@@ -93,7 +98,7 @@ export function checkFileBasics(
 export async function validateSelectedFile(
   file: File,
   capabilities: Pick<OcrCapabilities, 'supported_extensions' | 'max_upload_mb'>,
-): Promise<string | null> {
+): Promise<Message | null> {
   const basic = checkFileBasics(file, capabilities)
   if (basic) return basic
 
@@ -101,13 +106,11 @@ export async function validateSelectedFile(
   try {
     head = new Uint8Array(await file.slice(0, 1024).arrayBuffer())
   } catch {
-    return 'The document could not be opened. It may have been moved or deleted.'
+    return { key: 'fileProblems.unreadable' }
   }
   const expected = formatOf(file.name)
   if (sniffFormat(head) !== expected) {
-    return `The document could not be opened. Its content does not match the .${fileExtension(
-      file.name,
-    )} extension, so it may be damaged or renamed.`
+    return { key: 'fileProblems.mismatch', values: { ext: fileExtension(file.name) } }
   }
   return null
 }

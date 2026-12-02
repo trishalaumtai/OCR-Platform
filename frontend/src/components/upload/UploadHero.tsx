@@ -1,11 +1,13 @@
 import { FileText, ScanText, Sheet, Sparkles } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 
 /**
  * Bold welcome banner at the top of the upload page.
  * Golden gradient with dark brown text: white text would be unreadable on yellow.
  */
 export function UploadHero() {
+  const { t } = useTranslation()
   return (
     <section className="from-brand-400 via-brand-300 to-brand-300 md:to-brand-200 shadow-brand-500/25 text-brand-950 relative overflow-hidden rounded-3xl bg-linear-to-r px-6 py-6 shadow-xl sm:px-8 sm:py-7">
       {/* Decorative circles, like the soft shapes on the MTAI website. */}
@@ -15,14 +17,12 @@ export function UploadHero() {
       <div className="relative flex items-center gap-6">
         <div className="max-w-xl">
           <p className="inline-flex items-center gap-1.5 rounded-full bg-white/50 px-3 py-1 text-xs font-semibold tracking-wide uppercase">
-            <Sparkles className="size-3.5" aria-hidden /> New document
+            <Sparkles className="size-3.5" aria-hidden /> {t('upload.hero.badge')}
           </p>
           <h1 className="mt-3 text-2xl leading-tight font-extrabold tracking-tight sm:text-3xl">
-            Extract text, tables and more from any document
+            {t('upload.hero.title')}
           </h1>
-          <p className="mt-2 text-sm font-medium sm:text-base">
-            Upload a file, check the preview, then choose what you need from it.
-          </p>
+          <p className="mt-2 text-sm font-medium sm:text-base">{t('upload.hero.subtitle')}</p>
         </div>
 
         {/* Illustration: a stack of document cards. Hidden on small screens. */}

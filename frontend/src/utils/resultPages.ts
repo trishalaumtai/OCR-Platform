@@ -5,6 +5,7 @@
  * Pages are looked up by their `page_number`, never by array position, so a partial result
  * (pages missing from `pages`) still lines up with the original document.
  */
+import type { Message } from '../i18n/i18n'
 import type { OcrPage, OcrResult } from '../types/ocr'
 import { describeWarning, type PlainWarning } from './plainLanguage'
 
@@ -50,9 +51,12 @@ export function pagesNeedingAttention(result: OcrResult, warnings: SortedWarning
   return [...indexes].sort((a, b) => a - b)
 }
 
-/** "page 2", "pages 2 and 3", "pages 1, 4 and 5" (1-based, for people). */
-export function describePageList(indexes: number[]): string {
+/** "page 2", "pages 2 and 3", "pages 1, 4 and 5" (1-based, for people; translated by the caller). */
+export function describePageList(indexes: number[]): Message {
   const numbers = indexes.map((i) => String(i + 1))
-  if (numbers.length === 1) return `page ${numbers[0]}`
-  return `pages ${numbers.slice(0, -1).join(', ')} and ${numbers.at(-1)}`
+  if (numbers.length === 1) return { key: 'review.pageList.one', values: { page: numbers[0] } }
+  return {
+    key: 'review.pageList.many',
+    values: { list: numbers.slice(0, -1).join(', '), last: numbers.at(-1)! },
+  }
 }

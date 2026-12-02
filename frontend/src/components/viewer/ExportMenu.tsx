@@ -1,12 +1,12 @@
 import { Check, ChevronDown, Download } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import type { ExportFormat, ProcessDocumentResponse } from '../../types/ocr'
 import { applyEdits, type ElementEdits } from '../../utils/edits'
 import {
   buildExport,
   csvTables,
   downloadFile,
-  EXPORT_LABELS,
   toPlainText,
   type SupportedExport,
 } from '../../utils/exportResult'
@@ -26,6 +26,7 @@ interface ExportMenuProps {
  * result (OCR output plus the reviewer's corrections); nothing is sent to the backend.
  */
 export function ExportMenu({ response, edits, goalFormats }: ExportMenuProps) {
+  const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const [lastFile, setLastFile] = useState<string | null>(null)
   const rootRef = useRef<HTMLDivElement>(null)
@@ -36,9 +37,10 @@ export function ExportMenu({ response, edits, goalFormats }: ExportMenuProps) {
     const hasText = toPlainText(reviewed) !== ''
     const tableCount = csvTables(reviewed).length
     return {
-      txt: hasText ? null : 'No text was found',
-      md: hasText ? null : 'No text was found',
-      csv: tableCount > 0 ? null : 'No tables to export',
+      // Translation keys explaining why a format is greyed out.
+      txt: hasText ? null : 'export.noText',
+      md: hasText ? null : 'export.noText',
+      csv: tableCount > 0 ? null : 'export.noTables',
       json: null,
     } satisfies Record<SupportedExport, string | null>
   }, [response, edits])
@@ -88,29 +90,27 @@ export function ExportMenu({ response, edits, goalFormats }: ExportMenuProps) {
         aria-expanded={open}
         className={SECONDARY_BUTTON}
       >
-        <Download className="size-4" aria-hidden /> Export
+        <Download className="size-4" aria-hidden /> {t('export.button')}
         <ChevronDown className="size-3.5" aria-hidden />
       </button>
       <span role="status" className="sr-only">
-        {lastFile ? `Downloaded ${lastFile}` : ''}
+        {lastFile ? t('export.downloaded', { file: lastFile }) : ''}
       </span>
       {lastFile && !open && (
         <p className="absolute top-full right-0 z-20 mt-1.5 flex items-center gap-1 rounded-full bg-emerald-50 px-3 py-1 text-xs whitespace-nowrap text-emerald-800 shadow-sm max-sm:fixed max-sm:inset-x-4 max-sm:top-auto max-sm:bottom-4 max-sm:justify-center max-sm:whitespace-normal">
-          <Check className="size-3.5" aria-hidden /> Downloaded {lastFile}
+          <Check className="size-3.5" aria-hidden /> {t('export.downloaded', { file: lastFile })}
         </p>
       )}
       {open && (
         <div
           role="menu"
-          aria-label="Export format"
+          aria-label={t('export.menuLabel')}
           // A dropdown on larger screens; a sheet along the bottom on phones, where it would not fit.
           className="absolute top-full right-0 z-20 mt-1.5 w-72 overflow-hidden rounded-2xl border border-stone-200 bg-white py-1.5 shadow-xl max-sm:fixed max-sm:inset-x-3 max-sm:top-auto max-sm:bottom-3 max-sm:w-auto"
         >
           <p className="px-4 pt-1 pb-2 text-xs text-stone-500">
-            {editCount > 0
-              ? `Includes your ${editCount} correction${editCount === 1 ? '' : 's'}.`
-              : 'Exports the OCR result as shown.'}
-            {response.simulated && ' Simulated result: file names end in “-simulated”.'}
+            {editCount > 0 ? t('export.includes', { count: editCount }) : t('export.asShown')}
+            {response.simulated && ` ${t('export.simulatedNote')}`}
           </p>
           {ORDER.map((format) => {
             const unavailable = availability[format]
@@ -124,21 +124,21 @@ export function ExportMenu({ response, edits, goalFormats }: ExportMenuProps) {
                 className="hover:bg-brand-50 focus-visible:bg-brand-50 flex w-full flex-col items-start px-4 py-2 text-left outline-none disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
               >
                 <span className="flex items-center gap-2 text-sm font-semibold text-stone-800">
-                  {EXPORT_LABELS[format].label}
+                  {t(`export.formats.${format}.label`)}
                   {format === recommended && (
                     <span className="bg-brand-100 text-brand-900 rounded-full px-1.5 py-0.5 text-[10px] font-bold tracking-wide uppercase">
-                      Recommended
+                      {t('common.recommended')}
                     </span>
                   )}
                 </span>
                 <span className="text-xs text-stone-500">
-                  {unavailable ?? EXPORT_LABELS[format].hint}
+                  {t(unavailable ?? `export.formats.${format}.hint`)}
                 </span>
               </button>
             )
           })}
           <p className="border-t border-stone-100 px-4 pt-2 pb-1 text-[11px] text-stone-400">
-            Word and Excel formats are planned.
+            {t('export.planned')}
           </p>
         </div>
       )}

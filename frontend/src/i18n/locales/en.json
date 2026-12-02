@@ -1,0 +1,410 @@
+{
+  "common": {
+    "cancel": "Cancel",
+    "close": "Close",
+    "dismiss": "Dismiss",
+    "tryAgain": "Try again",
+    "show": "Show",
+    "copied": "Copied",
+    "on": "on",
+    "off": "off",
+    "onTitle": "On",
+    "offTitle": "Off",
+    "yes": "yes",
+    "no": "no",
+    "default": "Default",
+    "recommended": "Recommended",
+    "optional": "Optional",
+    "loading": "Loading…",
+    "pageOf": "Page {{page}} of {{count}}",
+    "page": "Page {{page}}",
+    "previousPage": "Previous page",
+    "nextPage": "Next page",
+    "auto": "Auto"
+  },
+  "language": {
+    "label": "Interface language",
+    "en": "English",
+    "ms": "Bahasa Melayu",
+    "short": { "en": "EN", "ms": "BM" }
+  },
+  "shell": {
+    "brand": { "first": "OCR", "second": "Platform" },
+    "nav": {
+      "label": "Main",
+      "newDocument": "New Document",
+      "review": "Document Review",
+      "history": "History",
+      "settings": "Settings",
+      "soon": "Soon",
+      "planned": "Planned for a later milestone"
+    },
+    "tip": {
+      "title": "Tip for best results",
+      "body": "Clear, upright scans or photos taken in good light are read most accurately."
+    },
+    "version": "Prototype · v{{version}}"
+  },
+  "status": {
+    "connecting": "Connecting…",
+    "online": "Backend connected",
+    "onlineShort": "Online",
+    "offline": "Backend unavailable",
+    "offlineShort": "Offline",
+    "retry": "Retry connection",
+    "mockShort": "Mock",
+    "mockLong": "Mock mode · simulated OCR",
+    "mockTitle": "OCR results are predefined samples. No document is actually recognised.",
+    "live": "Live OCR",
+    "liveNotConfigured": "Live OCR · not configured"
+  },
+  "upload": {
+    "hero": {
+      "badge": "New document",
+      "title": "Extract text, tables and more from any document",
+      "subtitle": "Upload a file, check the preview, then choose what you need from it."
+    },
+    "dropzone": {
+      "drag": "Drag and drop a document here",
+      "drop": "Drop the document to select it",
+      "or": "or",
+      "browse": "Browse files",
+      "limits": "{{formats}} · up to {{max}} MB · one document at a time"
+    },
+    "file": {
+      "dropToReplace": "Drop to replace this document",
+      "replace": "Replace",
+      "remove": "Remove file"
+    },
+    "preview": "Preview",
+    "goalLegend": "What do you need from this document?",
+    "process": "Process document",
+    "processAgain": "Process again",
+    "processing": "Processing…",
+    "selectFirst": "Please select a document before processing.",
+    "oneAtATime": "Please select one document at a time.",
+    "mockNote": "Mock mode: the result will be predefined sample data, not text read from your document.",
+    "rejectedTitle": "This file can't be used",
+    "unavailableTitle": "The platform is not available right now",
+    "loadOptionsFailed": "Could not load processing options.",
+    "discardConfirm_one": "You made {{count}} correction to the current result. It will be lost. Export the result first if you want to keep it. Continue?",
+    "discardConfirm_other": "You made {{count}} corrections to the current result. They will be lost. Export the result first if you want to keep them. Continue?",
+    "status": {
+      "sendingMock": "Sending your document and preparing a simulated result…",
+      "sendingLive": "Uploading and reading your document. Long documents can take a few minutes.",
+      "failedSimulated": "Simulated processing failure",
+      "failed": "We couldn't process this document",
+      "notRetryable": "Choose a different file or change the settings, then try again.",
+      "processedTitle": "This document has been processed",
+      "viewResult": "View the result",
+      "processAgainNote": "Processing again replaces the current result."
+    },
+    "advanced": {
+      "title": "Advanced settings",
+      "changed": "{{count}} changed",
+      "intro": "Leave these on “Default” unless you are testing the OCR service. Only the values you change are sent.",
+      "readingMode": "Reading mode",
+      "engine": "Recognition engine",
+      "serviceDecides": "The OCR service decides (normally Auto).",
+      "imagesNote": "Only affects PDFs. Images are always read visually.",
+      "textLayerNote": "With “Text layer only”, PDF pages that have embedded text skip the engine entirely.",
+      "describePictures": {
+        "label": "Describe pictures",
+        "hint": "Writes a short description of each picture. Adds about 2 seconds per picture."
+      },
+      "includeCrops": {
+        "label": "Save picture images",
+        "hint": "Keeps each picture as a separate image so exports can include it."
+      },
+      "defaultFor": "Default for {{goal}} ({{state}})",
+      "reset": "Reset all to default",
+      "preprocessingNote": "Image clean-up (preprocessing) and result correction (post-processing) are handled by the OCR service and have no settings here yet.",
+      "modes": {
+        "auto": {
+          "label": "Auto",
+          "hint": "Model reads every page; a PDF text layer is used where it agrees with the model."
+        },
+        "force_ocr": {
+          "label": "Force OCR",
+          "hint": "Ignore any PDF text layer and read every page visually."
+        },
+        "text_layer": {
+          "label": "Text layer only",
+          "hint": "Read digital PDFs from their embedded text. No tables or pictures on those pages."
+        }
+      },
+      "engines": {
+        "auto": "nemotron-parse, falling back to nemoretriever-ocr on failure.",
+        "nemotron-parse": "Layout, text, tables and formulas.",
+        "nemoretriever-ocr": "Text with confidence scores."
+      }
+    },
+    "mockScenario": {
+      "title": "Development only · mock scenario",
+      "intro": "Choose which sample result to return. Mock results are predefined; they are not read from your document."
+    }
+  },
+  "fileProblems": {
+    "unsupported": "This file format is not supported. Please choose a PDF or an image ({{formats}}).",
+    "empty": "The selected file is empty.",
+    "tooLarge": "The selected file exceeds the maximum allowed size of {{max}} MB.",
+    "unreadable": "The document could not be opened. It may have been moved or deleted.",
+    "mismatch": "The document could not be opened. Its content does not match the .{{ext}} extension, so it may be damaged or renamed."
+  },
+  "fileTypes": {
+    "pdf": "PDF document",
+    "jpeg": "JPEG image",
+    "png": "PNG image",
+    "bmp": "BMP image",
+    "tiff": "TIFF image",
+    "webp": "WebP image",
+    "other": ".{{ext}} file",
+    "unknown": "Unknown file type"
+  },
+  "preview": {
+    "selectDocument": "Select a document to see a preview.",
+    "openingPdf": "Opening PDF…",
+    "pageFailed": "Page {{page}} could not be displayed. The rest of the document may still preview, and the file can still be processed.",
+    "pdfErrors": {
+      "password": {
+        "title": "This PDF is password-protected",
+        "body": "It cannot be previewed, and the OCR service will most likely not be able to read it either. Remove the password (for example by printing it to a new PDF) and select it again."
+      },
+      "damaged": {
+        "title": "The document could not be opened",
+        "body": "The PDF appears to be damaged or incomplete. You can still try processing it; the server will check it again."
+      },
+      "other": {
+        "title": "Preview not available",
+        "body": "This PDF could not be previewed in the browser. You can still try processing it."
+      }
+    },
+    "notInPreview_one": "The original file has only one page, so page {{page}} of the result has no preview. In mock mode this is expected: the result is sample data, not a reading of this file.",
+    "notInPreview_other": "The original file has {{count}} pages, so page {{page}} of the result has no preview. In mock mode this is expected: the result is sample data, not a reading of this file.",
+    "unavailableTitle": "Preview not available in this browser",
+    "unavailableTiff": "This browser cannot display TIFF images, but the file can still be processed.",
+    "unavailableOther": "This browser cannot display this file, but it can still be processed.",
+    "name": "Name",
+    "type": "Type",
+    "size": "Size",
+    "imageAlt": "Preview of {{name}}",
+    "zoomOut": "Zoom out",
+    "zoomIn": "Zoom in",
+    "zoomTitle": "Relative to fitting the whole page",
+    "fit": "Fit",
+    "fitTitle": "Fit the whole page in the preview"
+  },
+  "review": {
+    "processingTitle": "Still processing",
+    "processingBody": "{{name}} is being processed. The result will appear here when it is ready.",
+    "yourDocument": "Your document",
+    "failedSimulated": "Simulated processing failure",
+    "failed": "Processing failed",
+    "noDocTitle": "No document to review",
+    "noDocBody": "Process a document first; the result will appear here. Results are kept only while this tab is open, so refreshing the page clears them.",
+    "newDocument": "New document",
+    "backToUpload": "Back to upload",
+    "resultFallback": "Result",
+    "description_one": "{{goal}} · {{count}} page",
+    "description_other": "{{goal}} · {{count}} pages",
+    "simulatedTitle": "Simulated result",
+    "scenario": "Scenario:",
+    "corrections_one": "You have made <strong>{{count}}</strong> correction. It is included in the Text and Tables views and in every export, and is kept until you process another document or close this tab.",
+    "corrections_other": "You have made <strong>{{count}}</strong> corrections. They are included in the Text and Tables views and in every export, and are kept until you process another document or close this tab.",
+    "undoAll": "Undo all corrections",
+    "undoAllConfirm": "Undo all your corrections and go back to the original OCR text?",
+    "noPagesTitle": "No pages were returned",
+    "noPagesBody": "The OCR service did not return any content for this document. Check that the file opens correctly, then try processing it again.",
+    "original": "Original document",
+    "hideRegions": "Hide regions",
+    "showRegions": "Show regions",
+    "regionColours": "Region colours",
+    "mockRegions": "In mock mode the regions come from the sample result, so they will not line up with your document.",
+    "views": { "label": "Result view", "document": "Document", "text": "Text", "tables": "Tables" },
+    "technicalDetails": "Technical details",
+    "rawNote": "Raw data is exactly what the OCR returned, without your corrections.",
+    "rawPage": "Raw data for page {{page}} (JSON)",
+    "rawAll": "Raw data for the whole result (JSON)",
+    "copyJson": "Copy JSON",
+    "summary": {
+      "uploadedFile": "Uploaded file",
+      "resultDocument": "Result document",
+      "pages": "Pages",
+      "goal": "Goal",
+      "modeUsed": "Mode used",
+      "modeEngineSent": "Mode / engine sent",
+      "serviceDefault": "service default",
+      "pictureDescriptions": "Picture descriptions",
+      "pictureCrops": "Picture crops",
+      "expertOverrides": "Expert overrides",
+      "parser": "Parser",
+      "jobId": "Job ID"
+    },
+    "page": {
+      "resultFor": "Result for page {{page}}",
+      "editHint": "Spotted a mistake? Use the pencil beside any block to correct it. Corrections are used in the Text and Tables views and in exports.",
+      "noData": "The result has no data for this page. The OCR service may have returned only part of the document.",
+      "nothingFound": "Nothing was found on this page. If the page has text, it may be blank, very faint, or a photo; compare it with the original on the left."
+    },
+    "navigator": {
+      "label": "Result pages",
+      "chip": "Page {{page}}, {{status}}",
+      "chipTitle": "Page {{page}}: {{status}}",
+      "status": {
+        "ok": "looks good",
+        "review": "please check",
+        "empty": "no text found",
+        "missing": "no result"
+      }
+    },
+    "warnings": {
+      "checkPages": "Please check {{pages}}",
+      "oneThing": "One thing to check",
+      "mayBeWrong_one": "Something on this page may be missing or wrong.",
+      "mayBeWrong_other": "Something on these pages may be missing or wrong.",
+      "goToPage": "Go to page {{page}}"
+    },
+    "pageList": {
+      "one": "page {{page}}",
+      "many": "pages {{list}} and {{last}}"
+    }
+  },
+  "quality": {
+    "ok": { "label": "Looks good", "hint": "This page was read cleanly." },
+    "review": {
+      "label": "Please check",
+      "hint": "Something on this page may be missing or wrong. Compare it with the original."
+    },
+    "empty": { "label": "No text found", "hint": "No text could be found on this page." }
+  },
+  "ocrWarnings": {
+    "picturesFailed_one": "One image could not be described automatically.",
+    "picturesFailed_other": "{{count}} images could not be described automatically.",
+    "fallback": "This page was read with the backup reader, so the layout may be less accurate.",
+    "cutOff": "Part of this page may be missing (the reading stopped early).",
+    "repeatedRemoved": "Some repeated text was removed from this page.",
+    "noText": "No text was found on this page.",
+    "textLayerLow": "The text on this page may be broken up or out of order.",
+    "generic": "Something did not go perfectly here. Please check the result."
+  },
+  "elements": {
+    "types": {
+      "Title": "Title",
+      "Section-header": "Heading",
+      "Text": "Text",
+      "Caption": "Caption",
+      "Table": "Table",
+      "Picture": "Image",
+      "Formula": "Formula"
+    },
+    "legendTitleHeading": "Title / heading",
+    "showOnPage": "Show this {{type}} on the page",
+    "showOnPageTitle": "Show on the page",
+    "correct": "Correct this {{type}}",
+    "correctTitle": "Correct the text",
+    "footnote": "Footnote",
+    "pageHeader": "Page header",
+    "pageFooter": "Page footer",
+    "formulaEmpty": "Formula (no text recognised)",
+    "showFormulaSource": "Show formula source (LaTeX)",
+    "tableComplex": "This table has a complex layout and is shown in its original form.",
+    "emptyTable": "(empty table)",
+    "showTableData": "Show original table data",
+    "image": "Image",
+    "description": "Description: ",
+    "noDescription": "No description could be made for this image.",
+    "notRequested": "Image descriptions were not requested. Choose “Accessible version” to get them.",
+    "textInImage": "Text in the image: ",
+    "cropSaved": "A copy of this image was saved by the OCR service; showing it here is not connected yet.",
+    "flagCutOff": "This part may be cut off",
+    "flagCheck": "Please check this text against the original",
+    "boxLabel": "{{type}}: {{snippet}}. Show in the result.",
+    "boxLabelEmpty": "{{type}}. Show in the result.",
+    "boxTitle": "{{type}}: click to find it in the result"
+  },
+  "correction": {
+    "badge": "Corrected by you",
+    "undo": "Undo correction",
+    "showOriginal": "Show original OCR text",
+    "originalEmpty": "(The OCR found no text here.)",
+    "correctedText": "Corrected text",
+    "formulaSource": "Formula source (LaTeX)",
+    "tableSource": "Table source (LaTeX)",
+    "correctCells": "Correct the table cells",
+    "cell": "Row {{row}}, column {{column}}",
+    "save": "Save correction",
+    "shortcuts": "Ctrl/⌘ + Enter to save · Esc to cancel"
+  },
+  "textView": {
+    "empty": "No text was found in this document.",
+    "includes_one": "Includes your {{count}} correction.",
+    "includes_other": "Includes your {{count}} corrections.",
+    "copy": "Copy text"
+  },
+  "tablesView": {
+    "emptyTitle": "No tables were found in this document.",
+    "emptyBody": "You can still see everything else in the Document view.",
+    "table": "Table {{number}}",
+    "onPage": "page {{page}}",
+    "downloadCsv": "Download CSV"
+  },
+  "export": {
+    "button": "Export",
+    "menuLabel": "Export format",
+    "includes_one": "Includes your {{count}} correction.",
+    "includes_other": "Includes your {{count}} corrections.",
+    "asShown": "Exports the OCR result as shown.",
+    "simulatedNote": "Simulated result: file names end in “-simulated”.",
+    "planned": "Word and Excel formats are planned.",
+    "downloaded": "Downloaded {{file}}",
+    "noText": "No text was found",
+    "noTables": "No tables to export",
+    "formats": {
+      "txt": { "label": "Plain text (.txt)", "hint": "All text, no formatting" },
+      "md": { "label": "Markdown (.md)", "hint": "Text with headings and tables" },
+      "csv": { "label": "Tables (.csv)", "hint": "Opens in Excel or Google Sheets" },
+      "json": { "label": "Full data (.json)", "hint": "Everything, including your corrections" }
+    }
+  },
+  "assistant": {
+    "title": "AI Assistant",
+    "open": "Open AI Assistant",
+    "close": "Close AI Assistant",
+    "clear": "Clear conversation",
+    "messagesLabel": "Conversation",
+    "you": "You",
+    "assistantName": "Assistant",
+    "status": {
+      "checking": "Checking availability…",
+      "ready": "Ready · {{model}}",
+      "mock": "Mock replies (no AI model)",
+      "unavailable": "AI Assistant is currently unavailable.",
+      "disabled": "The AI Assistant is turned off on this platform."
+    },
+    "intro": "Ask how to use the platform. You can also ask about your document if you choose to share its text.",
+    "examples": {
+      "one": "How do I upload a PDF?",
+      "two": "What does “Please check” mean?",
+      "three": "Summarise this document."
+    },
+    "inputLabel": "Message to the AI Assistant",
+    "placeholder": "Ask a question…",
+    "send": "Send",
+    "thinking": "Thinking…",
+    "retryStatus": "Check again",
+    "tooLong": "Please keep your message under {{max}} characters.",
+    "consent": {
+      "label": "Allow assistant to use extracted document text",
+      "hint": "Off by default. When on, only the text you choose below is sent with your questions. The original file is never sent.",
+      "scopeLabel": "Text to share",
+      "page": "This page ({{page}})",
+      "document": "Whole document",
+      "noDocument": "Process a document to ask questions about it."
+    },
+    "simulatedWarning": "Document text is simulated OCR data.",
+    "documentUsed": "Used document text",
+    "documentTruncated": "Only the first part of the text fitted; the rest was not shared.",
+    "mockReply": "Mock reply",
+    "disclaimer": "Answers can be wrong. Check important details against the document."
+  }
+}

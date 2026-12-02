@@ -3,7 +3,8 @@ import { useEffect, useRef, type ReactNode } from 'react'
 import type { OcrPage } from '../../types/ocr'
 import { elementKey, isEditable, type ElementEdits } from '../../utils/edits'
 import type { PlainWarning } from '../../utils/plainLanguage'
-import { QUALITY_LABELS } from '../../utils/plainLanguage'
+import { useTranslation } from 'react-i18next'
+import { translate } from '../../i18n/i18n'
 import { ElementBlock } from './ElementBlock'
 import { QualityBadge } from './QualityBadge'
 
@@ -48,6 +49,7 @@ export function PageResult({
   onEdit,
   onRevert,
 }: PageResultProps) {
+  const { t } = useTranslation()
   const canEdit = Boolean(onEdit) && Boolean(page?.elements.some(isEditable))
   const listRef = useRef<HTMLDivElement>(null)
 
@@ -60,12 +62,15 @@ export function PageResult({
   }, [selectedIndex])
 
   return (
-    <section className="card overflow-hidden" aria-label={`Result for page ${pageIndex + 1}`}>
+    <section
+      className="card overflow-hidden"
+      aria-label={t('review.page.resultFor', { page: pageIndex + 1 })}
+    >
       <header className="flex flex-wrap items-center gap-2 border-b border-stone-100 px-5 py-3">
-        <h3 className="text-[15px] font-bold">Page {pageIndex + 1}</h3>
+        <h3 className="text-[15px] font-bold">{t('common.page', { page: pageIndex + 1 })}</h3>
         {page && <QualityBadge quality={page.quality} />}
         {page && page.quality !== 'ok' && (
-          <span className="text-xs text-stone-500">{QUALITY_LABELS[page.quality].hint}</span>
+          <span className="text-xs text-stone-500">{t(`quality.${page.quality}.hint`)}</span>
         )}
         {showDetails && page && (
           <span className="ml-auto font-mono text-[11px] text-stone-400">
@@ -79,8 +84,7 @@ export function PageResult({
       {canEdit && (
         <p className="flex items-center gap-1.5 border-b border-stone-100 bg-stone-50/60 px-5 py-2 text-xs text-stone-600">
           <PencilLine className="size-3.5 shrink-0 text-stone-400" aria-hidden />
-          Spotted a mistake? Use the pencil beside any block to correct it. Corrections are used in
-          the Text and Tables views and in exports.
+          {t('review.page.editHint')}
         </p>
       )}
 
@@ -90,7 +94,7 @@ export function PageResult({
             <li key={i} className="flex gap-2">
               <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
               <span>
-                {warning.message}
+                {translate(t, warning.message)}
                 {showDetails && (
                   <span className="block font-mono text-[11px] opacity-70">{warning.original}</span>
                 )}
@@ -102,13 +106,11 @@ export function PageResult({
 
       {!page ? (
         <EmptyPage icon={<FileQuestion className="size-7 text-stone-300" aria-hidden />}>
-          The result has no data for this page. The OCR service may have returned only part of the
-          document.
+          {t('review.page.noData')}
         </EmptyPage>
       ) : page.elements.length === 0 ? (
         <EmptyPage icon={<CircleMinus className="size-7 text-stone-300" aria-hidden />}>
-          Nothing was found on this page. If the page has text, it may be blank, very faint, or a
-          photo; compare it with the original on the left.
+          {t('review.page.nothingFound')}
         </EmptyPage>
       ) : (
         <div ref={listRef} className="divide-y divide-stone-100">

@@ -1,6 +1,8 @@
 import { FileImage, FileText, RefreshCw, X } from 'lucide-react'
 import { useRef } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useFileDrop } from '../../hooks/useFileDrop'
+import { translate } from '../../i18n/i18n'
 import { describeFileType, previewKind } from '../../utils/fileValidation'
 import { formatBytes } from '../../utils/format'
 import { FileInput } from './FileDropzone'
@@ -22,6 +24,7 @@ export function SelectedFileCard({
   onRemove,
   disabled,
 }: SelectedFileCardProps) {
+  const { t } = useTranslation()
   const inputRef = useRef<HTMLInputElement>(null)
   const { isDragging, handlers } = useFileDrop(onReplace, disabled)
   const Icon = previewKind(file.name) === 'pdf' ? FileText : FileImage
@@ -38,10 +41,10 @@ export function SelectedFileCard({
       </span>
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-bold" title={file.name}>
-          {isDragging ? 'Drop to replace this document' : file.name}
+          {isDragging ? t('upload.file.dropToReplace') : file.name}
         </p>
         <p className="text-xs text-stone-500">
-          {describeFileType(file.name)} · {formatBytes(file.size)}
+          {translate(t, describeFileType(file.name))} · {formatBytes(file.size)}
         </p>
       </div>
       <button
@@ -50,15 +53,15 @@ export function SelectedFileCard({
         disabled={disabled}
         className={`${SECONDARY_BUTTON} px-3 py-1 text-xs`}
       >
-        <RefreshCw className="size-3.5" aria-hidden /> Replace
+        <RefreshCw className="size-3.5" aria-hidden /> {t('upload.file.replace')}
       </button>
       <button
         type="button"
         onClick={onRemove}
         disabled={disabled}
         className="rounded-full p-1.5 text-stone-500 hover:bg-stone-100 hover:text-stone-800 disabled:opacity-50"
-        aria-label="Remove file"
-        title="Remove file"
+        aria-label={t('upload.file.remove')}
+        title={t('upload.file.remove')}
       >
         <X className="size-4" />
       </button>

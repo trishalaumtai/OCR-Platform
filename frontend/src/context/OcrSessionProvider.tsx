@@ -53,6 +53,10 @@ export function OcrSessionProvider({ children }: { children: ReactNode }) {
   )
   const revertElement = useCallback((key: string) => dispatch({ type: 'revertElement', key }), [])
   const revertAllEdits = useCallback(() => dispatch({ type: 'revertAllEdits' }), [])
+  const setReviewPage = useCallback(
+    (pageIndex: number) => dispatch({ type: 'reviewPage', pageIndex }),
+    [],
+  )
 
   const process = useCallback(async (capabilities: OcrCapabilities): Promise<ProcessOutcome> => {
     const file = latestFile.current
@@ -119,6 +123,7 @@ export function OcrSessionProvider({ children }: { children: ReactNode }) {
       editElement,
       revertElement,
       revertAllEdits,
+      setReviewPage,
     }),
     [
       state,
@@ -131,6 +136,7 @@ export function OcrSessionProvider({ children }: { children: ReactNode }) {
       editElement,
       revertElement,
       revertAllEdits,
+      setReviewPage,
     ],
   )
   return <OcrSessionContext.Provider value={value}>{children}</OcrSessionContext.Provider>

@@ -1,12 +1,13 @@
 import { CircleAlert, Crosshair, ImageIcon, PencilLine, Scissors, Undo2 } from 'lucide-react'
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import type { OcrElement } from '../../types/ocr'
 import { usableBBox } from '../../utils/bbox'
 import { formulaToReadable } from '../../utils/formula'
 import { parseLatexTable } from '../../utils/latexTable'
 import { DataTable } from './DataTable'
 import { ElementEditor } from './ElementEditor'
-import { ELEMENT_STYLES } from './elementStyles'
+import { ELEMENT_STYLES, elementLabelKey } from './elementStyles'
 
 /** Below this confidence (only the backup engine reports one) the block asks the reader to check it. */
 const LOW_CONFIDENCE = 0.7
@@ -33,6 +34,9 @@ interface ElementBlockProps {
  * One recognised element, shown the way a reader expects: headings as headings, paragraphs as
  * text, tables as tables, formulas in readable form, images as a described placeholder.
  * Technical metadata appears only with "Technical details" on.
+ *
+ * Only the labels around the content are translated. The element's own text is OCR output and is
+ * always shown exactly as returned (or as the reviewer corrected it), never translated.
  */
 export function ElementBlock({
   element,
@@ -46,7 +50,9 @@ export function ElementBlock({
   onEdit,
   onRevert,
 }: ElementBlockProps) {
+  const { t } = useTranslation()
   const style = ELEMENT_STYLES[element.type] ?? ELEMENT_STYLES.Text
+  const typeLabel = t(elementLabelKey(element.type)).toLocaleLowerCase()
   const [editing, setEditing] = useState(false)
   const canLocate = Boolean(onSelect) && usableBBox(element.bbox) !== null && !editing
   const edited = originalText !== undefined
@@ -80,8 +86,8 @@ export function ElementBlock({
                 onSelect?.()
               }}
               aria-pressed={selected}
-              aria-label={`Show this ${style.label.toLowerCase()} on the page`}
-              title="Show on the page"
+              aria-label={t('elements.showOnPage', { type: typeLabel })}
+              title={t('elements.showOnPageTitle')}
               className={`rounded-full p-1 text-stone-400 transition hover:bg-white hover:text-stone-700 ${
                 selected ? 'text-brand-700 opacity-100' : hoverReveal
               }`}
@@ -96,8 +102,8 @@ export function ElementBlock({
                 event.stopPropagation()
                 setEditing(true)
               }}
-              aria-label={`Correct this ${style.label.toLowerCase()}`}
-              title="Correct the text"
+              aria-label={t('elements.correct', { type: typeLabel })}
+              title={t('elements.correctTitle')}
               className={`rounded-full p-1 text-stone-400 transition hover:bg-white hover:text-stone-700 ${hoverReveal}`}
             >
               <PencilLine className="size-3.5" />
@@ -143,11 +149,12 @@ function CorrectionNote({
   onRevert?: () => void
   picturesDescribed: boolean
 }) {
+  const { t } = useTranslation()
   return (
     <div className="mt-1.5 pr-6" onClick={(event) => event.stopPropagation()}>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <span className="bg-brand-100 text-brand-900 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold">
-          <PencilLine className="size-3" aria-hidden /> Corrected by you
+          <PencilLine className="size-3" aria-hidden /> {t('correction.badge')}
         </span>
         {onRevert && (
           <button
@@ -155,19 +162,19 @@ function CorrectionNote({
             onClick={onRevert}
             className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold text-stone-600 hover:bg-stone-100 hover:text-stone-800"
           >
-            <Undo2 className="size-3" aria-hidden /> Undo correction
+            <Undo2 className="size-3" aria-hidden /> {t('correction.undo')}
           </button>
         )}
       </div>
       <details className="mt-1">
         <summary className="cursor-pointer text-xs text-stone-500 select-none hover:text-stone-700">
-          Show original OCR text
+          {t('correction.showOriginal')}
         </summary>
         <div className="mt-1 rounded-lg border border-dashed border-stone-200 bg-stone-50/60 py-2 pl-3 opacity-80">
           {original.text ? (
             <ElementContent element={original} picturesDescribed={picturesDescribed} />
           ) : (
-            <p className="text-xs text-stone-500">(The OCR found no text here.)</p>
+            <p className="text-xs text-stone-500">{t('correction.originalEmpty')}</p>
           )}
         </div>
       </details>
@@ -208,6 +215,7 @@ function ElementContent({
 
 /** Plain text, with the engine's finer class (list item, footer, ...) shown in a familiar way. */
 function TextContent({ element }: { element: OcrElement }) {
+  const { t } = useTranslation()
   const raw = element.raw_type?.toLowerCase() ?? ''
   if (raw === 'list-item') {
     return (
@@ -218,8 +226,13 @@ function TextContent({ element }: { element: OcrElement }) {
     )
   }
   if (raw === 'page-header' || raw === 'page-footer' || raw === 'footnote') {
-    const label =
-      raw === 'footnote' ? 'Footnote' : raw === 'page-header' ? 'Page header' : 'Page footer'
+    const label = t(
+      raw === 'footnote'
+        ? 'elements.footnote'
+        : raw === 'page-header'
+          ? 'elements.pageHeader'
+          : 'elements.pageFooter',
+    )
     return (
       <p className="pr-6 text-xs text-stone-500">
         <span className="mr-1.5 rounded-full bg-stone-100 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-stone-500 uppercase">
@@ -241,7 +254,8 @@ function TextContent({ element }: { element: OcrElement }) {
  * the exact source one click away. React escapes the text, so formulas can never inject markup.
  */
 function FormulaContent({ latex }: { latex: string }) {
-  if (!latex.trim()) return <p className="text-sm text-stone-500">Formula (no text recognised)</p>
+  const { t } = useTranslation()
+  if (!latex.trim()) return <p className="text-sm text-stone-500">{t('elements.formulaEmpty')}</p>
   return (
     <div className="pr-6">
       <p className="rounded-xl bg-rose-50/60 px-4 py-3 text-center font-serif text-lg text-stone-800">
@@ -249,7 +263,7 @@ function FormulaContent({ latex }: { latex: string }) {
       </p>
       <details className="mt-1">
         <summary className="cursor-pointer text-xs text-stone-500 select-none hover:text-stone-700">
-          Show formula source (LaTeX)
+          {t('elements.showFormulaSource')}
         </summary>
         <code className="mt-1 block overflow-x-auto rounded-lg bg-stone-50 px-3 py-2 font-mono text-xs text-stone-700">
           {latex}
@@ -261,15 +275,14 @@ function FormulaContent({ latex }: { latex: string }) {
 
 /** The table as a grid when it can be read safely, otherwise its original text. */
 function TableContent({ latex }: { latex: string }) {
+  const { t } = useTranslation()
   const rows = parseLatexTable(latex)
   if (!rows) {
     return (
       <div className="pr-6">
-        <p className="mb-1.5 text-xs text-stone-500">
-          This table has a complex layout and is shown in its original form.
-        </p>
+        <p className="mb-1.5 text-xs text-stone-500">{t('elements.tableComplex')}</p>
         <pre className="overflow-x-auto rounded-lg bg-stone-50 p-3 font-mono text-xs whitespace-pre-wrap">
-          {latex || '(empty table)'}
+          {latex || t('elements.emptyTable')}
         </pre>
       </div>
     )
@@ -279,7 +292,7 @@ function TableContent({ latex }: { latex: string }) {
       <DataTable rows={rows} />
       <details className="mt-1">
         <summary className="cursor-pointer text-xs text-stone-500 select-none hover:text-stone-700">
-          Show original table data
+          {t('elements.showTableData')}
         </summary>
         <pre className="mt-1 overflow-x-auto rounded-lg bg-stone-50 p-3 font-mono text-xs whitespace-pre-wrap">
           {latex}
@@ -296,36 +309,32 @@ function TableContent({ latex }: { latex: string }) {
  * invented when those are empty.
  */
 function PictureContent({ element, described }: { element: OcrElement; described: boolean }) {
+  const { t } = useTranslation()
   return (
     <div className="mr-6 flex gap-3 rounded-xl border border-violet-100 bg-violet-50/50 px-3.5 py-3">
       <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-white text-violet-500 shadow-xs">
         <ImageIcon className="size-4.5" aria-hidden />
       </span>
       <div className="min-w-0 text-sm">
-        <p className="font-semibold text-stone-800">Image</p>
+        <p className="font-semibold text-stone-800">{t('elements.image')}</p>
         {element.description ? (
           <p className="mt-0.5 text-stone-700">
-            <span className="text-stone-500">Description: </span>
+            <span className="text-stone-500">{t('elements.description')}</span>
             {element.description}
           </p>
         ) : described ? (
-          <p className="mt-0.5 text-stone-500">No description could be made for this image.</p>
+          <p className="mt-0.5 text-stone-500">{t('elements.noDescription')}</p>
         ) : (
-          <p className="mt-0.5 text-stone-500">
-            Image descriptions were not requested. Choose &ldquo;Accessible version&rdquo; to get
-            them.
-          </p>
+          <p className="mt-0.5 text-stone-500">{t('elements.notRequested')}</p>
         )}
         {element.text && (
           <p className="mt-1 text-xs whitespace-pre-wrap text-stone-600">
-            <span className="text-stone-500">Text in the image: </span>
+            <span className="text-stone-500">{t('elements.textInImage')}</span>
             {element.text}
           </p>
         )}
         {element.image_url && (
-          <p className="mt-1 text-xs text-stone-500">
-            A copy of this image was saved by the OCR service; showing it here is not connected yet.
-          </p>
+          <p className="mt-1 text-xs text-stone-500">{t('elements.cropSaved')}</p>
         )}
       </div>
     </div>
@@ -334,18 +343,19 @@ function PictureContent({ element, described }: { element: OcrElement; described
 
 /** Gentle, non-technical notes when this element may need a second look. */
 function ElementFlags({ element }: { element: OcrElement }) {
+  const { t } = useTranslation()
   const lowConfidence = element.confidence !== null && element.confidence < LOW_CONFIDENCE
   if (!element.truncated && !lowConfidence) return null
   return (
     <div className="mt-1.5 flex flex-wrap gap-1.5">
       {element.truncated && (
         <span className="inline-flex items-center gap-1 rounded-full bg-orange-50 px-2 py-0.5 text-xs text-orange-800">
-          <Scissors className="size-3" aria-hidden /> This part may be cut off
+          <Scissors className="size-3" aria-hidden /> {t('elements.flagCutOff')}
         </span>
       )}
       {lowConfidence && (
         <span className="inline-flex items-center gap-1 rounded-full bg-orange-50 px-2 py-0.5 text-xs text-orange-800">
-          <CircleAlert className="size-3" aria-hidden /> Please check this text against the original
+          <CircleAlert className="size-3" aria-hidden /> {t('elements.flagCheck')}
         </span>
       )}
     </div>

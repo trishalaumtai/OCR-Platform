@@ -1,10 +1,12 @@
 import { FileImage, FileWarning, LoaderCircle } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useElementSize } from '../../hooks/useElementSize'
 import { useObjectUrl } from '../../hooks/useObjectUrl'
 import { usePdfDocument } from '../../hooks/usePdfDocument'
 import { usePdfPage } from '../../hooks/usePdfPage'
 import type { PDFDocumentProxy } from '../../lib/pdf'
+import { translate } from '../../i18n/i18n'
 import { fileId } from '../../utils/fileIdentity'
 import { describeFileType, previewKind } from '../../utils/fileValidation'
 import { formatBytes } from '../../utils/format'
@@ -57,10 +59,11 @@ export function DocumentPreview({
   pageIndex,
   onPageChange,
 }: DocumentPreviewProps) {
+  const { t } = useTranslation()
   if (!file) {
     return (
       <PreviewMessage className={className} icon={<FileImage className="size-8 text-stone-300" />}>
-        Select a document to see a preview.
+        {t('preview.selectDocument')}
       </PreviewMessage>
     )
   }
@@ -105,6 +108,7 @@ function ImagePreview({
   className: string
   pageIndex?: number
 }) {
+  const { t } = useTranslation()
   const url = useObjectUrl(file)
   const [natural, setNatural] = useState<{ width: number; height: number } | null>(null)
   const [failed, setFailed] = useState(false)
@@ -133,7 +137,7 @@ function ImagePreview({
             >
               <img
                 src={url}
-                alt={`Preview of ${file.name}`}
+                alt={t('preview.imageAlt', { name: file.name })}
                 // Explicit width and height from the natural aspect ratio: never stretched.
                 style={natural ? { width, height } : undefined}
                 className="block max-w-none select-none"
@@ -167,6 +171,7 @@ function PdfPreview({
   renderOverlay?: DocumentPreviewProps['renderOverlay']
   className: string
 } & PageControl) {
+  const { t } = useTranslation()
   const state = usePdfDocument(file)
 
   if (state.status === 'loading') {
@@ -175,7 +180,7 @@ function PdfPreview({
         className={className}
         icon={<LoaderCircle className="size-6 animate-spin text-stone-400" />}
       >
-        Opening PDF…
+        {t('preview.openingPdf')}
       </PreviewMessage>
     )
   }
@@ -204,6 +209,7 @@ function PdfPages({
   renderOverlay?: DocumentPreviewProps['renderOverlay']
   className: string
 } & PageControl) {
+  const { t } = useTranslation()
   const [ownIndex, setOwnIndex] = useState(0)
   const [zoom, setZoom] = useState(1)
   const [renderFailed, setRenderFailed] = useState(false)
@@ -239,8 +245,7 @@ function PdfPages({
           if (page === 'error' || renderFailed) {
             return (
               <p className="m-auto max-w-xs text-center text-sm text-stone-600">
-                Page {pageIndex + 1} could not be displayed. The rest of the document may still
-                preview, and the file can still be processed.
+                {t('preview.pageFailed', { page: pageIndex + 1 })}
               </p>
             )
           }
@@ -267,27 +272,18 @@ function PdfPages({
   )
 }
 
-const PDF_ERRORS = {
-  password: {
-    title: 'This PDF is password-protected',
-    body: 'It cannot be previewed, and the OCR service will most likely not be able to read it either. Remove the password (for example by printing it to a new PDF) and select it again.',
-  },
-  damaged: {
-    title: 'The document could not be opened',
-    body: 'The PDF appears to be damaged or incomplete. You can still try processing it; the server will check it again.',
-  },
-  other: {
-    title: 'Preview not available',
-    body: 'This PDF could not be previewed in the browser. You can still try processing it.',
-  },
-} as const
-
-function PdfError({ reason, className }: { reason: keyof typeof PDF_ERRORS; className: string }) {
-  const { title, body } = PDF_ERRORS[reason]
+function PdfError({
+  reason,
+  className,
+}: {
+  reason: 'password' | 'damaged' | 'other'
+  className: string
+}) {
+  const { t } = useTranslation()
   return (
     <PreviewMessage className={className} icon={<FileWarning className="size-8 text-orange-500" />}>
-      <span className="font-medium text-stone-800">{title}</span>
-      <span className="max-w-sm">{body}</span>
+      <span className="font-medium text-stone-800">{t(`preview.pdfErrors.${reason}.title`)}</span>
+      <span className="max-w-sm">{t(`preview.pdfErrors.${reason}.body`)}</span>
     </PreviewMessage>
   )
 }
@@ -296,11 +292,10 @@ function PdfError({ reason, className }: { reason: keyof typeof PDF_ERRORS; clas
 
 /** Shown when the OCR result has a page that the original file does not. */
 function PageNotInPreview({ pageIndex, pageCount }: { pageIndex: number; pageCount: number }) {
+  const { t } = useTranslation()
   return (
     <p className="m-auto max-w-xs text-center text-sm text-stone-600">
-      The original file has {pageCount === 1 ? 'only one page' : `${pageCount} pages`}, so page{' '}
-      {pageIndex + 1} of the result has no preview. In mock mode this is expected: the result is
-      sample data, not a reading of this file.
+      {t('preview.notInPreview', { count: pageCount, page: pageIndex + 1 })}
     </p>
   )
 }
@@ -357,22 +352,25 @@ function PageFrame({
 }
 
 function PreviewUnavailable({ file, className }: { file: File; className: string }) {
-  const type = describeFileType(file.name)
+  const { t } = useTranslation()
+  const typeMessage = describeFileType(file.name)
+  const type = translate(t, typeMessage)
   return (
     <PreviewMessage className={className} icon={<FileImage className="size-8 text-stone-300" />}>
-      <span className="font-medium text-stone-800">Preview not available in this browser</span>
+      <span className="font-medium text-stone-800">{t('preview.unavailableTitle')}</span>
       <span className="max-w-sm">
-        This browser cannot display {type.startsWith('TIFF') ? 'TIFF images' : 'this file'}, but it
-        can still be processed.
+        {typeMessage.key === 'fileTypes.tiff'
+          ? t('preview.unavailableTiff')
+          : t('preview.unavailableOther')}
       </span>
       <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 rounded-xl border border-stone-200 bg-white px-3 py-2 text-left text-xs">
-        <dt className="text-stone-500">Name</dt>
+        <dt className="text-stone-500">{t('preview.name')}</dt>
         <dd className="max-w-56 truncate text-stone-800" title={file.name}>
           {file.name}
         </dd>
-        <dt className="text-stone-500">Type</dt>
+        <dt className="text-stone-500">{t('preview.type')}</dt>
         <dd className="text-stone-800">{type}</dd>
-        <dt className="text-stone-500">Size</dt>
+        <dt className="text-stone-500">{t('preview.size')}</dt>
         <dd className="text-stone-800">{formatBytes(file.size)}</dd>
       </dl>
     </PreviewMessage>

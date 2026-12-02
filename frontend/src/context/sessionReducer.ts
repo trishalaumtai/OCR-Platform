@@ -16,6 +16,8 @@ export interface State {
   error: ProcessingError | null
   /** The reviewer's corrections to `response` (see utils/edits.ts). Always belong to `response`. */
   edits: ElementEdits
+  /** Zero-based page shown on the review page (shared with the AI assistant's "this page"). */
+  reviewPage: number
 }
 
 export type Action =
@@ -30,6 +32,7 @@ export type Action =
   | { type: 'editElement'; key: string; text: string }
   | { type: 'revertElement'; key: string }
   | { type: 'revertAllEdits' }
+  | { type: 'reviewPage'; pageIndex: number }
 
 export const INITIAL_STATE: State = {
   file: null,
@@ -39,6 +42,7 @@ export const INITIAL_STATE: State = {
   responseGoal: null,
   error: null,
   edits: {},
+  reviewPage: 0,
 }
 
 /**
@@ -61,6 +65,7 @@ export function reducer(state: State, action: Action): State {
         responseGoal: null,
         error: null,
         edits: {},
+        reviewPage: 0,
       }
     case 'remove':
       return {
@@ -71,6 +76,7 @@ export function reducer(state: State, action: Action): State {
         responseGoal: null,
         error: null,
         edits: {},
+        reviewPage: 0,
       }
     case 'settings':
       // Settings are locked while a request is running: the request already uses the old ones.
@@ -85,6 +91,7 @@ export function reducer(state: State, action: Action): State {
         responseGoal: null,
         error: null,
         edits: {},
+        reviewPage: 0,
       }
     case 'succeed':
       if (!processing) return state
@@ -94,6 +101,7 @@ export function reducer(state: State, action: Action): State {
         response: action.response,
         responseGoal: action.goal,
         edits: {},
+        reviewPage: 0,
       }
     case 'fail':
       if (!processing) return state
@@ -119,6 +127,10 @@ export function reducer(state: State, action: Action): State {
     }
     case 'revertAllEdits':
       return Object.keys(state.edits).length === 0 ? state : { ...state, edits: {} }
+    case 'reviewPage':
+      if (!state.response || action.pageIndex === state.reviewPage || action.pageIndex < 0)
+        return state
+      return { ...state, reviewPage: action.pageIndex }
   }
 }
 

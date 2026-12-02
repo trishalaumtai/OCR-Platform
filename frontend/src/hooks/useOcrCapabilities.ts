@@ -8,7 +8,8 @@ import type { OcrCapabilities } from '../types/ocr'
  */
 export function useOcrCapabilities() {
   const [capabilities, setCapabilities] = useState<OcrCapabilities | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  /** null = no error; otherwise the API error (shown translated by its code), or 'unknown'. */
+  const [error, setError] = useState<ApiError | 'unknown' | null>(null)
   const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
@@ -20,7 +21,7 @@ export function useOcrCapabilities() {
       })
       .catch((err: unknown) => {
         if (controller.signal.aborted) return
-        setError(err instanceof ApiError ? err.message : 'Could not load processing options.')
+        setError(err instanceof ApiError ? err : 'unknown')
       })
     return () => controller.abort()
   }, [attempt])

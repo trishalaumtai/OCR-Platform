@@ -12,13 +12,6 @@ import { collectTables, documentToPlainText, type FoundTable } from './resultTex
 /** Formats this platform can export today. DOCX and XLSX are planned (see docs/ARCHITECTURE.md). */
 export type SupportedExport = 'txt' | 'md' | 'json' | 'csv'
 
-export const EXPORT_LABELS: Record<SupportedExport, { label: string; hint: string }> = {
-  txt: { label: 'Plain text (.txt)', hint: 'All text, no formatting' },
-  md: { label: 'Markdown (.md)', hint: 'Text with headings and tables' },
-  csv: { label: 'Tables (.csv)', hint: 'Opens in Excel or Google Sheets' },
-  json: { label: 'Full data (.json)', hint: 'Everything, including your corrections' },
-}
-
 const MIME: Record<SupportedExport, string> = {
   txt: 'text/plain;charset=utf-8',
   md: 'text/markdown;charset=utf-8',

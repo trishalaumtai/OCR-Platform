@@ -1,5 +1,6 @@
 import { Check, X } from 'lucide-react'
 import { useId, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { useTranslation } from 'react-i18next'
 import type { OcrElement } from '../../types/ocr'
 import { padRows, parseLatexTable, rowsToLatexTable } from '../../utils/latexTable'
 
@@ -36,14 +37,16 @@ function shortcuts(save: () => void, cancel: () => void) {
 }
 
 function TextEditor({ element, onSave, onCancel }: ElementEditorProps) {
+  const { t } = useTranslation()
   const [text, setText] = useState(element.text)
   const id = useId()
-  const label =
+  const label = t(
     element.type === 'Formula'
-      ? 'Formula source (LaTeX)'
+      ? 'correction.formulaSource'
       : element.type === 'Table'
-        ? 'Table source (LaTeX)'
-        : 'Corrected text'
+        ? 'correction.tableSource'
+        : 'correction.correctedText',
+  )
   const save = () => onSave(text)
   const submit = (event: FormEvent) => {
     event.preventDefault()
@@ -81,6 +84,7 @@ function TableEditor({
   onSave: (text: string) => void
   onCancel: () => void
 }) {
+  const { t } = useTranslation()
   const [rows, setRows] = useState(() => padRows(initialRows))
   const save = () => onSave(rowsToLatexTable(rows))
   const submit = (event: FormEvent) => {
@@ -94,7 +98,7 @@ function TableEditor({
 
   return (
     <form onSubmit={submit} className="space-y-2 pr-6">
-      <p className="text-xs font-semibold text-stone-600">Correct the table cells</p>
+      <p className="text-xs font-semibold text-stone-600">{t('correction.correctCells')}</p>
       <div className="overflow-x-auto rounded-lg border border-stone-200">
         <table className="min-w-full border-collapse text-sm">
           <tbody>
@@ -105,7 +109,7 @@ function TableEditor({
                     <input
                       value={cell}
                       autoFocus={r === 0 && c === 0}
-                      aria-label={`Row ${r + 1}, column ${c + 1}`}
+                      aria-label={t('correction.cell', { row: r + 1, column: c + 1 })}
                       onChange={(e) => setCell(r, c, e.target.value)}
                       onKeyDown={shortcuts(save, onCancel)}
                       className={`focus:ring-brand-300 w-full min-w-24 rounded-md bg-transparent px-2 py-1 text-stone-800 outline-none focus:bg-white focus:ring-2 ${
@@ -125,22 +129,23 @@ function TableEditor({
 }
 
 function EditorActions({ onCancel }: { onCancel: () => void }) {
+  const { t } = useTranslation()
   return (
     <div className="flex flex-wrap items-center gap-2">
       <button
         type="submit"
         className="from-brand-300 to-brand-500 text-brand-950 hover:from-brand-400 hover:to-brand-600 focus-visible:outline-brand-500 inline-flex items-center gap-1 rounded-full bg-linear-to-r px-3.5 py-1 text-sm font-bold shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2"
       >
-        <Check className="size-3.5" aria-hidden /> Save correction
+        <Check className="size-3.5" aria-hidden /> {t('correction.save')}
       </button>
       <button
         type="button"
         onClick={onCancel}
         className="inline-flex items-center gap-1 rounded-full px-3 py-1 text-sm font-semibold text-stone-600 hover:bg-stone-100 hover:text-stone-800"
       >
-        <X className="size-3.5" aria-hidden /> Cancel
+        <X className="size-3.5" aria-hidden /> {t('common.cancel')}
       </button>
-      <span className="text-xs text-stone-400">Ctrl/⌘ + Enter to save · Esc to cancel</span>
+      <span className="text-xs text-stone-400">{t('correction.shortcuts')}</span>
     </div>
   )
 }

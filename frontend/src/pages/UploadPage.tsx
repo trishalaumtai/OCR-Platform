@@ -1,5 +1,6 @@
 import { ArrowRight, FlaskConical, LoaderCircle, RefreshCw } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { Alert } from '../components/common/Alert'
 import { PRIMARY_BUTTON } from '../components/common/buttonStyles'
@@ -14,6 +15,7 @@ import { UploadHero } from '../components/upload/UploadHero'
 import { DocumentPreview } from '../components/viewer/DocumentPreview'
 import { useOcrSession } from '../context/ocrSessionContext'
 import { useOcrCapabilities } from '../hooks/useOcrCapabilities'
+import { errorText, translate, type Message } from '../i18n/i18n'
 import { previewKind, validateSelectedFile } from '../utils/fileValidation'
 
 /**
@@ -28,7 +30,8 @@ export function UploadPage() {
   const session = useOcrSession()
   const { file, status, settings, error, updateSettings } = session
   const { capabilities, error: capabilitiesError, retry } = useOcrCapabilities()
-  const [selectionError, setSelectionError] = useState<string | null>(null)
+  const { t, i18n } = useTranslation()
+  const [selectionError, setSelectionError] = useState<Message | null>(null)
 
   // Navigate only if the user is still on this page when processing finishes.
   const mounted = useRef(true)
@@ -45,10 +48,7 @@ export function UploadPage() {
   /** Corrections belong to the current result: ask before an action would throw them away. */
   function okToDiscardCorrections(): boolean {
     if (editCount === 0) return true
-    return window.confirm(
-      `You made ${editCount} correction${editCount === 1 ? '' : 's'} to the current result. ` +
-        'They will be lost. Export the result first if you want to keep them. Continue?',
-    )
+    return window.confirm(t('upload.discardConfirm', { count: editCount }))
   }
   const goalId = settings.goal ?? capabilities?.default_goal ?? null
   const goal = capabilities?.goals.find((g) => g.id === goalId) ?? null
@@ -56,7 +56,7 @@ export function UploadPage() {
   async function handleFiles(files: File[]) {
     if (!capabilities || isProcessing) return
     if (files.length > 1) {
-      setSelectionError('Please select one document at a time.')
+      setSelectionError({ key: 'upload.oneAtATime' })
       return
     }
     const [candidate] = files
@@ -69,7 +69,7 @@ export function UploadPage() {
   async function handleProcess() {
     if (!capabilities) return
     if (!file) {
-      setSelectionError('Please select a document before processing.')
+      setSelectionError({ key: 'upload.selectFirst' })
       return
     }
     if (!okToDiscardCorrections()) return
@@ -82,21 +82,25 @@ export function UploadPage() {
       <UploadHero />
 
       {capabilitiesError && (
-        <Alert variant="error" title="The platform is not available right now">
-          <p>{capabilitiesError}</p>
+        <Alert variant="error" title={t('upload.unavailableTitle')}>
+          <p>
+            {capabilitiesError === 'unknown'
+              ? t('upload.loadOptionsFailed')
+              : errorText(t, i18n.language, capabilitiesError)}
+          </p>
           <button
             type="button"
             onClick={retry}
             className="mt-2 inline-flex items-center gap-1 font-medium underline-offset-2 hover:underline"
           >
-            <RefreshCw className="size-3.5" aria-hidden /> Try again
+            <RefreshCw className="size-3.5" aria-hidden /> {t('common.tryAgain')}
           </button>
         </Alert>
       )}
 
       {!capabilities && !capabilitiesError && (
         <p className="flex items-center gap-2 text-sm text-stone-500" role="status">
-          <LoaderCircle className="size-4 animate-spin" aria-hidden /> Loading…
+          <LoaderCircle className="size-4 animate-spin" aria-hidden /> {t('common.loading')}
         </p>
       )}
 
@@ -125,12 +129,12 @@ export function UploadPage() {
               />
             )}
             {selectionError && (
-              <Alert variant="error" title="This file can't be used">
-                {selectionError}
+              <Alert variant="error" title={t('upload.rejectedTitle')}>
+                {translate(t, selectionError)}
               </Alert>
             )}
             {file && (
-              <Panel title="Preview" className="overflow-hidden">
+              <Panel title={t('upload.preview')} className="overflow-hidden">
                 <DocumentPreview file={file} />
               </Panel>
             )}
@@ -158,25 +162,23 @@ export function UploadPage() {
                 >
                   {isProcessing ? (
                     <>
-                      <LoaderCircle className="size-4 animate-spin" aria-hidden /> Processing…
+                      <LoaderCircle className="size-4 animate-spin" aria-hidden />{' '}
+                      {t('upload.processing')}
                     </>
                   ) : (
                     <>
-                      {status === 'completed' ? 'Process again' : 'Process document'}
+                      {status === 'completed' ? t('upload.processAgain') : t('upload.process')}
                       <ArrowRight className="size-4" aria-hidden />
                     </>
                   )}
                 </button>
                 {!file && (
-                  <p className="text-center text-xs text-stone-500">
-                    Please select a document before processing.
-                  </p>
+                  <p className="text-center text-xs text-stone-500">{t('upload.selectFirst')}</p>
                 )}
                 {capabilities.ocr_mode === 'mock' && (
                   <p className="flex items-start gap-1.5 text-xs text-violet-800">
                     <FlaskConical className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-                    Mock mode: the result will be predefined sample data, not text read from your
-                    document.
+                    {t('upload.mockNote')}
                   </p>
                 )}
                 <ProcessingStatus

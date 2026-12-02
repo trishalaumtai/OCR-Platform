@@ -1,14 +1,16 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import type { PageQuality } from '../../types/ocr'
 
 /** Status shown as a dot on each page chip. 'missing' = the result has no data for that page. */
 export type PageStatus = PageQuality | 'missing'
 
-const DOTS: Record<PageStatus, { className: string; label: string }> = {
-  ok: { className: 'bg-emerald-500', label: 'looks good' },
-  review: { className: 'bg-orange-500', label: 'please check' },
-  empty: { className: 'bg-stone-400', label: 'no text found' },
-  missing: { className: 'border border-stone-400 bg-white', label: 'no result' },
+/** Dot style per status; the spoken label is review.navigator.status.* in the locales. */
+const DOTS: Record<PageStatus, string> = {
+  ok: 'bg-emerald-500',
+  review: 'bg-orange-500',
+  empty: 'bg-stone-400',
+  missing: 'border border-stone-400 bg-white',
 }
 
 /** Above this many pages the chips are replaced by a compact "Page x of N" with arrows only. */
@@ -32,13 +34,14 @@ export function PageNavigator({
   needsAttention: Set<number>
   onChange: (pageIndex: number) => void
 }) {
+  const { t } = useTranslation()
   if (pageCount <= 1) return null
   const arrow =
     'inline-flex size-8 items-center justify-center rounded-full text-stone-600 transition hover:bg-brand-50 hover:text-stone-800 disabled:pointer-events-none disabled:opacity-40'
 
   return (
     <nav
-      aria-label="Result pages"
+      aria-label={t('review.navigator.label')}
       className="flex items-center gap-1 rounded-full border border-stone-200/70 bg-white p-1 shadow-xs"
     >
       <button
@@ -46,7 +49,7 @@ export function PageNavigator({
         className={arrow}
         onClick={() => onChange(pageIndex - 1)}
         disabled={pageIndex === 0}
-        aria-label="Previous page"
+        aria-label={t('common.previousPage')}
       >
         <ChevronLeft className="size-4" />
       </button>
@@ -56,15 +59,15 @@ export function PageNavigator({
           {Array.from({ length: pageCount }, (_, index) => {
             const status = statusOf(index)
             const current = index === pageIndex
-            const dot = DOTS[status]
+            const statusLabel = t(`review.navigator.status.${status}`)
             return (
               <li key={index}>
                 <button
                   type="button"
                   onClick={() => onChange(index)}
                   aria-current={current ? 'page' : undefined}
-                  aria-label={`Page ${index + 1}, ${dot.label}`}
-                  title={`Page ${index + 1}: ${dot.label}`}
+                  aria-label={t('review.navigator.chip', { page: index + 1, status: statusLabel })}
+                  title={t('review.navigator.chipTitle', { page: index + 1, status: statusLabel })}
                   className={`relative inline-flex h-8 min-w-8 items-center justify-center gap-1 rounded-full px-2.5 text-sm font-semibold tabular-nums transition ${
                     current
                       ? 'from-brand-300 to-brand-500 text-brand-950 bg-linear-to-r shadow-sm'
@@ -74,7 +77,7 @@ export function PageNavigator({
                   }`}
                 >
                   {index + 1}
-                  <span className={`size-1.5 rounded-full ${dot.className}`} aria-hidden />
+                  <span className={`size-1.5 rounded-full ${DOTS[status]}`} aria-hidden />
                 </button>
               </li>
             )
@@ -82,7 +85,7 @@ export function PageNavigator({
         </ol>
       ) : (
         <span className="px-2 text-sm font-semibold text-stone-700 tabular-nums" aria-live="polite">
-          Page {pageIndex + 1} of {pageCount}
+          {t('common.pageOf', { page: pageIndex + 1, count: pageCount })}
         </span>
       )}
 
@@ -91,7 +94,7 @@ export function PageNavigator({
         className={arrow}
         onClick={() => onChange(pageIndex + 1)}
         disabled={pageIndex >= pageCount - 1}
-        aria-label="Next page"
+        aria-label={t('common.nextPage')}
       >
         <ChevronRight className="size-4" />
       </button>

@@ -1,6 +1,6 @@
 import { CircleAlert, CircleCheck, CircleMinus } from 'lucide-react'
 import type { PageQuality } from '../../types/ocr'
-import { QUALITY_LABELS } from '../../utils/plainLanguage'
+import { useTranslation } from 'react-i18next'
 
 const STYLES: Record<PageQuality, { className: string; icon: typeof CircleCheck }> = {
   ok: { className: 'text-emerald-700', icon: CircleCheck },
@@ -10,7 +10,9 @@ const STYLES: Record<PageQuality, { className: string; icon: typeof CircleCheck 
 
 export function QualityBadge({ quality }: { quality: PageQuality }) {
   const { className, icon: Icon } = STYLES[quality]
-  const { label, hint } = QUALITY_LABELS[quality]
+  const { t } = useTranslation()
+  const label = t(`quality.${quality}.label`)
+  const hint = t(`quality.${quality}.hint`)
   return (
     <span
       className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium ${className}`}

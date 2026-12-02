@@ -1,27 +1,33 @@
+import { useTranslation } from 'react-i18next'
 import type { ProcessDocumentResponse } from '../../types/ocr'
 import { formatBytes } from '../../utils/format'
 
 /** Technical facts about the request and result. Shown only with "Technical details" on. */
 export function ResultSummary({ response }: { response: ProcessDocumentResponse }) {
+  const { t } = useTranslation()
   const { uploaded_file: file, result, options } = response
+  const label = (key: string) => t(`review.summary.${key}`)
+  const onOff = (value: boolean) => (value ? t('common.on') : t('common.off'))
+  const serviceDefault = label('serviceDefault')
+  // Values are technical identifiers (formats, modes, IDs) and stay as they are.
   const rows: [string, string][] = [
     [
-      'Uploaded file',
+      label('uploadedFile'),
       `${file.filename} (${file.detected_format.toUpperCase()}, ${formatBytes(file.size_bytes)})`,
     ],
-    ['Result document', result.document_name],
-    ['Pages', String(result.page_count)],
-    ['Goal', response.goal],
-    ['Mode used', result.mode_used],
+    [label('resultDocument'), result.document_name],
+    [label('pages'), String(result.page_count)],
+    [label('goal'), response.goal],
+    [label('modeUsed'), result.mode_used],
     [
-      'Mode / engine sent',
-      `${options.mode ?? 'service default'} / ${options.engine ?? 'service default'}`,
+      label('modeEngineSent'),
+      `${options.mode ?? serviceDefault} / ${options.engine ?? serviceDefault}`,
     ],
-    ['Picture descriptions', options.describe_pictures ? 'on' : 'off'],
-    ['Picture crops', options.include_crops ? 'on' : 'off'],
-    ['Expert overrides', response.expert_overrides_used ? 'yes' : 'no'],
-    ['Parser', [result.parser, result.parser_version].filter(Boolean).join(' · ') || '—'],
-    ['Job ID', result.job_id],
+    [label('pictureDescriptions'), onOff(options.describe_pictures)],
+    [label('pictureCrops'), onOff(options.include_crops)],
+    [label('expertOverrides'), response.expert_overrides_used ? t('common.yes') : t('common.no')],
+    [label('parser'), [result.parser, result.parser_version].filter(Boolean).join(' · ') || '—'],
+    [label('jobId'), result.job_id],
   ]
   return (
     <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1.5 px-4 py-3 text-sm">

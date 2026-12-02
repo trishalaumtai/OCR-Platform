@@ -1,5 +1,6 @@
 import { CloudUpload } from 'lucide-react'
 import { useRef, type RefObject } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useFileDrop } from '../../hooks/useFileDrop'
 import { supportedFormatsLabel } from '../../utils/fileValidation'
 import { SECONDARY_BUTTON } from '../common/buttonStyles'
@@ -19,6 +20,7 @@ export function FileDropzone({
   disabled,
   onFiles,
 }: FileDropzoneProps) {
+  const { t } = useTranslation()
   const inputRef = useRef<HTMLInputElement>(null)
   const { isDragging, handlers } = useFileDrop(onFiles, disabled)
 
@@ -39,21 +41,23 @@ export function FileDropzone({
         <CloudUpload className="text-brand-600 size-7" aria-hidden />
       </span>
       <p className="mt-4 text-base font-bold text-stone-800">
-        {isDragging ? 'Drop the document to select it' : 'Drag and drop a document here'}
+        {isDragging ? t('upload.dropzone.drop') : t('upload.dropzone.drag')}
       </p>
-      <p className="mt-1 text-sm text-stone-500">or</p>
+      <p className="mt-1 text-sm text-stone-500">{t('upload.dropzone.or')}</p>
       <button
         type="button"
         disabled={disabled}
         onClick={() => inputRef.current?.click()}
         className={`${SECONDARY_BUTTON} mt-3 px-5 py-2`}
       >
-        Browse files
+        {t('upload.dropzone.browse')}
       </button>
       <FileInput inputRef={inputRef} acceptedExtensions={acceptedExtensions} onFiles={onFiles} />
       <p className="mt-4 text-xs text-stone-500">
-        {supportedFormatsLabel(acceptedExtensions)} · up to {maxUploadMb} MB · one document at a
-        time
+        {t('upload.dropzone.limits', {
+          formats: supportedFormatsLabel(acceptedExtensions),
+          max: maxUploadMb,
+        })}
       </p>
     </div>
   )

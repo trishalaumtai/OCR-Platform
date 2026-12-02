@@ -11,6 +11,11 @@ import type {
   OcrCapabilities,
   ProcessDocumentResponse,
 } from '../types/ocr'
+import type {
+  AssistantChatRequest,
+  AssistantChatResponse,
+  AssistantStatus,
+} from '../types/assistant'
 
 export const API_BASE_URL = (
   import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000/api'
@@ -187,6 +192,50 @@ export async function processDocument(
         'timeout',
         `No response after ${Math.round((timeoutMs ?? 0) / 1000)} seconds, so the request was stopped. The server may be busy; please try again.`,
       )
+    }
+    throw error
+  } finally {
+    clearTimeout(timer)
+    signal?.removeEventListener('abort', forwardAbort)
+  }
+}
+
+// ── AI assistant ──────────────────────────────────────────────────────────
+// The browser only ever talks to the platform backend; it never contacts the model server.
+
+export function getAssistantStatus(signal?: AbortSignal): Promise<AssistantStatus> {
+  return request<AssistantStatus>('/assistant/status', { signal })
+}
+
+/** Longer than the backend's default LLM_TIMEOUT_SECONDS (60 s), so its own 504 arrives first. */
+const ASSISTANT_TIMEOUT_MS = 90_000
+
+export async function sendAssistantMessage(
+  body: AssistantChatRequest,
+  signal?: AbortSignal,
+): Promise<AssistantChatResponse> {
+  const controller = new AbortController()
+  const forwardAbort = () => controller.abort()
+  signal?.addEventListener('abort', forwardAbort)
+  let timedOut = false
+  const timer = setTimeout(() => {
+    timedOut = true
+    controller.abort()
+  }, ASSISTANT_TIMEOUT_MS)
+  try {
+    const reply = await request<AssistantChatResponse>('/assistant/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    })
+    if (typeof reply?.reply !== 'string') {
+      throw new ApiError(200, 'invalid_response', 'The backend returned an unreadable response.')
+    }
+    return reply
+  } catch (error) {
+    if (timedOut) {
+      throw new ApiError(0, 'assistant_timeout', 'The AI assistant took too long to answer.')
     }
     throw error
   } finally {

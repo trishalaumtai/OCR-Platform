@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { useTranslation } from 'react-i18next'
 import type { PDFPageProxy } from '../../lib/pdf'
 
 /** Upper bound on canvas pixels. Very large canvases fail silently in some browsers (notably Safari). */
@@ -18,6 +19,7 @@ export function PdfPageCanvas({
   scale: number
   onRenderError: () => void
 }) {
+  const { t } = useTranslation()
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const onErrorRef = useRef(onRenderError)
   useEffect(() => {
@@ -48,7 +50,7 @@ export function PdfPageCanvas({
       ref={canvasRef}
       style={{ width, height }}
       className="block bg-white"
-      aria-label={`Page ${page.pageNumber}`}
+      aria-label={t('common.page', { page: page.pageNumber })}
       role="img"
     />
   )

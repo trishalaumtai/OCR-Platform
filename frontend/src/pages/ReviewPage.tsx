@@ -9,6 +9,7 @@ import {
   Undo2,
 } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
+import { Trans, useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { Alert } from '../components/common/Alert'
 import { PRIMARY_BUTTON, SECONDARY_BUTTON } from '../components/common/buttonStyles'
@@ -27,15 +28,12 @@ import { TextView } from '../components/viewer/TextView'
 import { WarningsList } from '../components/viewer/WarningsList'
 import { useOcrSession } from '../context/ocrSessionContext'
 import { useOcrCapabilities } from '../hooks/useOcrCapabilities'
+import { backendText, errorText, goalLabel } from '../i18n/i18n'
 import type { ResultView } from '../types/ocr'
 import { applyEdits } from '../utils/edits'
 import { pageAt, pagesNeedingAttention, sortWarnings, totalPages } from '../utils/resultPages'
 
-const VIEWS: { id: ResultView; label: string }[] = [
-  { id: 'document', label: 'Document' },
-  { id: 'text', label: 'Text' },
-  { id: 'tables', label: 'Tables' },
-]
+const VIEWS: { id: ResultView }[] = [{ id: 'document' }, { id: 'text' }, { id: 'tables' }]
 
 /**
  * The review workspace: the original document on the left, the OCR result on the right
@@ -53,17 +51,17 @@ const VIEWS: { id: ResultView; label: string }[] = [
  */
 export function ReviewPage() {
   const { file, status, error, response } = useOcrSession()
+  const { t, i18n } = useTranslation()
 
   if (!response) {
     if (status === 'processing') {
       return (
         <EmptyState
           icon={<LoaderCircle className="text-brand-500 size-10 animate-spin" aria-hidden />}
-          title="Still processing"
+          title={t('review.processingTitle')}
           action="back"
         >
-          {file?.name ?? 'Your document'} is being processed. The result will appear here when it is
-          ready.
+          {t('review.processingBody', { name: file?.name ?? t('review.yourDocument') })}
         </EmptyState>
       )
     }
@@ -71,21 +69,20 @@ export function ReviewPage() {
       return (
         <EmptyState
           icon={<FileSearch className="size-10 text-red-300" aria-hidden />}
-          title={error.simulated ? 'Simulated processing failure' : 'Processing failed'}
+          title={error.simulated ? t('review.failedSimulated') : t('review.failed')}
           action="back"
         >
-          {error.message}
+          {errorText(t, i18n.language, error)}
         </EmptyState>
       )
     }
     return (
       <EmptyState
         icon={<FileSearch className="size-10 text-stone-300" aria-hidden />}
-        title="No document to review"
+        title={t('review.noDocTitle')}
         action="new"
       >
-        Process a document first; the result will appear here. Results are kept only while this tab
-        is open, so refreshing the page clears them.
+        {t('review.noDocBody')}
       </EmptyState>
     )
   }
@@ -103,12 +100,14 @@ function ReviewResult() {
     editElement,
     revertElement,
     revertAllEdits,
+    reviewPage: pageIndex,
+    setReviewPage,
   } = useOcrSession()
+  const { t, i18n } = useTranslation()
   const { capabilities } = useOcrCapabilities()
   const [view, setView] = useState<ResultView>(goal?.result_view ?? 'document')
   const [showDetails, setShowDetails] = useState(false)
   const [showBoxes, setShowBoxes] = useState(true)
-  const [pageIndex, setPageIndex] = useState(0)
   const [selected, setSelected] = useState<number | null>(null)
   const [hovered, setHovered] = useState<number | null>(null)
 
@@ -129,7 +128,7 @@ function ReviewResult() {
 
   // Changing page clears the selection: element numbers are per page.
   const goToPage = (index: number) => {
-    setPageIndex(Math.min(Math.max(index, 0), pageCount - 1))
+    setReviewPage(Math.min(Math.max(index, 0), pageCount - 1))
     setSelected(null)
     setHovered(null)
   }
@@ -143,11 +142,14 @@ function ReviewResult() {
     <div className="space-y-5 p-4 sm:p-6">
       <PageHeader
         title={response.uploaded_file.filename}
-        description={`${goal?.label ?? 'Result'} · ${result.page_count} page${result.page_count === 1 ? '' : 's'}`}
+        description={t('review.description', {
+          goal: goal ? goalLabel(t, i18n.language, goal) : t('review.resultFallback'),
+          count: result.page_count,
+        })}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Link to="/upload" className={SECONDARY_BUTTON}>
-              <ArrowLeft className="size-4" aria-hidden /> Back to upload
+              <ArrowLeft className="size-4" aria-hidden /> {t('review.backToUpload')}
             </Link>
             <ExportMenu
               response={response}
@@ -159,12 +161,12 @@ function ReviewResult() {
       />
 
       {response.simulated && (
-        <Alert variant="simulated" title="Simulated result">
-          {response.notice}
+        <Alert variant="simulated" title={t('review.simulatedTitle')}>
+          {response.notice && backendText(t, i18n.language, 'notice.mock', response.notice)}
           {response.mock_scenario && (
             <>
               {' '}
-              Scenario: <strong>{response.mock_scenario.replaceAll('_', ' ')}</strong>.
+              {t('review.scenario')} <strong>{response.mock_scenario.replaceAll('_', ' ')}</strong>.
             </>
           )}
         </Alert>
@@ -188,19 +190,21 @@ function ReviewResult() {
         >
           <PencilLine className="size-4 shrink-0" aria-hidden />
           <span>
-            You have made <strong>{editCount}</strong> correction{editCount === 1 ? '' : 's'}. They
-            are included in the Text and Tables views and in every export, and are kept until you
-            process another document or close this tab.
+            <Trans
+              i18nKey="review.corrections"
+              count={editCount}
+              values={{ count: editCount }}
+              components={{ strong: <strong /> }}
+            />
           </span>
           <button
             type="button"
             onClick={() => {
-              if (window.confirm('Undo all your corrections and go back to the original OCR text?'))
-                revertAllEdits()
+              if (window.confirm(t('review.undoAllConfirm'))) revertAllEdits()
             }}
             className="ml-auto inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold text-stone-700 hover:bg-white"
           >
-            <Undo2 className="size-3.5" aria-hidden /> Undo all corrections
+            <Undo2 className="size-3.5" aria-hidden /> {t('review.undoAll')}
           </button>
         </div>
       )}
@@ -209,18 +213,15 @@ function ReviewResult() {
         <Panel>
           <div className="flex flex-col items-center gap-2 px-6 py-12 text-center">
             <FileSearch className="size-8 text-stone-300" aria-hidden />
-            <p className="text-sm font-semibold text-stone-800">No pages were returned</p>
-            <p className="max-w-sm text-sm text-stone-500">
-              The OCR service did not return any content for this document. Check that the file
-              opens correctly, then try processing it again.
-            </p>
+            <p className="text-sm font-semibold text-stone-800">{t('review.noPagesTitle')}</p>
+            <p className="max-w-sm text-sm text-stone-500">{t('review.noPagesBody')}</p>
           </div>
         </Panel>
       ) : (
         <div className="grid items-start gap-5 lg:grid-cols-2">
           {/* Left: the original, sticky on desktop so it stays beside the result while scrolling. */}
           <Panel
-            title="Original document"
+            title={t('review.original')}
             className="flex flex-col overflow-hidden lg:sticky lg:top-4"
             actions={
               <button
@@ -234,7 +235,7 @@ function ReviewResult() {
                 ) : (
                   <Eye className="size-3.5" aria-hidden />
                 )}
-                {showBoxes ? 'Hide regions' : 'Show regions'}
+                {showBoxes ? t('review.hideRegions') : t('review.showRegions')}
               </button>
             }
           >
@@ -261,20 +262,17 @@ function ReviewResult() {
               <div className="space-y-1 border-t border-stone-100 px-4 py-2.5">
                 <ul
                   className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-stone-600"
-                  aria-label="Region colours"
+                  aria-label={t('review.regionColours')}
                 >
                   {LEGEND.map((item) => (
-                    <li key={item.label} className="flex items-center gap-1.5">
+                    <li key={item.labelKey} className="flex items-center gap-1.5">
                       <span className={`size-2.5 rounded-sm ${item.swatch}`} aria-hidden />
-                      {item.label}
+                      {t(item.labelKey)}
                     </li>
                   ))}
                 </ul>
                 {response.simulated && (
-                  <p className="text-xs text-violet-800">
-                    In mock mode the regions come from the sample result, so they will not line up
-                    with your document.
-                  </p>
+                  <p className="text-xs text-violet-800">{t('review.mockRegions')}</p>
                 )}
               </div>
             )}
@@ -285,7 +283,7 @@ function ReviewResult() {
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div
                 role="tablist"
-                aria-label="Result view"
+                aria-label={t('review.views.label')}
                 className="flex gap-1 rounded-full border border-stone-200/70 bg-white p-1 shadow-xs"
               >
                 {VIEWS.map((item) => (
@@ -301,7 +299,7 @@ function ReviewResult() {
                         : 'hover:bg-brand-50 text-stone-600 hover:text-stone-800'
                     }`}
                   >
-                    {item.label}
+                    {t(`review.views.${item.id}`)}
                   </button>
                 ))}
               </div>
@@ -313,22 +311,20 @@ function ReviewResult() {
                     onChange={(e) => setShowDetails(e.target.checked)}
                     className="accent-brand-600 size-3.5"
                   />
-                  Technical details
+                  {t('review.technicalDetails')}
                 </label>
               )}
             </div>
 
             {detailsOn && (
-              <Panel title="Technical details">
+              <Panel title={t('review.technicalDetails')}>
                 <ResultSummary response={response} />
-                <p className="px-5 pt-3 text-xs text-stone-500">
-                  Raw data is exactly what the OCR returned, without your corrections.
-                </p>
+                <p className="px-5 pt-3 text-xs text-stone-500">{t('review.rawNote')}</p>
                 <RawJsonPanel
-                  label={`Raw data for page ${pageIndex + 1} (JSON)`}
+                  label={t('review.rawPage', { page: pageIndex + 1 })}
                   data={originalPage}
                 />
-                <RawJsonPanel label="Raw data for the whole result (JSON)" data={result} />
+                <RawJsonPanel label={t('review.rawAll')} data={result} />
               </Panel>
             )}
 
@@ -384,6 +380,7 @@ function EmptyState({
   action: 'new' | 'back'
   children: ReactNode
 }) {
+  const { t } = useTranslation()
   return (
     <div className="mx-auto flex max-w-md flex-col items-center gap-3 p-16 text-center">
       {icon}
@@ -392,11 +389,11 @@ function EmptyState({
       <Link to="/upload" className={`${PRIMARY_BUTTON} mt-2`}>
         {action === 'new' ? (
           <>
-            <FilePlus2 className="size-4" aria-hidden /> New document
+            <FilePlus2 className="size-4" aria-hidden /> {t('review.newDocument')}
           </>
         ) : (
           <>
-            <ArrowLeft className="size-4" aria-hidden /> Back to upload
+            <ArrowLeft className="size-4" aria-hidden /> {t('review.backToUpload')}
           </>
         )}
       </Link>

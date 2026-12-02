@@ -1,0 +1,178 @@
+import { describe, expect, it } from 'vitest'
+import i18n, {
+  backendText,
+  DEFAULT_LANGUAGE,
+  errorText,
+  goalLabel,
+  LANGUAGE_STORAGE_KEY,
+  readStoredLanguage,
+  storeLanguage,
+} from './i18n'
+import en from './locales/en.json'
+import ms from './locales/ms.json'
+
+/** Every leaf key, with plural suffixes removed (Malay has one plural form, English two). */
+function keys(tree: object, prefix = ''): string[] {
+  return Object.entries(tree).flatMap(([key, value]) =>
+    typeof value === 'object' && value !== null
+      ? keys(value, `${prefix}${key}.`)
+      : [`${prefix}${key}`.replace(/_(one|other)$/, '')],
+  )
+}
+
+const tEn = i18n.getFixedT('en')
+const tMs = i18n.getFixedT('ms')
+
+describe('dictionaries', () => {
+  it('Bahasa Melayu has every English key, and no extra keys outside "backend"', () => {
+    const english = new Set(keys(en))
+    const malay = new Set(keys(ms).filter((key) => !key.startsWith('backend.')))
+    expect([...english].filter((key) => !malay.has(key))).toEqual([])
+    expect([...malay].filter((key) => !english.has(key))).toEqual([])
+  })
+
+  it('keeps the same {{placeholders}} in both languages', () => {
+    const placeholders = (text: string) => (text.match(/\{\{\w+\}\}/g) ?? []).sort()
+    const flat = (tree: object, prefix = ''): [string, string][] =>
+      Object.entries(tree).flatMap(([key, value]) =>
+        typeof value === 'object' ? flat(value, `${prefix}${key}.`) : [[`${prefix}${key}`, value]],
+      )
+    const malay = new Map(flat(ms))
+    for (const [key, english] of flat(en)) {
+      const counterpart = malay.get(key) ?? malay.get(key.replace(/_one$/, '_other'))
+      // A plural "one" form may spell out the number instead of using {{count}}.
+      if (key.endsWith('_one')) continue
+      expect(placeholders(counterpart ?? ''), key).toEqual(placeholders(english))
+    }
+  })
+
+  it('translates the main workflow', () => {
+    expect(tEn('upload.process')).toBe('Process document')
+    expect(tMs('upload.process')).toBe('Proses dokumen')
+    expect(tMs('assistant.title')).toBe('Pembantu AI')
+    expect(tMs('assistant.consent.label')).toBe(
+      'Benarkan pembantu menggunakan teks dokumen yang diekstrak',
+    )
+    expect(tMs('assistant.simulatedWarning')).toBe('Teks dokumen ialah data OCR simulasi.')
+    expect(tMs('assistant.status.unavailable')).toBe('Pembantu AI tidak tersedia buat masa ini.')
+  })
+
+  it('uses English plurals and a single Malay form', () => {
+    expect(tEn('textView.includes', { count: 1 })).toBe('Includes your 1 correction.')
+    expect(tEn('textView.includes', { count: 3 })).toBe('Includes your 3 corrections.')
+    expect(tMs('textView.includes', { count: 3 })).toBe('Termasuk 3 pembetulan anda.')
+  })
+
+  it('keeps technical identifiers untranslated', () => {
+    expect(tMs('export.formats.json.label')).toContain('.json')
+    expect(tMs('correction.formulaSource')).toContain('LaTeX')
+    expect(tMs('upload.advanced.engines.auto')).toContain('nemotron-parse')
+  })
+})
+
+describe('language preference', () => {
+  const memory = (initial: Record<string, string> = {}) => {
+    const data = { ...initial }
+    return {
+      data,
+      getItem: (key: string) => data[key] ?? null,
+      setItem: (key: string, value: string) => {
+        data[key] = value
+      },
+    }
+  }
+
+  it('defaults to English, ignoring anything unsupported', () => {
+    expect(DEFAULT_LANGUAGE).toBe('en')
+    expect(readStoredLanguage(memory())).toBe('en')
+    expect(readStoredLanguage(memory({ [LANGUAGE_STORAGE_KEY]: 'fr' }))).toBe('en')
+    expect(readStoredLanguage(undefined)).toBe('en')
+  })
+
+  it('remembers Bahasa Melayu', () => {
+    expect(readStoredLanguage(memory({ [LANGUAGE_STORAGE_KEY]: 'ms' }))).toBe('ms')
+  })
+
+  it('stores only the language code, under one key', () => {
+    const storage = memory()
+    storeLanguage('ms', storage)
+    expect(storage.data).toEqual({ [LANGUAGE_STORAGE_KEY]: 'ms' })
+  })
+
+  it('survives storage that throws (private browsing)', () => {
+    const broken = {
+      getItem: () => {
+        throw new Error('blocked')
+      },
+      setItem: () => {
+        throw new Error('blocked')
+      },
+    }
+    expect(readStoredLanguage(broken)).toBe('en')
+    expect(() => storeLanguage('ms', broken)).not.toThrow()
+  })
+})
+
+describe('text from the backend', () => {
+  const goal = { id: 'tables', label: 'Tables to a spreadsheet' }
+
+  it('shows the backend wording unchanged in English', () => {
+    expect(goalLabel(tEn, 'en', goal)).toBe('Tables to a spreadsheet')
+    expect(backendText(tEn, 'en', 'notice.mock', 'Backend notice')).toBe('Backend notice')
+  })
+
+  it('translates by id or code in Bahasa Melayu', () => {
+    expect(goalLabel(tMs, 'ms', goal)).toBe('Jadual ke hamparan')
+    expect(
+      errorText(tMs, 'ms', { code: 'empty_file', message: 'The selected file is empty.' }),
+    ).toBe('Fail yang dipilih kosong.')
+    expect(
+      errorText(tMs, 'ms', { code: 'ocr_service_failed', message: 'x', simulated: true }),
+    ).toMatch(/^Kegagalan simulasi/)
+  })
+
+  it('falls back to the backend text for unknown ids and codes', () => {
+    expect(goalLabel(tMs, 'ms', { id: 'new_goal', label: 'New goal' })).toBe('New goal')
+    expect(errorText(tMs, 'ms', { code: 'brand_new_error', message: 'Raw' })).toBe('Raw')
+  })
+
+  it('has a Malay message for every backend and client error code', () => {
+    const codes = [
+      // backend/app (PlatformError codes)
+      'empty_file',
+      'file_too_large',
+      'unsupported_file_type',
+      'media_type_mismatch',
+      'file_content_mismatch',
+      'file_damaged',
+      'ocr_service_failed',
+      'ocr_service_timeout',
+      'ocr_service_unreachable',
+      'ocr_service_auth_failed',
+      'ocr_service_rejected_document',
+      'invalid_ocr_response',
+      'live_service_not_configured',
+      'async_job_not_supported',
+      'expert_options_disabled',
+      'mock_scenario_unavailable',
+      'invalid_request',
+      'internal_error',
+      'http_error',
+      'assistant_disabled',
+      'assistant_unreachable',
+      'assistant_not_configured',
+      'assistant_model_missing',
+      'assistant_timeout',
+      'assistant_failed',
+      'assistant_invalid_response',
+      'message_too_long',
+      // frontend (services/api.ts, sessionReducer.ts)
+      'network_error',
+      'timeout',
+      'invalid_response',
+      'unexpected',
+    ]
+    const missing = codes.filter((code) => !i18n.exists(`backend.errors.${code}`, { lng: 'ms' }))
+    expect(missing).toEqual([])
+  })
+})

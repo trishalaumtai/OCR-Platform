@@ -1,5 +1,6 @@
 import { Check, Copy } from 'lucide-react'
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import type { OcrResult } from '../../types/ocr'
 import { documentToPlainText } from '../../utils/resultText'
 
@@ -11,6 +12,7 @@ export function TextView({
   result: OcrResult
   correctionCount?: number
 }) {
+  const { t } = useTranslation()
   const text = documentToPlainText(result)
   const [copied, setCopied] = useState(false)
 
@@ -25,9 +27,7 @@ export function TextView({
   }
 
   if (!text) {
-    return (
-      <p className="p-6 text-center text-sm text-stone-500">No text was found in this document.</p>
-    )
+    return <p className="p-6 text-center text-sm text-stone-500">{t('textView.empty')}</p>
   }
 
   return (
@@ -35,7 +35,7 @@ export function TextView({
       <div className="flex items-center justify-end gap-3 border-b border-stone-200 px-3 py-2">
         {correctionCount > 0 && (
           <span className="mr-auto text-xs text-stone-500">
-            Includes your {correctionCount} correction{correctionCount === 1 ? '' : 's'}.
+            {t('textView.includes', { count: correctionCount })}
           </span>
         )}
         <button
@@ -44,7 +44,7 @@ export function TextView({
           className="border-brand-200 text-brand-700 hover:bg-brand-50 inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1 text-sm font-semibold"
         >
           {copied ? <Check className="size-4 text-emerald-600" /> : <Copy className="size-4" />}
-          {copied ? 'Copied' : 'Copy text'}
+          {copied ? t('common.copied') : t('textView.copy')}
         </button>
       </div>
       <pre className="max-h-[70vh] overflow-auto p-4 font-sans text-sm whitespace-pre-wrap text-stone-800">

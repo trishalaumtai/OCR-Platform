@@ -5,7 +5,7 @@ import type { HealthResponse } from '../types/ocr'
 export type BackendStatus =
   | { state: 'checking' }
   | { state: 'online'; health: HealthResponse }
-  | { state: 'offline'; message: string }
+  | { state: 'offline'; code: string; message: string }
 
 const POLL_INTERVAL_MS = 15_000
 
@@ -23,8 +23,11 @@ export function useBackendHealth() {
         setStatus({ state: 'online', health })
       } catch (error) {
         if (controller.signal.aborted) return
-        const message = error instanceof ApiError ? error.message : 'Unexpected error'
-        setStatus({ state: 'offline', message })
+        setStatus(
+          error instanceof ApiError
+            ? { state: 'offline', code: error.code, message: error.message }
+            : { state: 'offline', code: 'unexpected', message: 'Unexpected error' },
+        )
       }
     }
 

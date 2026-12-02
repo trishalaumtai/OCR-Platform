@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { inEnglish, inMalay } from '../test/i18n'
 import {
   checkFileBasics,
   describeFileType,
@@ -42,36 +43,43 @@ describe('sniffFormat', () => {
 
 describe('checkFileBasics', () => {
   it('rejects unsupported formats with the list of accepted ones', () => {
-    expect(checkFileBasics(file('notes.docx', 'x'), CAPS)).toBe(
+    expect(inEnglish(checkFileBasics(file('notes.docx', 'x'), CAPS))).toBe(
       'This file format is not supported. Please choose a PDF or an image (PDF, JPG/JPEG, PNG, BMP, TIFF/TIF, WebP).',
     )
-    expect(checkFileBasics(file('README', 'x'), CAPS)).toMatch(/not supported/)
+    expect(inEnglish(checkFileBasics(file('README', 'x'), CAPS))).toMatch(/not supported/)
   })
 
   it('rejects empty files', () => {
-    expect(checkFileBasics(file('a.pdf', ''), CAPS)).toBe('The selected file is empty.')
+    expect(inEnglish(checkFileBasics(file('a.pdf', ''), CAPS))).toBe('The selected file is empty.')
   })
 
   it('rejects files over the limit', () => {
     const big = file('a.pdf', new Uint8Array(1024 * 1024 + 1))
-    expect(checkFileBasics(big, CAPS)).toBe(
+    expect(inEnglish(checkFileBasics(big, CAPS))).toBe(
       'The selected file exceeds the maximum allowed size of 1 MB.',
     )
   })
 
+  it('has a Bahasa Melayu version of every problem', () => {
+    expect(inMalay(checkFileBasics(file('a.pdf', ''), CAPS))).toBe('Fail yang dipilih kosong.')
+    expect(inMalay(checkFileBasics(file('notes.docx', 'x'), CAPS))).toMatch(
+      /^Format fail ini tidak disokong/,
+    )
+  })
+
   it('accepts upper-case extensions', () => {
-    expect(checkFileBasics(file('SCAN.PNG', PNG), CAPS)).toBeNull()
+    expect(inEnglish(checkFileBasics(file('SCAN.PNG', PNG), CAPS))).toBeNull()
   })
 })
 
 describe('validateSelectedFile', () => {
   it('accepts a file whose content matches its extension', async () => {
-    expect(await validateSelectedFile(file('scan.png', PNG), CAPS)).toBeNull()
-    expect(await validateSelectedFile(file('photo.jpg', JPEG), CAPS)).toBeNull()
+    expect(inEnglish(await validateSelectedFile(file('scan.png', PNG), CAPS))).toBeNull()
+    expect(inEnglish(await validateSelectedFile(file('photo.jpg', JPEG), CAPS))).toBeNull()
   })
 
   it('rejects a renamed file', async () => {
-    expect(await validateSelectedFile(file('fake.pdf', JPEG), CAPS)).toMatch(
+    expect(inEnglish(await validateSelectedFile(file('fake.pdf', JPEG), CAPS))).toMatch(
       /^The document could not be opened\. Its content does not match the \.pdf extension/,
     )
   })
@@ -86,7 +94,7 @@ describe('describing files', () => {
     ['a.docx', '.docx file', 'none'],
     ['noext', 'Unknown file type', 'none'],
   ])('%s is a %s with preview %s', (name, label, kind) => {
-    expect(describeFileType(name)).toBe(label)
+    expect(inEnglish(describeFileType(name))).toBe(label)
     expect(previewKind(name)).toBe(kind)
   })
 
