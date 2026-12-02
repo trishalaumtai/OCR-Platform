@@ -447,3 +447,106 @@ timeout of 150 s (covered by the fake-timer unit test); Firefox and Safari.
 - Is `OCR_SYNC_MAX_PAGES` still 10 on the deployed service, and `OCR_REQUEST_TIMEOUT=120` a sensible
   wait for synchronous requests?
 - Still open: password-protected PDFs, deployed `OCR_DEFAULT_MODE`, Advanced settings visible in development.
+
+---
+
+## Day 4: Thursday 3 December 2026 (Week 1: document review workspace)
+
+### Objectives
+
+Turn the review page into a practical workspace: the original document beside the OCR result, every
+element type rendered clearly, page quality and warnings visible, multi-page results that stay in step
+with the preview, and a bounding-box overlay built on the existing preview slot. Upload, mock
+integration and the client-friendly goals are unchanged.
+
+### Review at the start of the day
+
+| Area | Finding |
+|---|---|
+| Layout | Side by side only from `xl` (1280 px); the preview scrolled away with long results |
+| Pages | All result pages were listed one under another; the preview paged on its own, so the two drifted apart |
+| Elements | Basic rendering; formulas shown as raw LaTeX; tables with a missing cell shifted left; list items, footers and footnotes looked like body text |
+| Pictures | "Image" card; nothing said why a description was missing |
+| Warnings | One list at the top; nothing on the page itself; no way to jump to the page |
+| Bounding boxes | `renderOverlay` slot existed in `DocumentPreview`, unused |
+| Raw data | None |
+
+### Work completed
+
+**Layout and navigation**
+- Two columns from `lg` (1024 px); the preview is sticky. Stacked on smaller screens; the preview
+  toolbar wraps on phones.
+- One `pageIndex` for both sides: page chips with quality dots (`PageNavigator`), the preview's own
+  arrows (new controlled mode in `DocumentPreview`) and "Go to page N" in the summary all change it.
+- Pages matched by `page_number`; missing pages show "no data"; result pages beyond the file's pages
+  explain that there is no preview (expected in mock mode).
+
+**Element rendering** (`ElementBlock.tsx`)
+- Headings as headings; list items with bullets; page headers, footers and footnotes small and labelled.
+- Tables: rows padded to equal width (`padRows`), "Show original table data", complex tables as source.
+- Formulas: readable Unicode form (`utils/formula.ts`, no math library), source one click away.
+  Example: `\(x=\frac{-b\pm\sqrt{b^2-4ac}}{2a}\)` → `x = (−b ± √(b² − 4ac)) / (2a)`.
+- Pictures: description, text in the image, crop note; with no description it says whether
+  descriptions were not requested (with a pointer to "Accessible version") or could not be made.
+- Flags in plain language for cut-off elements and low-confidence text.
+
+**Quality and warnings**
+- Top summary: "Please check pages 1 and 2" with "Go to page" buttons, plus document-wide warnings.
+- Each page card: quality badge, hint and its own warnings in plain language.
+
+**Bounding boxes**
+- `BoundingBoxOverlay` draws one button per element in CSS percentages of the page layer, so boxes
+  scale with zoom and window size. `usableBBox` skips unusable boxes and clamps rounding overshoots.
+- Two-way selection: box → text block (scrolls into view, colour bar), text block hover → box,
+  crosshair button → box (keyboard accessible). Read-only; "Hide regions" toggle; colour legend; mock note.
+
+**Raw data**: collapsible JSON for the current page and the whole result, with Copy, under Technical details.
+
+### Files
+
+| Created | Modified |
+|---|---|
+| `components/viewer/BoundingBoxOverlay.tsx`, `PageNavigator.tsx`, `RawJsonPanel.tsx`, `elementStyles.ts`; `utils/bbox.ts`, `formula.ts`, `resultPages.ts`; tests `bbox.test.ts`, `formula.test.ts`, `resultPages.test.ts`, `latexTable.test.ts` | `pages/ReviewPage.tsx`; `components/viewer/DocumentPreview.tsx` (controlled paging, page-not-in-preview), `ElementBlock.tsx`, `PageResult.tsx`, `WarningsList.tsx`, `DataTable.tsx`, `PreviewToolbar.tsx` (wraps); `utils/latexTable.ts` (`padRows`); `backend/tests/test_mock_fixtures.py`; README, ARCHITECTURE, API_INTEGRATION, this log |
+
+No new dependencies. No backend code changes; mock fixtures unchanged and still served by the backend.
+
+### Verification
+
+| Check | Result |
+|---|---|
+| `cd backend && .venv/bin/python -m pytest` | **154 passed** (was 147; new: page warnings refer to existing pages, per scenario) |
+| `cd frontend && npm test` | **97 passed** in 9 files (was 65) |
+| typecheck, lint, Prettier, build | All clean |
+| Review walkthrough in headless Chrome against the running dev servers, all seven success scenarios with a 3-page PDF (plus a JPG and a phone viewport) | **37/37 passed**: side by side, headings, labelled footer, 7 boxes drawn, box ↔ text selection both ways, hide regions, page chips and preview arrows move both sides, boxes follow the page, HTML table + original data, readable formula + source, picture description / text in image / "not requested" vs "could not be made", caption warning, page summary + "Go to page 2", cut-off flag, empty page message, raw JSON only under Technical details, image + 3-page result explained, mobile stacked without horizontal overflow, no console errors |
+| Upload walkthrough (regression) | **68/68** after updating one check that expected all result pages listed at once (now one page at a time by design) |
+
+Two picture checks failed on the first run: the test expected descriptions under the default goal,
+which does not request them (the mock correctly removes them, as the service would). That prompted the
+"descriptions were not requested" wording above.
+
+Not tested: real OCR output (bounding boxes from the live service), Firefox and Safari, results with
+hundreds of pages (the navigator switches to "Page x of N" above 12 pages; not exercised).
+
+### Known limitations
+
+- In mock mode the regions belong to the sample document, so they do not line up with the uploaded
+  file (stated on the page).
+- Picture crops are not displayed (backend proxy needed). Formulas are readable text, not typeset.
+- Boxes are read-only.
+
+### Recommended Day 5 objectives
+
+1. Week 1 wrap-up: a full pass over upload → review in Firefox and Safari, and an accessibility check
+   (keyboard-only use of the review page, screen reader labels on boxes and chips).
+2. Picture crop proxy: `GET /api/ocr/media/{job_id}/{file}` forwarding to the service with the API key,
+   and a placeholder image in mock mode, so the picture card can show the image.
+3. Async jobs in mock mode on the Day 3 interfaces (queued → running → done) with a polling state.
+4. Prepare Week 2: decide KaTeX for formulas (needed for DOCX/Markdown export anyway) and the export
+   service shape.
+
+### Questions for the supervisor
+
+- Are real bounding boxes always 0..1 fractions of the rendered page, including for `text_layer`
+  pages and rotated scans? The overlay assumes so.
+- Should the platform proxy picture crops, or should exports fetch them server-side only?
+- Still open: async polling vs webhook, password-protected PDFs, `OCR_DEFAULT_MODE`.

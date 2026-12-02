@@ -30,7 +30,16 @@ interface DocumentPreviewProps {
   renderOverlay?: (page: PreviewPageInfo) => ReactNode
   /** Height of the preview area. */
   className?: string
+  /**
+   * Zero-based page to show. When set, the page is "controlled" by the parent (the review page
+   * keeps the preview and the OCR result on the same page); the preview's own arrows then call
+   * `onPageChange` instead of changing page themselves. Without it the preview pages on its own.
+   */
+  pageIndex?: number
+  onPageChange?: (pageIndex: number) => void
 }
+
+type PageControl = Pick<DocumentPreviewProps, 'pageIndex' | 'onPageChange'>
 
 /**
  * Shows the original document exactly as selected: nothing is uploaded and nothing is
@@ -45,6 +54,8 @@ export function DocumentPreview({
   file,
   renderOverlay,
   className = 'h-[min(70vh,720px)] min-h-[360px]',
+  pageIndex,
+  onPageChange,
 }: DocumentPreviewProps) {
   if (!file) {
     return (
@@ -62,6 +73,8 @@ export function DocumentPreview({
         file={file}
         renderOverlay={renderOverlay}
         className={className}
+        pageIndex={pageIndex}
+        onPageChange={onPageChange}
       />
     )
   }
@@ -72,6 +85,7 @@ export function DocumentPreview({
         file={file}
         renderOverlay={renderOverlay}
         className={className}
+        pageIndex={pageIndex}
       />
     )
   }
@@ -84,10 +98,12 @@ function ImagePreview({
   file,
   renderOverlay,
   className,
+  pageIndex = 0,
 }: {
   file: File
   renderOverlay?: DocumentPreviewProps['renderOverlay']
   className: string
+  pageIndex?: number
 }) {
   const url = useObjectUrl(file)
   const [natural, setNatural] = useState<{ width: number; height: number } | null>(null)
@@ -102,6 +118,8 @@ function ImagePreview({
       <PreviewViewport className={className}>
         {(available) => {
           if (!url) return null
+          // An image is one page; the result may have more (always possible in mock mode).
+          if (pageIndex > 0) return <PageNotInPreview pageIndex={pageIndex} pageCount={1} />
           // Small images stay at their natural size rather than being blown up.
           const scale = natural ? fitScale(natural, available, false) * zoom : 0
           const width = natural ? natural.width * scale : 0
@@ -142,11 +160,13 @@ function PdfPreview({
   file,
   renderOverlay,
   className,
+  pageIndex,
+  onPageChange,
 }: {
   file: File
   renderOverlay?: DocumentPreviewProps['renderOverlay']
   className: string
-}) {
+} & PageControl) {
   const state = usePdfDocument(file)
 
   if (state.status === 'loading') {
@@ -162,27 +182,43 @@ function PdfPreview({
   if (state.status === 'error') {
     return <PdfError reason={state.reason} className={className} />
   }
-  return <PdfPages doc={state.doc} renderOverlay={renderOverlay} className={className} />
+  return (
+    <PdfPages
+      doc={state.doc}
+      renderOverlay={renderOverlay}
+      className={className}
+      pageIndex={pageIndex}
+      onPageChange={onPageChange}
+    />
+  )
 }
 
 function PdfPages({
   doc,
   renderOverlay,
   className,
+  pageIndex: controlledIndex,
+  onPageChange,
 }: {
   doc: PDFDocumentProxy
   renderOverlay?: DocumentPreviewProps['renderOverlay']
   className: string
-}) {
-  const [pageIndex, setPageIndex] = useState(0)
+} & PageControl) {
+  const [ownIndex, setOwnIndex] = useState(0)
   const [zoom, setZoom] = useState(1)
   const [renderFailed, setRenderFailed] = useState(false)
-  const page = usePdfPage(doc, pageIndex)
   const count = doc.numPages
+  const requested = controlledIndex ?? ownIndex
+  // The result can have more pages than the file (mock data, or a partial preview): never ask
+  // PDF.js for a page that does not exist.
+  const pageIndex = Math.min(Math.max(requested, 0), count - 1)
+  const page = usePdfPage(doc, pageIndex)
 
   const changePage = (index: number) => {
     setRenderFailed(false)
-    setPageIndex(Math.min(Math.max(index, 0), count - 1))
+    const next = Math.min(Math.max(index, 0), count - 1)
+    if (onPageChange) onPageChange(next)
+    else setOwnIndex(next)
   }
 
   return (
@@ -194,6 +230,9 @@ function PdfPages({
       />
       <PreviewViewport className={className}>
         {(available) => {
+          if (requested >= count) {
+            return <PageNotInPreview pageIndex={requested} pageCount={count} />
+          }
           if (page === 'loading') {
             return <LoaderCircle className="m-auto size-6 animate-spin text-stone-400" />
           }
@@ -255,6 +294,17 @@ function PdfError({ reason, className }: { reason: keyof typeof PDF_ERRORS; clas
 
 // --- Shared pieces ---
 
+/** Shown when the OCR result has a page that the original file does not. */
+function PageNotInPreview({ pageIndex, pageCount }: { pageIndex: number; pageCount: number }) {
+  return (
+    <p className="m-auto max-w-xs text-center text-sm text-stone-600">
+      The original file has {pageCount === 1 ? 'only one page' : `${pageCount} pages`}, so page{' '}
+      {pageIndex + 1} of the result has no preview. In mock mode this is expected: the result is
+      sample data, not a reading of this file.
+    </p>
+  )
+}
+
 /**
  * The scrollable grey workspace. Measures its own size so pages can be fitted to it,
  * and centres content that is smaller than the viewport (margin:auto keeps a zoomed-in
@@ -300,6 +350,7 @@ function PageFrame({
       style={hidden ? undefined : { width, height }}
     >
       {children}
+      {/* The layer ignores the mouse; boxes inside it opt in with pointer-events-auto. */}
       {overlay && <div className="pointer-events-none absolute inset-0">{overlay}</div>}
     </div>
   )

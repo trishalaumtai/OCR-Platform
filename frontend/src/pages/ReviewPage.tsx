@@ -1,18 +1,23 @@
-import { ArrowLeft, FilePlus2, FileSearch, LoaderCircle } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { ArrowLeft, Eye, EyeOff, FilePlus2, FileSearch, LoaderCircle } from 'lucide-react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { Alert } from '../components/common/Alert'
+import { PRIMARY_BUTTON, SECONDARY_BUTTON } from '../components/common/buttonStyles'
 import { PageHeader } from '../components/common/PageHeader'
 import { Panel } from '../components/common/Panel'
+import { BoundingBoxOverlay } from '../components/viewer/BoundingBoxOverlay'
 import { DocumentPreview } from '../components/viewer/DocumentPreview'
+import { LEGEND } from '../components/viewer/elementStyles'
+import { PageNavigator, type PageStatus } from '../components/viewer/PageNavigator'
 import { PageResult } from '../components/viewer/PageResult'
+import { RawJsonPanel } from '../components/viewer/RawJsonPanel'
 import { ResultSummary } from '../components/viewer/ResultSummary'
 import { TablesView } from '../components/viewer/TablesView'
 import { TextView } from '../components/viewer/TextView'
 import { WarningsList } from '../components/viewer/WarningsList'
 import { useOcrSession } from '../context/ocrSessionContext'
 import type { ResultView } from '../types/ocr'
-import { PRIMARY_BUTTON, SECONDARY_BUTTON } from '../components/common/buttonStyles'
+import { pageAt, pagesNeedingAttention, sortWarnings, totalPages } from '../utils/resultPages'
 
 const VIEWS: { id: ResultView; label: string }[] = [
   { id: 'document', label: 'Document' },
@@ -21,10 +26,13 @@ const VIEWS: { id: ResultView; label: string }[] = [
 ]
 
 /**
- * Original document on the left, the result on the right. The result opens on the view that
- * matches the client's goal. Technical metadata is hidden unless "Technical details" is on.
- * The preview already pages and zooms; the side-by-side viewer with bounding-box overlays
- * and editing comes in Week 2.
+ * The review workspace: the original document on the left, the OCR result on the right
+ * (stacked on small screens).
+ *
+ * One page index drives both sides, so the preview and the result always show the same page.
+ * Each recognised element has a box on the preview; selecting either the box or the text block
+ * highlights both. The result opens on the view that matches the client's goal, and technical
+ * metadata (plus the raw JSON) appears only with "Technical details" on.
  */
 export function ReviewPage() {
   const { file, status, error, response } = useOcrSession()
@@ -73,8 +81,32 @@ function ReviewResult() {
   const { file, response, responseGoal: goal } = useOcrSession()
   const [view, setView] = useState<ResultView>(goal?.result_view ?? 'document')
   const [showDetails, setShowDetails] = useState(false)
-  if (!response) return null
-  const { result } = response
+  const [showBoxes, setShowBoxes] = useState(true)
+  const [pageIndex, setPageIndex] = useState(0)
+  const [selected, setSelected] = useState<number | null>(null)
+  const [hovered, setHovered] = useState<number | null>(null)
+
+  const result = response?.result
+  const warnings = useMemo(() => sortWarnings(result?.warnings ?? []), [result])
+  if (!response || !result) return null
+
+  const pageCount = totalPages(result)
+  const page = pageAt(result, pageIndex)
+  const attention = pagesNeedingAttention(result, warnings)
+  const attentionSet = new Set(attention)
+  const statusOf = (index: number): PageStatus => pageAt(result, index)?.quality ?? 'missing'
+
+  // Changing page clears the selection: element numbers are per page.
+  const goToPage = (index: number) => {
+    setPageIndex(Math.min(Math.max(index, 0), pageCount - 1))
+    setSelected(null)
+    setHovered(null)
+  }
+  // Selecting a box always shows its text block, so switch to the Document view.
+  const select = (index: number) => {
+    setSelected((current) => (current === index ? null : index))
+    setView('document')
+  }
 
   return (
     <div className="space-y-5 p-4 sm:p-6">
@@ -100,71 +132,163 @@ function ReviewResult() {
         </Alert>
       )}
 
-      <WarningsList warnings={result.warnings} showDetails={showDetails} />
+      <WarningsList
+        documentWarnings={warnings.document}
+        attentionPages={attention}
+        currentPage={pageIndex}
+        onGoToPage={(index) => {
+          goToPage(index)
+          setView('document')
+        }}
+        showDetails={showDetails}
+      />
 
-      <div className="grid gap-5 xl:grid-cols-2">
-        <Panel title="Original document" className="flex flex-col overflow-hidden">
-          <div className="flex-1">
-            <DocumentPreview file={file} />
+      {result.pages.length === 0 ? (
+        <Panel>
+          <div className="flex flex-col items-center gap-2 px-6 py-12 text-center">
+            <FileSearch className="size-8 text-stone-300" aria-hidden />
+            <p className="text-sm font-semibold text-stone-800">No pages were returned</p>
+            <p className="max-w-sm text-sm text-stone-500">
+              The OCR service did not return any content for this document. Check that the file
+              opens correctly, then try processing it again.
+            </p>
           </div>
         </Panel>
-
-        <div className="space-y-4">
-          <div className="flex items-center justify-between gap-3">
-            <div
-              role="tablist"
-              aria-label="Result view"
-              className="flex gap-1 rounded-full border border-stone-200/70 bg-white p-1 shadow-xs"
-            >
-              {VIEWS.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={view === item.id}
-                  onClick={() => setView(item.id)}
-                  className={`rounded-full px-4 py-1.5 text-sm font-semibold transition ${
-                    view === item.id
-                      ? 'from-brand-300 to-brand-500 shadow-brand-500/25 text-brand-950 bg-linear-to-r shadow-md'
-                      : 'hover:bg-brand-50 text-stone-600 hover:text-stone-800'
-                  }`}
+      ) : (
+        <div className="grid items-start gap-5 lg:grid-cols-2">
+          {/* Left: the original, sticky on desktop so it stays beside the result while scrolling. */}
+          <Panel
+            title="Original document"
+            className="flex flex-col overflow-hidden lg:sticky lg:top-4"
+            actions={
+              <button
+                type="button"
+                onClick={() => setShowBoxes((v) => !v)}
+                aria-pressed={showBoxes}
+                className="hover:bg-brand-50 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold text-stone-600 hover:text-stone-800"
+              >
+                {showBoxes ? (
+                  <EyeOff className="size-3.5" aria-hidden />
+                ) : (
+                  <Eye className="size-3.5" aria-hidden />
+                )}
+                {showBoxes ? 'Hide regions' : 'Show regions'}
+              </button>
+            }
+          >
+            <DocumentPreview
+              file={file}
+              pageIndex={pageIndex}
+              onPageChange={goToPage}
+              className="h-[55vh] min-h-[320px] lg:h-[calc(100vh-13rem)]"
+              renderOverlay={
+                showBoxes && page
+                  ? () => (
+                      <BoundingBoxOverlay
+                        elements={page.elements}
+                        selectedIndex={selected}
+                        hoveredIndex={hovered}
+                        onSelect={select}
+                        onHover={setHovered}
+                      />
+                    )
+                  : undefined
+              }
+            />
+            {showBoxes && (
+              <div className="space-y-1 border-t border-stone-100 px-4 py-2.5">
+                <ul
+                  className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-stone-600"
+                  aria-label="Region colours"
                 >
-                  {item.label}
-                </button>
-              ))}
+                  {LEGEND.map((item) => (
+                    <li key={item.label} className="flex items-center gap-1.5">
+                      <span className={`size-2.5 rounded-sm ${item.swatch}`} aria-hidden />
+                      {item.label}
+                    </li>
+                  ))}
+                </ul>
+                {response.simulated && (
+                  <p className="text-xs text-violet-800">
+                    In mock mode the regions come from the sample result, so they will not line up
+                    with your document.
+                  </p>
+                )}
+              </div>
+            )}
+          </Panel>
+
+          {/* Right: the result. */}
+          <div className="min-w-0 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div
+                role="tablist"
+                aria-label="Result view"
+                className="flex gap-1 rounded-full border border-stone-200/70 bg-white p-1 shadow-xs"
+              >
+                {VIEWS.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={view === item.id}
+                    onClick={() => setView(item.id)}
+                    className={`rounded-full px-4 py-1.5 text-sm font-semibold transition ${
+                      view === item.id
+                        ? 'from-brand-300 to-brand-500 shadow-brand-500/25 text-brand-950 bg-linear-to-r shadow-md'
+                        : 'hover:bg-brand-50 text-stone-600 hover:text-stone-800'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+              <label className="flex items-center gap-2 text-xs text-stone-600">
+                <input
+                  type="checkbox"
+                  checked={showDetails}
+                  onChange={(e) => setShowDetails(e.target.checked)}
+                  className="accent-brand-600 size-3.5"
+                />
+                Technical details
+              </label>
             </div>
-            <label className="flex items-center gap-2 text-xs text-stone-600">
-              <input
-                type="checkbox"
-                checked={showDetails}
-                onChange={(e) => setShowDetails(e.target.checked)}
-                className="accent-brand-600 size-3.5"
-              />
-              Technical details
-            </label>
+
+            {showDetails && (
+              <Panel title="Technical details">
+                <ResultSummary response={response} />
+                <RawJsonPanel label={`Raw data for page ${pageIndex + 1} (JSON)`} data={page} />
+                <RawJsonPanel label="Raw data for the whole result (JSON)" data={result} />
+              </Panel>
+            )}
+
+            {view === 'document' && (
+              <>
+                <PageNavigator
+                  pageIndex={pageIndex}
+                  pageCount={pageCount}
+                  statusOf={statusOf}
+                  needsAttention={attentionSet}
+                  onChange={goToPage}
+                />
+                <PageResult
+                  page={page}
+                  pageIndex={pageIndex}
+                  warnings={warnings.byPage.get(pageIndex) ?? []}
+                  showDetails={showDetails}
+                  selectedIndex={selected}
+                  hoveredIndex={hovered}
+                  onSelect={showBoxes ? select : undefined}
+                  onHover={setHovered}
+                  picturesDescribed={response.options.describe_pictures}
+                />
+              </>
+            )}
+            {view === 'text' && <TextView result={result} />}
+            {view === 'tables' && <TablesView result={result} />}
           </div>
-
-          {showDetails && (
-            <Panel title="Technical details">
-              <ResultSummary response={response} />
-            </Panel>
-          )}
-
-          {view === 'document' && result.pages.length === 0 && (
-            <Panel>
-              <p className="px-4 py-6 text-center text-sm text-stone-500">
-                No pages were returned for this document.
-              </p>
-            </Panel>
-          )}
-          {view === 'document' &&
-            result.pages.map((page) => (
-              <PageResult key={page.page_number} page={page} showDetails={showDetails} />
-            ))}
-          {view === 'text' && <TextView result={result} />}
-          {view === 'tables' && <TablesView result={result} />}
         </div>
-      </div>
+      )}
     </div>
   )
 }

@@ -54,3 +54,16 @@ def test_fixtures_cover_required_features():
 def test_failure_fixture_matches_service_error_shape():
     raw = load_fixture_json(SCENARIOS[MockScenario.failure].fixture)
     assert raw["status_code"] == 502 and isinstance(raw["body"]["detail"], str)
+
+
+@pytest.mark.parametrize("scenario", SUCCESS_SCENARIOS, ids=lambda s: s.value)
+def test_page_warnings_refer_to_real_pages(scenario):
+    """The review page files "page N: ..." warnings under page N, so N must exist."""
+    import re
+
+    result = OcrResult.model_validate(load_fixture_json(SCENARIOS[scenario].fixture))
+    page_numbers = {p.page_number for p in result.pages}
+    for warning in result.warnings:
+        match = re.match(r"page (\d+): ", warning)
+        if match:
+            assert int(match.group(1)) in page_numbers, warning

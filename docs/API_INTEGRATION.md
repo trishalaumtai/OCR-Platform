@@ -329,3 +329,10 @@ the browser will poll `poll_url`. Defined in `schemas/platform.py` and `types/oc
 - Real-world latency for `describe_pictures=true` on multi-page documents vs the 120 s platform timeout.
 - `webhook_url` is not used; the platform would need a reachable callback URL.
 - Whether the service will gain form fields, checkboxes or a language option; the goals would then be extended.
+- Review page assumptions about the result (checked against `ocr-service-main/app/schemas.py` and the
+  service's `pipeline.py`, and covered by fixture tests):
+  - `bbox` values are 0..1 fractions of the page image, origin top-left. Boxes outside that (beyond a
+    0.02 rounding tolerance), reversed or zero-sized are not drawn.
+  - Pages are matched by `page_number` (zero-based), so a missing page is shown as "no data".
+  - Page warnings start with `page N: ` (zero-based N); other warnings are treated as document-wide.
+  - `image_url` crops are not displayed: they need the service's API key, so a backend proxy is needed.

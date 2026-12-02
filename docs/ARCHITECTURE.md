@@ -159,9 +159,13 @@ DocumentPreview(file)                      keyed per file: zoom/page reset on a 
 - **Problems are explained, not hidden:** password-protected PDFs, damaged PDFs, a page that fails to
   render, and formats the browser cannot show (usually TIFF outside Safari). None of these block
   processing: the backend and the OCR service decide.
-- **Ready for Week 2.** `renderOverlay(page)` receives the page index and its displayed size in CSS
-  pixels. OCR bounding boxes are 0..1 fractions of the page, so an overlay only multiplies them by that
-  size. Nothing uses the slot yet.
+- **Overlay slot.** `renderOverlay(page)` receives the page index and its displayed size in CSS
+  pixels, and its output is placed in a page-sized layer exactly on top of the page. The review page
+  uses it for bounding boxes (§5.6).
+- **Controlled paging.** Optional `pageIndex` / `onPageChange` props let a parent own the current page
+  (the review page does, so preview and result stay together). Without them the preview pages on its
+  own, as on the upload page. A page index beyond the file's pages shows an explanation instead of
+  asking PDF.js for a page that does not exist.
 
 ### 5.3 Choosing settings
 
@@ -245,6 +249,70 @@ statuses between `processing` and `completed`; the reducer is where that transit
 response already carries `status: "completed"`, and `ProcessingJobResponse` (`types/ocr.ts`) is the
 agreed shape of the future `202` reply, so the frontend can tell the two apart.
 
+### 5.6 Reviewing the result (`pages/ReviewPage.tsx`)
+
+```
+ +- Original document (sticky) -+  +- [Document | Text | Tables]    Technical details -+
+ | < Page 2 of 3 >    -  100% + |  | < (1) (2) (3) >   page chips with quality dots    |
+ | +--------------------------+ |  | +- Page 2 . Please check -----------------------+ |
+ | | [box]   [box]            | |  | | ! Part of this page may be missing            | |
+ | | [   table box   ]  <-----+-+--+-+-> Daily Readings                             | |
+ | +--------------------------+ |  | | | table ...  (selected: same colour bar)      | |
+ | legend . mock note           |  | +-----------------------------------------------+ |
+ +------------------------------+  +---------------------------------------------------+
+```
+
+Desktop (`lg` and up): two columns, the preview sticky so it stays beside the result while scrolling.
+Smaller screens: stacked, preview first. The preview toolbar wraps on phones.
+
+**One page index for both sides.** `ReviewResult` owns `pageIndex`. The page chips (`PageNavigator`),
+the preview's own arrows (`DocumentPreview` in controlled mode) and the "Go to page N" buttons in the
+summary all change it, so the preview and the result can never show different pages. Changing page
+clears the element selection. Pages are found by `page_number` (`utils/resultPages.ts`), not array
+position, so a partial result (a page missing from `pages`) still lines up: that page shows "The result
+has no data for this page". The navigator covers `max(page_count, highest page_number + 1)` pages; if
+the file has fewer pages than the result (always possible in mock mode), the preview explains it.
+
+**Rendering by element type** (`ElementBlock.tsx`):
+
+| Type | Shown as |
+|---|---|
+| Title / Section-header | Headings (`h3` / `h4`) |
+| Text | Paragraph with line breaks kept. `raw_type` refines it: `List-item` gets a bullet, `Page-header`/`Page-footer`/`Footnote` are small and labelled |
+| Caption | Italic text |
+| Table | `DataTable` from `utils/latexTable.ts`; short rows are padded so columns line up; "Show original table data" reveals the LaTeX. Tables the parser does not trust (merged cells) are shown as source with a note |
+| Formula | A readable Unicode version from `utils/formula.ts` (fractions, roots, powers, Greek letters, common operators; unknown commands left as written) plus "Show formula source (LaTeX)". No math library: KaTeX can replace it if exports need typeset maths |
+| Picture | A placeholder card with the service's description, any text inside the image, and a note that a crop exists. It never invents content: with no description it says whether descriptions were not requested (goal) or could not be made |
+
+All text is rendered by React (escaped); nothing from the OCR result is inserted as HTML.
+Gentle flags: "This part may be cut off" (`truncated`) and "Please check this text against the
+original" (`confidence` below 0.7, only reported by the backup engine).
+
+**Quality and warnings.** `utils/resultPages.ts` translates the service's warnings
+(`utils/plainLanguage.ts`) and files `page N: ...` warnings under their page. The top summary names the
+pages that need checking (quality not `ok`, or any warning) with "Go to page N" buttons and lists
+document-wide warnings; each page card shows its quality badge and its own warnings. The original
+technical text is shown only with Technical details on.
+
+**Bounding boxes** (`BoundingBoxOverlay.tsx`, `utils/bbox.ts`). The contract gives every element a
+box as 0..1 fractions of the page image, origin top-left. The overlay, rendered through
+`renderOverlay`, positions one `<button>` per element with CSS **percentages** of the page layer
+(`left = xmin × 100%`, `width = (xmax − xmin) × 100%`, ...), so boxes follow the page at any zoom or
+window size with no pixel maths and no re-measuring. `usableBBox` skips boxes that cannot be drawn
+(missing, non-finite, pixel values, reversed, zero-sized) and clamps rounding overshoots up to 0.02;
+such elements still appear in the result list. Colours per type come from `elementStyles.ts` and are
+shared with the result list's accent bar.
+
+Selection: clicking a box selects its element (the text block scrolls into view and gets a matching
+colour bar); hovering a text block highlights its box; the crosshair button on a block selects it from
+the keyboard and scrolls the box into view. Clicking a selected item again clears it. Boxes are
+read-only: no dragging or resizing. **Hide regions** removes them. In mock mode a note says the
+regions come from the sample result and will not line up with the uploaded file.
+
+**Raw data.** With Technical details on, collapsible "Raw data ... (JSON)" panels show the current
+page and the whole result, with a Copy button. They are developer tools, secondary to the readable
+views.
+
 ## 6. Frontend structure
 
 - `services/api.ts`: the only code that calls `fetch`. Converts network failures, timeouts, error
@@ -260,10 +328,14 @@ agreed shape of the future `202` reply, so the frontend can tell the two apart.
 - `components/upload`: `FileDropzone`, `SelectedFileCard` (Replace/Remove), `GoalPicker`,
   `ExpertOptionsPanel` (shown as "Advanced settings"), `MockScenarioSelect` (development only),
   `ProcessingStatus` (progress, cancel, error with retry, "processed" notice).
-- `components/viewer`: `DocumentPreview`, `PreviewToolbar`, `PdfPageCanvas`; the result views
-  `PageResult`, `ElementBlock`, `TextView`, `TablesView`, `DataTable`, `WarningsList`, `ResultSummary`.
+- `components/viewer`: `DocumentPreview`, `PreviewToolbar`, `PdfPageCanvas`, `BoundingBoxOverlay`;
+  the result views `PageNavigator`, `PageResult`, `ElementBlock`, `TextView`, `TablesView`, `DataTable`,
+  `WarningsList` (top summary), `ResultSummary`, `RawJsonPanel`; `elementStyles.ts` (labels and
+  colours per element type).
 - `utils/`: `fileValidation.ts` (client-side checks), `zoom.ts` (fit and zoom maths), `latexTable.ts`
-  (simple LaTeX `tabular` → rows; anything unusual is shown as source text), formatting helpers.
+  (simple LaTeX `tabular` → rows, padded; anything unusual is shown as source text), `formula.ts`
+  (readable formulas), `bbox.ts` (box validation and CSS percentages), `resultPages.ts` (page lookup,
+  per-page warnings, pages needing attention), formatting helpers.
   Pure modules have Vitest tests next to them (`*.test.ts`).
 
 ## 7. Key decisions
@@ -298,7 +370,7 @@ agreed shape of the future `202` reply, so the frontend can tell the two apart.
 | Future feature | Where it plugs in |
 |---|---|
 | Async jobs (`202` + `GET /ocr/jobs/{id}`) | **Interfaces defined (Day 3), nothing implemented.** Backend: `AsyncOcrClient` protocol (`submit`, `get_job`) and `OcrJob` in `services/ocr_client.py`; `JobAccepted`/`SingleJobStatus` mirror the service in `schemas/ocr_service.py`; `ProcessingJobResponse` (`status: queued/running`, `job_id`, `poll_url`) in `schemas/platform.py`. `LiveOcrClient._interpret` already returns the parsed `JobAccepted` for a `202`; `process` turns it into `501 async_job_not_supported` for now. To build: a mock "long document" client, `document_processing.submit_document`/`get_job_status`, route `GET /api/ocr/jobs/{id}`, and `queued`/`running` statuses in the session reducer |
-| Bounding boxes on the preview | `DocumentPreview`'s `renderOverlay(page)` slot: multiply each 0..1 bbox by the page's displayed width/height |
+| Bounding boxes on the preview | **Built** (read-only, §5.6). Later: drag-to-edit together with manual correction |
 | Picture crops | Backend proxy route for `/media/{job_id}/{file}` (keeps the API key server-side) |
 | Batch | `POST /api/ocr/batch` → service `/ocr_batch` |
 | Export (DOCX, TXT, XLSX/CSV, Markdown, JSON) | New `services/export_service.py` working on `OcrResult`; each goal already lists its export formats (`GoalInfo.export_formats`, default first) |

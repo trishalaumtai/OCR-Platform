@@ -14,7 +14,7 @@ const buttonClass =
 
 export function PreviewToolbar({ zoom, onZoomChange, pages, disabled }: PreviewToolbarProps) {
   return (
-    <div className="flex h-10 items-center justify-between gap-2 border-b border-stone-200 bg-white px-2 text-sm">
+    <div className="flex min-h-10 flex-wrap items-center justify-between gap-x-2 border-b border-stone-200 bg-white px-2 py-1 text-sm">
       <div className="flex items-center gap-1">
         {pages && (
           <>

@@ -19,7 +19,18 @@ export function parseLatexTable(latex: string): string[][] | null {
     .filter(Boolean)
     .map((row) => row.split(/(?<!\\)&/).map(unescapeCell))
 
-  return rows.length > 0 ? rows : null
+  return rows.length > 0 ? padRows(rows) : null
+}
+
+/**
+ * Makes every row as wide as the widest one, so a row with a missing cell (common in OCR output,
+ * or in a table that was cut off) still lines up with its columns instead of shifting left.
+ */
+export function padRows(rows: string[][]): string[][] {
+  const width = Math.max(...rows.map((row) => row.length))
+  return rows.map((row) =>
+    row.length === width ? row : [...row, ...Array<string>(width - row.length).fill('')],
+  )
 }
 
 function unescapeCell(cell: string): string {

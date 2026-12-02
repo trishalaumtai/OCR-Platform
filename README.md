@@ -4,7 +4,7 @@ A web platform for uploading documents, sending them to the existing **Document 
 (`ocr-service-main`), and reviewing the structured results: text, tables, formulas, pictures,
 bounding boxes and page quality flags.
 
-> **Status: Day 3 prototype.** The platform runs in **mock mode**: OCR results are predefined,
+> **Status: Day 4 prototype.** The platform runs in **mock mode**: OCR results are predefined,
 > synthetic sample data. They are **not** a recognition of the file you upload. The real OCR service
 > is not connected yet; that is done later by setting environment variables (see
 > [docs/API_INTEGRATION.md](docs/API_INTEGRATION.md)).
@@ -124,9 +124,15 @@ image clean-up) and the same original bytes are what gets sent for processing.
    sample result comes back: standard text, multi-page, table, formulas, pictures and captions,
    quality warnings, empty/partial, or a processing failure.
 7. Click **Process document**. A progress bar shows while the backend works (you can **Cancel**). On
-   success the review page opens: the original file on the left, the simulated result on the right,
-   clearly labelled as simulated. On failure the error stays on the upload page with **Try again**.
-8. **Back to upload** keeps your file, settings and result. Selecting a different file clears the old
+   success the review page opens: the original file on the left, the simulated result on the right
+   (stacked on phones), clearly labelled as simulated. On failure the error stays on the upload page
+   with **Try again**.
+8. On the review page, switch pages with the page chips or the preview's arrows (both sides follow).
+   Coloured **regions** on the preview show where each element was found; click one to find its text,
+   or hover a text block to see its region. Pages that need checking are listed at the top. Formulas
+   are shown in readable form (source under "Show formula source"), and **Technical details** adds
+   the raw JSON. In mock mode the regions come from the sample, so they will not match your file.
+9. **Back to upload** keeps your file, settings and result. Selecting a different file clears the old
    result. Everything is kept in memory only: refreshing the browser starts a new, empty session.
 
 From the command line:
@@ -168,10 +174,12 @@ ocr-platform/
 └── docs/                        ARCHITECTURE.md, API_INTEGRATION.md, DEVELOPMENT_LOG.md
 ```
 
-## Known limitations (Day 3)
+## Known limitations (Day 4)
 
 - Mock mode only: the real OCR service has not been connected (by design, until the supervisor provides it).
 - Results live in memory: a browser refresh clears the current document and result.
+- Review page: picture crops are not displayed (they need a backend proxy that keeps the API key
+  server-side); formulas are shown in a readable plain-text form, not typeset; regions are read-only.
 - TIFF previews work only in Safari; other browsers show a file card instead.
 - The platform does not decode documents itself, so a password-protected or truncated PDF passes the
   backend's checks. The preview warns about these; the real OCR service will reject them.

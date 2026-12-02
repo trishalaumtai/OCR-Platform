@@ -1,31 +1,70 @@
-import { describeWarning } from '../../utils/plainLanguage'
+import type { PlainWarning } from '../../utils/plainLanguage'
+import { describePageList } from '../../utils/resultPages'
 import { Alert } from '../common/Alert'
 
+/**
+ * The "things to check" summary at the top of the review page.
+ *
+ * Page-specific warnings are shown on their own page (PageResult); here the reader sees which
+ * pages need a look, with a button to jump to each, plus any warnings about the whole document.
+ * Wording comes from utils/plainLanguage.ts; the service's original text is under Technical details.
+ */
 export function WarningsList({
-  warnings,
+  documentWarnings,
+  attentionPages,
+  currentPage,
+  onGoToPage,
   showDetails,
 }: {
-  warnings: string[]
+  documentWarnings: PlainWarning[]
+  /** Zero-based pages with warnings or a quality other than "looks good". */
+  attentionPages: number[]
+  currentPage: number
+  onGoToPage: (pageIndex: number) => void
   showDetails: boolean
 }) {
-  if (warnings.length === 0) return null
-  const items = warnings.map(describeWarning)
+  if (documentWarnings.length === 0 && attentionPages.length === 0) return null
+
   return (
     <Alert
       variant="warning"
-      title={warnings.length === 1 ? 'One thing to check' : `${warnings.length} things to check`}
+      title={
+        attentionPages.length > 0
+          ? `Please check ${describePageList(attentionPages)}`
+          : 'One thing to check'
+      }
     >
-      <ul className="list-disc space-y-0.5 pl-4">
-        {items.map((item, i) => (
-          <li key={i}>
-            {item.page !== null && <strong>Page {item.page}: </strong>}
-            {item.message}
-            {showDetails && (
-              <span className="block font-mono text-[11px] opacity-70">{item.original}</span>
-            )}
-          </li>
-        ))}
-      </ul>
+      {attentionPages.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span>
+            Something on {attentionPages.length === 1 ? 'this page' : 'these pages'} may be missing
+            or wrong.
+          </span>
+          {attentionPages.map((index) => (
+            <button
+              key={index}
+              type="button"
+              onClick={() => onGoToPage(index)}
+              aria-current={index === currentPage ? 'page' : undefined}
+              className="rounded-full border border-orange-300 bg-white px-2.5 py-0.5 text-xs font-semibold text-orange-900 hover:bg-orange-100 aria-[current=page]:bg-orange-100"
+            >
+              Go to page {index + 1}
+            </button>
+          ))}
+        </div>
+      )}
+      {documentWarnings.length > 0 && (
+        <ul className="mt-1 list-disc space-y-0.5 pl-4">
+          {documentWarnings.map((item, i) => (
+            <li key={i}>
+              {item.message}
+              {showDetails && (
+                <span className="block font-mono text-[11px] opacity-70">{item.original}</span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
     </Alert>
   )
 }
