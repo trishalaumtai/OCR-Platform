@@ -149,12 +149,13 @@ the allowed `modes` and `engines` (empty unless Advanced settings are enabled), 
 |---|---|---|
 | `document` | required | One file, same formats as the service |
 | `goal` | `editable_copy` | `editable_copy`, `text_only`, `tables`, `accessible`. The platform turns it into service options (table below) |
-| `mock_scenario` | `standard` | Mock mode with `APP_ENV=development` only: `standard`, `multi_page`, `table`, `formula`, `pictures`, `quality_warnings`, `empty`, `failure`. Otherwise `422 mock_scenario_unavailable` (since Day 3; it used to be ignored) |
+| `mock_scenario` | `standard` | Mock mode with `APP_ENV=development` only: `standard`, `multi_page`, `table`, `formula`, `pictures`, `quality_warnings`, `empty`, `failure`, `long_document`. Otherwise `422 mock_scenario_unavailable` (since Day 3; it used to be ignored) |
 | `mode`, `engine`, `describe_pictures`, `include_crops` | — | **Advanced settings.** Accepted when enabled (`APP_ENV=development` by default, or `EXPERT_MODE=true`); otherwise `422 expert_options_disabled`. Override the goal's choice. Values exactly as the service's: `mode` ∈ `auto`, `force_ocr`, `text_layer`; `engine` ∈ `auto`, `nemotron-parse`, `nemoretriever-ocr` |
 
 Options are validated **before** the file is read and before the OCR client is called. The browser
 only sends the advanced fields the user changed. Fields the platform never sends to the
-service: `async` (always `false`; job polling is not built) and `webhook_url`.
+service: `async` (always `false`: the service still queues PDFs over 10 pages, and the platform
+follows those jobs) and `webhook_url`.
 
 #### File validation (`backend/app/services/file_service.py`), in order
 
@@ -214,7 +215,6 @@ Errors: `{"error": {"code", "message", "simulated"}}`.
 | 422 | `expert_options_disabled` | `mode`/`engine`/picture options sent while Advanced settings are disabled |
 | 422 | `mock_scenario_unavailable` | `mock_scenario` sent while scenarios are unavailable (live mode, or not `APP_ENV=development`) |
 | 422 | `ocr_service_rejected_document` | Live: the service returned 422 (e.g. undecodable) |
-| 501 | `async_job_not_supported` | Live: the service returned a `202` job handle (not handled yet; usually a PDF over 10 pages) |
 | 502 | `ocr_service_failed` | Service 5xx (in mock mode: the `failure` scenario, with `simulated: true`) |
 | 502 | `ocr_service_auth_failed` | Service returned 401/403: the platform's key is wrong |
 | 502 | `invalid_ocr_response` | Service reply does not match the contract |
@@ -227,9 +227,27 @@ Client-side errors (no HTTP status from the backend): `network_error` (backend u
 (no answer within `processing_timeout_seconds` + 30 s, or `VITE_PROCESS_TIMEOUT_SECONDS` if set) and
 `invalid_response` (a `200` whose body is not a `ProcessDocumentResponse`, e.g. no `status: "completed"`).
 
-**Future `202` (not returned yet):** once async jobs are supported, a long document will get
-`202 {"status": "queued", "job_id", "source", "simulated", "poll_url"}` (`ProcessingJobResponse`), and
-the browser will poll `poll_url`. Defined in `schemas/platform.py` and `types/ocr.ts` so both sides agree.
+**`202` for long documents:** when the OCR service queues the document (PDFs over 10 pages; the
+`long_document` mock scenario) the answer is
+`202 {"status": "queued", "job_id", "source", "simulated", "poll_url": "/api/ocr/jobs/{job_id}"}`
+(`ProcessingJobResponse`). The browser polls it.
+
+### `GET /api/ocr/jobs/{job_id}`
+
+`202` with the same `ProcessingJobResponse` (`status` `queued` or `running`) while the job runs; `200`
+with the `ProcessDocumentResponse` when done (same shape as a direct result, built from the goal,
+options and file details recorded when the job started). Errors: `404 job_not_found` (never started
+here, expired after 6 h, or dropped by a service restart), `502 ocr_job_failed` (the service reported
+`status: "error"`; its message is included), plus the usual `ocr_service_*` codes for the poll itself.
+Only jobs started through this platform are forwarded to the service.
+
+### `GET /api/ocr/media/{job_id}/{filename}`
+
+A picture crop (`image/png`) for an `image_url` of the form `/media/{job_id}/picture_N.png`. Live: fetched
+from `{OCR_SERVICE_URL}/media/...` with the platform's key. Mock: a striped placeholder (header
+`X-Simulated: true`). Only for results this platform returned; other ids or names give `404
+media_not_found` (or `422` for a malformed name). A non-PNG or oversized reply from the service is
+`502 invalid_ocr_response`.
 
 #### How the frontend handles responses
 
@@ -300,6 +318,7 @@ Errors use the usual shape. Codes: `assistant_disabled` (503), `assistant_not_co
 | `quality_warnings` | `quality_warnings.json` | Fallback engine with confidences, trimmed page, truncated table, `review` quality |
 | `empty` | `empty.json` | `empty` page and a fragmented text-layer page |
 | `failure` | `failure.json` | Service `502` with a `detail` message |
+| `long_document` | `long_document.json` | 12 pages processed as a background job: `202`, then queued → running → done over `OCR_MOCK_JOB_SECONDS` (default 4 s) |
 
 - Fixtures are validated by the tests: each must round-trip through the Pydantic `OcrResult` model with
   no missing or unknown fields, have bboxes in 0..1, and have `confidence` only on `nemoretriever-ocr` elements.
@@ -316,7 +335,8 @@ Errors use the usual shape. Codes: `assistant_disabled` (503), `assistant_not_co
   recorder does catch live mode's request).
 - `OCR_MOCK_DELAY_SECONDS` (default 0.8 s) makes the loading state visible; the tests set it to 0.
 - The uploaded file is still fully validated in mock mode, so upload errors behave exactly as in live mode.
-- Mock `image_url` values point at `/media/...` paths that do not exist; nothing serves them yet.
+- Mock `image_url` values point at `/media/...` paths; the platform's media route answers them with a
+  striped placeholder image (mock results have no real crops).
 
 ---
 
@@ -397,9 +417,9 @@ Do not expose Ollama's port to browsers.
 |---|---|
 | `POST /ocr` with file + options, Bearer header; `mode`/`engine` omitted unless an expert set them | Implemented; unit-tested against a fake transport; **not yet run against the real service** |
 | Timeout / connection error / status mapping, response validation | Implemented and unit-tested |
-| Async jobs (`202`, `GET /ocr/jobs/{id}`) | **Placeholder**: returns `501 async_job_not_supported`. Job types and the `AsyncOcrClient` interface are defined (Day 3) |
+| Async jobs (`202`, `GET /ocr/jobs/{id}`) | Implemented (returns the job, polls the service); unit-tested against a fake service; **not yet run against the real service** |
 | Missing `OCR_SERVICE_URL` in live mode | Startup warning in the log; each request `503 live_service_not_configured` |
-| Picture crops (`/media/...`) proxy | Not implemented |
+| Picture crops (`/media/...`) proxy | Implemented (with the key, PNG check, 20 MB cap); unit-tested against a fake service; **not yet run against the real service** |
 | `/ocr_batch`, `/v1/models`, service `/health` probe | Not implemented |
 
 ### Day 2 changes that affect going live
@@ -416,7 +436,8 @@ Do not expose Ollama's port to browsers.
 - A `mock_scenario` field is rejected in live mode (`422`) instead of ignored.
 - Responses carry `status: "completed"`; the frontend rejects a `200` without it.
 - `LiveOcrClient` parses a `202` into `JobAccepted` (a malformed one is `502 invalid_ocr_response`)
-  before reporting `501`, ready for polling to be added.
+  before reporting `501`, ready for polling to be added. *(Superseded: the platform now follows these
+  jobs; see `GET /api/ocr/jobs/{job_id}` in §2.)*
 
 ### Unverified assumptions and open questions
 
@@ -434,4 +455,5 @@ Do not expose Ollama's port to browsers.
     0.02 rounding tolerance), reversed or zero-sized are not drawn.
   - Pages are matched by `page_number` (zero-based), so a missing page is shown as "no data".
   - Page warnings start with `page N: ` (zero-based N); other warnings are treated as document-wide.
-  - `image_url` crops are not displayed: they need the service's API key, so a backend proxy is needed.
+  - `image_url` is `/media/{job_id}/picture_N.png` with the same `job_id` as the result (the proxy
+    relies on this to allow only crops of results it returned).

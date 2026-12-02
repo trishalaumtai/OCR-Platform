@@ -106,7 +106,12 @@ def test_mock_scenario_rejected_outside_development():
         assert post(client, "a.png", SAMPLE_BYTES["png"]).json()["mock_scenario"] == "standard"
 
 
-@pytest.mark.parametrize("scenario", [s for s in MockScenario if s is not MockScenario.failure], ids=lambda s: s.value)
+# The failure and long_document (background job) scenarios have their own tests.
+@pytest.mark.parametrize(
+    "scenario",
+    [s for s in MockScenario if s not in (MockScenario.failure, MockScenario.long_document)],
+    ids=lambda s: s.value,
+)
 def test_each_scenario_returns_its_fixture(client, scenario):
     response = post(client, "a.png", SAMPLE_BYTES["png"], mock_scenario=scenario.value)
     assert response.status_code == 200

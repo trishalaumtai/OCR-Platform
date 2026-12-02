@@ -1,9 +1,10 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, File, Form, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Path, Response, UploadFile
+from fastapi.responses import Response as RawResponse
 
 from ..config import Settings
-from ..dependencies import get_ocr_client, get_settings
+from ..dependencies import get_job_registry, get_ocr_client, get_settings
 from ..errors import PlatformError
 from ..schemas.ocr_service import Engine, Mode
 from ..schemas.platform import (
@@ -12,9 +13,11 @@ from ..schemas.platform import (
     MockScenario,
     OcrCapabilities,
     ProcessDocumentResponse,
+    ProcessingJobResponse,
 )
-from ..services.document_processing import process_document
+from ..services.document_processing import JobRegistry, get_job_status, process_document
 from ..services.file_service import SUPPORTED_EXTENSIONS, validate_upload
+from ..services.media import FILENAME_PATTERN, JOB_ID_PATTERN
 from ..services.mock_ocr import scenario_catalogue
 from ..services.ocr_client import OcrClient
 from ..services.processing_policy import DEFAULT_GOAL, goal_catalogue
@@ -27,7 +30,7 @@ _ERROR_RESPONSES = {
         "description": "Unsupported, empty, mislabelled or damaged file, invalid option, "
         "or expert options / mock scenario while they are not available"
     },
-    501: {"description": "Live mode: the OCR service queued the document as an async job (not supported yet)"},
+    202: {"model": ProcessingJobResponse, "description": "Long document: processing continues in the background; poll poll_url"},
     502: {"description": "The OCR service failed (or a simulated failure in mock mode)"},
     503: {"description": "Live mode without OCR_SERVICE_URL, or the service is unreachable"},
     504: {"description": "The OCR service timed out"},
@@ -52,7 +55,7 @@ async def ocr_options(settings: Settings = Depends(get_settings)) -> OcrCapabili
 
 @router.post(
     "/process",
-    response_model=ProcessDocumentResponse,
+    response_model=ProcessDocumentResponse | ProcessingJobResponse,
     responses=_ERROR_RESPONSES,
     summary="Process one document",
 )
@@ -68,7 +71,9 @@ async def process(
     include_crops: bool | None = Form(None, description="Expert only"),
     settings: Settings = Depends(get_settings),
     ocr_client: OcrClient = Depends(get_ocr_client),
-) -> ProcessDocumentResponse:
+    registry: JobRegistry = Depends(get_job_registry),
+    response: Response = None,  # type: ignore[assignment]  (injected by FastAPI)
+) -> ProcessDocumentResponse | ProcessingJobResponse:
     """Validate the options, then the upload, decide the OCR options from the goal, and run the OCR
     integration layer.
 
@@ -76,6 +81,7 @@ async def process(
     upload is read, and nothing reaches the OCR client until both are valid.
 
     In mock mode the response is a predefined sample (``simulated: true``), not a recognition of this file.
+    Long documents answer HTTP 202 with a job to poll (``GET /api/ocr/jobs/{job_id}``).
     """
     # 1. Options. Enum values (goal, mode, engine, mock_scenario) were already checked by FastAPI.
     overrides = ExpertOverrides(
@@ -97,4 +103,63 @@ async def process(
     # 2. The file itself.
     validated = await validate_upload(document, settings.max_upload_bytes)
     # 3. OCR (mock or live, chosen at startup).
-    return await process_document(ocr_client, validated, goal, overrides, mock_scenario)
+    outcome = await process_document(ocr_client, validated, goal, overrides, mock_scenario, registry)
+    if isinstance(outcome, ProcessingJobResponse):
+        response.status_code = 202
+    return outcome
+
+
+@router.get(
+    "/jobs/{job_id}",
+    response_model=ProcessDocumentResponse | ProcessingJobResponse,
+    responses={
+        202: {"model": ProcessingJobResponse, "description": "Still queued or running; poll again"},
+        404: {"description": "Unknown or expired job (the service keeps jobs in memory)"},
+        502: {"description": "The OCR service could not finish the document"},
+    },
+    summary="Status of a background job",
+)
+async def job_status(
+    job_id: str = Path(pattern=r"^[A-Za-z0-9_-]{1,100}$"),
+    ocr_client: OcrClient = Depends(get_ocr_client),
+    registry: JobRegistry = Depends(get_job_registry),
+    response: Response = None,  # type: ignore[assignment]
+) -> ProcessDocumentResponse | ProcessingJobResponse:
+    """200 with the finished result, 202 while the job is queued or running, or an error."""
+    outcome = await get_job_status(ocr_client, registry, job_id)
+    if isinstance(outcome, ProcessingJobResponse):
+        response.status_code = 202
+    return outcome
+
+
+@router.get(
+    "/media/{job_id}/{filename}",
+    response_class=RawResponse,
+    responses={
+        200: {"content": {"image/png": {}}, "description": "The picture crop (a placeholder in mock mode)"},
+        404: {"description": "Not a result returned by this platform, or the image no longer exists"},
+    },
+    summary="A picture found in a document",
+)
+async def media(
+    job_id: str = Path(pattern=JOB_ID_PATTERN),
+    filename: str = Path(pattern=FILENAME_PATTERN),
+    settings: Settings = Depends(get_settings),
+    ocr_client: OcrClient = Depends(get_ocr_client),
+    registry: JobRegistry = Depends(get_job_registry),
+) -> RawResponse:
+    """Proxies ``/media/{job_id}/{filename}`` from the OCR service with the platform's API key, so
+    the key never reaches the browser. Only for results this platform returned. In mock mode every
+    picture is the same striped placeholder (the sample results have no real images)."""
+    if not registry.knows_result(job_id):
+        raise PlatformError(404, "media_not_found", "This image is not available.")
+    data = await ocr_client.fetch_media(job_id, filename)
+    return RawResponse(
+        content=data,
+        media_type="image/png",
+        headers={
+            "Cache-Control": "private, max-age=3600",
+            "X-Content-Type-Options": "nosniff",
+            "X-Simulated": "true" if settings.ocr_mock_mode else "false",
+        },
+    )

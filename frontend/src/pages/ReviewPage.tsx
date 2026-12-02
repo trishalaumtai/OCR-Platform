@@ -154,6 +154,7 @@ function ReviewResult() {
             <ExportMenu
               response={response}
               edits={edits}
+              file={file}
               goalFormats={goal?.export_formats ?? []}
             />
           </div>
@@ -186,10 +187,11 @@ function ReviewResult() {
       {editCount > 0 && (
         <div
           role="status"
-          className="border-brand-200 bg-brand-50 text-brand-950 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl border px-4 py-2.5 text-sm"
+          // Text and button side by side from sm up (the text wraps, the button never does).
+          className="border-brand-200 bg-brand-50 text-brand-950 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl border px-4 py-2.5 text-sm sm:flex-nowrap"
         >
           <PencilLine className="size-4 shrink-0" aria-hidden />
-          <span>
+          <span className="min-w-0 flex-1">
             <Trans
               i18nKey="review.corrections"
               count={editCount}
@@ -202,7 +204,7 @@ function ReviewResult() {
             onClick={() => {
               if (window.confirm(t('review.undoAllConfirm'))) revertAllEdits()
             }}
-            className="ml-auto inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold text-stone-700 hover:bg-white"
+            className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap text-stone-700 hover:bg-white"
           >
             <Undo2 className="size-3.5" aria-hidden /> {t('review.undoAll')}
           </button>
@@ -286,13 +288,34 @@ function ReviewResult() {
                 aria-label={t('review.views.label')}
                 className="flex gap-1 rounded-full border border-stone-200/70 bg-white p-1 shadow-xs"
               >
-                {VIEWS.map((item) => (
+                {VIEWS.map((item, index) => (
                   <button
                     key={item.id}
+                    id={`result-tab-${item.id}`}
                     type="button"
                     role="tab"
                     aria-selected={view === item.id}
+                    aria-controls="result-view"
+                    // Tabs pattern: one Tab stop for the group; arrows, Home and End switch views.
+                    tabIndex={view === item.id ? 0 : -1}
                     onClick={() => setView(item.id)}
+                    onKeyDown={(event) => {
+                      const last = VIEWS.length - 1
+                      const next =
+                        event.key === 'ArrowRight'
+                          ? (index + 1) % VIEWS.length
+                          : event.key === 'ArrowLeft'
+                            ? (index + last) % VIEWS.length
+                            : event.key === 'Home'
+                              ? 0
+                              : event.key === 'End'
+                                ? last
+                                : null
+                      if (next === null) return
+                      event.preventDefault()
+                      setView(VIEWS[next].id)
+                      document.getElementById(`result-tab-${VIEWS[next].id}`)?.focus()
+                    }}
                     className={`rounded-full px-4 py-1.5 text-sm font-semibold transition ${
                       view === item.id
                         ? 'from-brand-300 to-brand-500 shadow-brand-500/25 text-brand-950 bg-linear-to-r shadow-md'
@@ -328,40 +351,42 @@ function ReviewResult() {
               </Panel>
             )}
 
-            {view === 'document' && (
-              <>
-                <PageNavigator
-                  pageIndex={pageIndex}
-                  pageCount={pageCount}
-                  statusOf={statusOf}
-                  needsAttention={attentionSet}
-                  onChange={goToPage}
+            <div role="tabpanel" id="result-view" aria-labelledby={`result-tab-${view}`}>
+              {view === 'document' && (
+                <>
+                  <PageNavigator
+                    pageIndex={pageIndex}
+                    pageCount={pageCount}
+                    statusOf={statusOf}
+                    needsAttention={attentionSet}
+                    onChange={goToPage}
+                  />
+                  <PageResult
+                    page={page}
+                    pageIndex={pageIndex}
+                    warnings={warnings.byPage.get(pageIndex) ?? []}
+                    showDetails={detailsOn}
+                    selectedIndex={selected}
+                    hoveredIndex={hovered}
+                    onSelect={showBoxes ? select : undefined}
+                    onHover={setHovered}
+                    picturesDescribed={response.options.describe_pictures}
+                    originalPage={originalPage}
+                    edits={edits}
+                    onEdit={editElement}
+                    onRevert={revertElement}
+                  />
+                </>
+              )}
+              {view === 'text' && <TextView result={reviewed} correctionCount={editCount} />}
+              {view === 'tables' && (
+                <TablesView
+                  result={reviewed}
+                  uploadedName={response.uploaded_file.filename}
+                  simulated={response.simulated}
                 />
-                <PageResult
-                  page={page}
-                  pageIndex={pageIndex}
-                  warnings={warnings.byPage.get(pageIndex) ?? []}
-                  showDetails={detailsOn}
-                  selectedIndex={selected}
-                  hoveredIndex={hovered}
-                  onSelect={showBoxes ? select : undefined}
-                  onHover={setHovered}
-                  picturesDescribed={response.options.describe_pictures}
-                  originalPage={originalPage}
-                  edits={edits}
-                  onEdit={editElement}
-                  onRevert={revertElement}
-                />
-              </>
-            )}
-            {view === 'text' && <TextView result={reviewed} correctionCount={editCount} />}
-            {view === 'tables' && (
-              <TablesView
-                result={reviewed}
-                uploadedName={response.uploaded_file.filename}
-                simulated={response.simulated}
-              />
-            )}
+              )}
+            </div>
           </div>
         </div>
       )}

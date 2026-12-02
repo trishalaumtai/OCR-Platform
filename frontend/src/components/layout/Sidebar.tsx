@@ -82,7 +82,7 @@ export function Sidebar() {
         <p className="mt-3 text-sm font-bold">{t('shell.tip.title')}</p>
         <p className="mt-1 text-xs leading-relaxed">{t('shell.tip.body')}</p>
       </div>
-      <p className="hidden px-5 pb-4 text-xs text-stone-400 md:block">
+      <p className="hidden px-5 pb-4 text-xs text-stone-500 md:block">
         {t('shell.version', { version: '0.1.0' })}
       </p>
     </aside>

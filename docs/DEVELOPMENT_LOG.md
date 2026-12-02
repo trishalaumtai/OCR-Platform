@@ -891,3 +891,106 @@ assistant browser walkthrough **51/51 passed**. No code changed.
 1. Native-speaker review of `ms.json`.
 2. Continue the Week 2 export plan (searchable PDF, DOCX).
 3. Optionally keep the injection measurement as a repeatable script in the repository.
+
+## Week 2: everything that can be done in mock mode before OCR integration
+
+Not dated (no date in the request). Goal: finish every item that does not need the real OCR service,
+so integration is only configuration plus a first live run.
+
+### Work completed
+
+**Quick fixes**
+- Starlette test warning: `httpx2` added as a test dependency (`requirements.txt`); the backend suite
+  now runs with no warnings. (The app's own HTTP clients still use `httpx`.)
+- Bundle size: the Bahasa Melayu dictionary and the review page are loaded on demand; the main entry is
+  256 kB (was 537 kB) and no chunk exceeds Vite's 500 kB warning. The saved language is loaded before
+  the first render, so there is no English flash.
+- Corrections banner: "Undo all corrections" no longer wraps onto its own line on wide screens.
+
+**Browser walkthroughs in the repository** (`frontend/e2e/`, `npm run e2e`)
+- Moved out of a temporary folder; test documents (PDFs, PNGs, bad files) are generated at runtime, so
+  no binaries are committed. `puppeteer-core` drives the installed Chrome (no browser download).
+- Five suites: `workflow`, `language-assistant` (adapts to live / mock / disabled assistant),
+  `jobs-and-pictures`, `export-files`, `accessibility`.
+
+**Accessibility pass** (axe-core + keyboard)
+- Fixed: low-contrast small grey text (2.58:1 → about 4.8:1) and icon buttons; EN | BM buttons whose
+  spoken names did not include the visible text (now "EN (English)"); no way to skip the sidebar
+  (added "Skip to main content"); Document / Text / Tables tabs without arrow keys (now the ARIA tabs
+  pattern with a linked panel); Export menu without arrow keys (now ArrowUp/Down, Home/End, Escape
+  returns focus; unavailable formats stay focusable with `aria-disabled` so the reason is read out).
+- Result: zero axe violations (WCAG 2.1 A/AA + best practice) on upload, review, export menu and
+  assistant, in English and Bahasa Melayu; the whole workflow works by keyboard alone.
+
+**Background jobs for long documents**
+- `OcrClient.process` returns a finished result or a job; `get_job` polls it. Live adapter follows the
+  service's `202` + `GET /ocr/jobs/{id}` (replacing `501 async_job_not_supported`); mock scenario
+  `long_document` (new 12-page fixture) goes queued → running → done over `OCR_MOCK_JOB_SECONDS`.
+- New route `GET /api/ocr/jobs/{job_id}` (202 while running, 200 when done, `404 job_not_found`,
+  `502 ocr_job_failed`). `JobRegistry` keeps per-job details in memory; ids not started here are never
+  forwarded to the service.
+- Frontend polls every 1.5 s with "waiting for its turn" / "reading the pages in the background"
+  messages (EN/BM); Cancel stops polling; the upload timeout no longer cuts off long jobs.
+
+**Picture proxy**
+- `GET /api/ocr/media/{job_id}/picture_N.png`: live fetches the crop with the API key (PNG check,
+  20 MB cap); mock returns a striped placeholder. Only crops of results this platform returned.
+- Review page shows the image (alt text = description); Word export embeds it.
+
+**Word and searchable PDF export** (client-side, libraries loaded on demand)
+- Word: headings, bullets, real tables, readable formulas, embedded pictures with descriptions, a page
+  break per OCR page, simulated notice in mock mode. Recommended for Editable copy and Accessible version.
+- Searchable PDF: original PDF pages kept untouched with an invisible text layer (render mode 3) per
+  block; pages that already have a text layer skipped; PNG/JPG (and BMP/WebP converted) become pages;
+  TIFF unavailable with a reason; "Simulated OCR text" strip on every page in mock mode.
+- Dev server: `docx` and `pdf-lib` pre-bundled (`optimizeDeps`), because otherwise Vite reloaded the
+  page on first export and the in-memory session was lost (found by the export walkthrough).
+- Deviation from the Week 2 plan: no embedded Unicode font yet (saves about 0.5 MB and a font
+  licence); the standard PDF font covers English and Malay, other scripts are simplified or replaced.
+
+### Dependencies added
+
+| Package | Where | Why |
+|---|---|---|
+| `httpx2` | backend tests | Starlette TestClient transport |
+| `pdf-lib` ^1.17.1 (MIT) | frontend | Searchable PDF |
+| `docx` ^9.16.2 (MIT) | frontend | Word export |
+| `puppeteer-core` (Apache-2.0), `axe-core` (MPL-2.0), `fflate` (MIT) | frontend dev only | Walkthroughs, accessibility checks, opening .docx in tests; none ship in the app |
+
+### Test results
+
+| Check | Result |
+|---|---|
+| Backend `pytest` | **216 passed**, no warnings (was 187; new: background jobs (mock lifecycle with a fake clock, live polling, errors, registry), media proxy (placeholder, access rules, path safety, live with key, errors)) |
+| Frontend `npm test` | **171 passed** in 17 files (was 144; new: job polling, cancel, upload timeout vs job, reducer job state, media URLs, searchable PDF read back with PDF.js incl. render mode 3, Word file opened and checked, translation codes) |
+| lint, typecheck, format:check, build | Clean; no chunk-size warning |
+| `npm run e2e` (headless Chrome, live `qwen3:4b-instruct`) | **176/176**: workflow 56, language-assistant 47, jobs-and-pictures 19, export-files 19, accessibility 35 |
+
+Problems found by the walkthroughs and fixed: Vite page reload on first export (above); several
+test-script assumptions (menu order, overwritten download names, the intended "leave page?" warning
+after corrections), each checked before changing the script.
+
+### Not done (needs something outside the code)
+
+- **Safari 27.0.1: tested, 22/22** with `npm run e2e:safari` (`e2e/safari.mjs`, W3C WebDriver through
+  `safaridriver`; Remote Automation enabled by the user). Covered: EN default, BM switch and
+  persistence, only the language stored; **TIFF preview shows the image** (Safari-only); PDF.js
+  preview; mock processing, regions, correction; TXT / Word / searchable PDF built in WebKit (file
+  type checked); searchable PDF disabled for TIFF with the reason; background job to a 12-page result;
+  picture crops through the proxy; axe-core scan of the review page with no violations; assistant
+  answers (live `qwen3:4b-instruct`); no JavaScript errors. Downloads are captured in the page.
+- **Firefox: not tested.** The walkthroughs support it (`E2E_BROWSER=firefox npm run e2e`) and a test
+  copy (Firefox 161, 527 MB) is in `~/.cache/puppeteer/firefox`, but it exits at start-up with
+  "Could not find profile folder", both in the assistant's sandboxed shell and when the user ran it in
+  a normal terminal, so it is not a sandbox problem. **Decision: skipped for now** (Chrome/Blink and
+  Safari/WebKit are covered). Later: the normal Firefox app from mozilla.org with `FIREFOX_PATH`.
+- Native-speaker review of the Bahasa Melayu text (now including job and export messages).
+- Everything live (jobs, crops, exports of real results) still needs the first run against the
+  supervisor's service.
+
+### Integration readiness
+
+Going live remains configuration only (`OCR_SERVICE_URL`, `OCR_SERVICE_API_KEY`, `OCR_MOCK_MODE=false`).
+Paths now ready for the first live run: short documents, long documents (background jobs) and picture
+crops. Suggested first live checks: a 2-page and a 12-page synthetic PDF, one image with a picture
+(Accessible version), then the searchable PDF of each to see how the block boxes line up.

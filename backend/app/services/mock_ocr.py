@@ -14,6 +14,10 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import time
+import uuid
+from collections import OrderedDict
+from collections.abc import Callable
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -23,7 +27,8 @@ from ..errors import PlatformError
 from ..schemas.ocr_service import OcrResult
 from ..schemas.platform import MockScenario, MockScenarioInfo, ServiceOptions
 from .file_service import ValidatedDocument
-from .ocr_client import OcrRun
+from .media import placeholder_png
+from .ocr_client import OcrJob, OcrRun
 
 log = logging.getLogger(__name__)
 
@@ -65,7 +70,21 @@ SCENARIOS: dict[MockScenario, ScenarioSpec] = {
     MockScenario.failure: ScenarioSpec(
         "failure.json", "Processing failure", "The OCR service fails (HTTP 502), as when parse and fallback both fail."
     ),
+    MockScenario.long_document: ScenarioSpec(
+        "long_document.json",
+        "Long document (background job)",
+        "A 12-page result processed as a background job: queued, then running, then done (as the service does over 10 pages).",
+    ),
 }
+
+# Mock jobs kept in memory (oldest dropped first), like the service's own in-memory job store.
+MAX_MOCK_JOBS = 100
+
+
+@dataclass
+class _MockJob:
+    created: float
+    options: ServiceOptions
 
 
 def scenario_catalogue() -> list[MockScenarioInfo]:
@@ -106,15 +125,18 @@ def apply_picture_options(result: OcrResult, options: ServiceOptions) -> OcrResu
 class MockOcrClient:
     source = "mock"
 
-    def __init__(self, settings: Settings):
+    def __init__(self, settings: Settings, clock: Callable[[], float] = time.monotonic):
         self._delay = settings.ocr_mock_delay_seconds
+        self._job_seconds = settings.ocr_mock_job_seconds
+        self._clock = clock  # tests pass a fake clock to step through queued -> running -> done
+        self._jobs: OrderedDict[str, _MockJob] = OrderedDict()
 
     async def process(
         self,
         document: ValidatedDocument,
         options: ServiceOptions,
         mock_scenario: MockScenario | None = None,
-    ) -> OcrRun:
+    ) -> OcrRun | OcrJob:
         scenario = mock_scenario or MockScenario.standard
         log.info(
             "mock OCR request",
@@ -132,6 +154,13 @@ class MockOcrClient:
                 simulated=True,
             )
 
+        if scenario is MockScenario.long_document:
+            job_id = f"mock-job-{uuid.uuid4().hex[:12]}"
+            self._jobs[job_id] = _MockJob(created=self._clock(), options=options)
+            while len(self._jobs) > MAX_MOCK_JOBS:
+                self._jobs.popitem(last=False)
+            return OcrJob(job_id=job_id, status="queued", source="mock", simulated=True)
+
         return OcrRun(
             result=apply_picture_options(load_result_fixture(scenario), options),
             source="mock",
@@ -139,3 +168,21 @@ class MockOcrClient:
             notice=MOCK_NOTICE,
             mock_scenario=scenario,
         )
+
+    async def fetch_media(self, job_id: str, filename: str) -> bytes:
+        # Mock results have no real crops: every picture gets the same, obviously fake placeholder.
+        return placeholder_png()
+
+    async def get_job(self, job_id: str) -> OcrJob:
+        job = self._jobs.get(job_id)
+        if job is None:
+            raise PlatformError(404, "job_not_found", "This processing job no longer exists. Please process the document again.")
+        elapsed = self._clock() - job.created
+        if elapsed < self._job_seconds / 4:
+            status = "queued"
+        elif elapsed < self._job_seconds:
+            status = "running"
+        else:
+            result = apply_picture_options(load_result_fixture(MockScenario.long_document), job.options)
+            return OcrJob(job_id=job_id, status="done", source="mock", simulated=True, result=result)
+        return OcrJob(job_id=job_id, status=status, source="mock", simulated=True)

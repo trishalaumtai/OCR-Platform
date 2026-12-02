@@ -142,3 +142,68 @@ describe('processTimeoutMs', () => {
     expect(processTimeoutMs(120, 600)).toBe(600_000)
   })
 })
+
+describe('processDocument: long documents (background jobs)', () => {
+  const job = (status: 'queued' | 'running') => ({
+    status,
+    job_id: 'mock-job-1',
+    source: 'mock',
+    simulated: true,
+    poll_url: '/api/ocr/jobs/mock-job-1',
+  })
+
+  it('polls the job until the result arrives, reporting each status', async () => {
+    const answers = [
+      jsonResponse(202, job('queued')),
+      jsonResponse(202, job('running')),
+      jsonResponse(200, goodBody),
+    ]
+    const fetchMock = stubFetch(async () => answers.shift()!)
+    const seen: string[] = []
+    const result = await processDocument(file, request, {
+      pollIntervalMs: 1,
+      onJobStatus: (status) => seen.push(status),
+    })
+    expect(result.status).toBe('completed')
+    expect(seen).toEqual(['queued', 'running'])
+    const urls = fetchMock.mock.calls.map(([url]) => url)
+    expect(urls[0]).toMatch(/\/ocr\/process$/)
+    expect(urls.slice(1)).toEqual([
+      expect.stringMatching(/\/ocr\/jobs\/mock-job-1$/),
+      expect.stringMatching(/\/ocr\/jobs\/mock-job-1$/),
+    ])
+  })
+
+  it('the upload timeout does not cut off a long job', async () => {
+    const answers = [jsonResponse(202, job('queued'))]
+    stubFetch(
+      async () =>
+        answers.shift() ??
+        (await new Promise((r) => setTimeout(() => r(jsonResponse(200, goodBody)), 60))),
+    )
+    const result = await processDocument(file, request, { timeoutMs: 20, pollIntervalMs: 1 })
+    expect(result.status).toBe('completed')
+  })
+
+  it('reports a failed job with its code', async () => {
+    const answers = [
+      jsonResponse(202, job('queued')),
+      jsonResponse(502, { error: { code: 'ocr_job_failed', message: 'failed', simulated: false } }),
+    ]
+    stubFetch(async () => answers.shift()!)
+    const error = await failure(processDocument(file, request, { pollIntervalMs: 1 }))
+    expect(error.code).toBe('ocr_job_failed')
+  })
+
+  it('stops polling when cancelled', async () => {
+    const fetchMock = stubFetch(async () => jsonResponse(202, job('running')))
+    const controller = new AbortController()
+    const pending = processDocument(file, request, {
+      signal: controller.signal,
+      pollIntervalMs: 50,
+      onJobStatus: () => controller.abort(),
+    })
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+})

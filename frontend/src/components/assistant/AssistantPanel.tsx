@@ -385,7 +385,7 @@ export function AssistantPanel() {
                 {t('assistant.tooLong', { max: maxMessage })}
               </p>
             )}
-            <p className="mt-1.5 text-[11px] text-stone-400">{t('assistant.disclaimer')}</p>
+            <p className="mt-1.5 text-[11px] text-stone-500">{t('assistant.disclaimer')}</p>
           </form>
         </aside>
       )}

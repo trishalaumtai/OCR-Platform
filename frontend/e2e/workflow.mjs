@@ -1,0 +1,293 @@
+/**
+ * Core workflow in English: upload → mock OCR → review → correct → export → failure and retry,
+ * every mock scenario, and the phone layout. Run with `npm run e2e` (see e2e/lib.mjs).
+ */
+import fs from 'node:fs'
+import path from 'node:path'
+import { BASE, start, wait } from './lib.mjs'
+
+const s = await start('workflow')
+const { page, check, text, waitText, clickByText, setValue, setScenario, upload } = s
+const { processScenario, exportAs, menuItems, downloads, out } = s
+const shot = (name) => page.screenshot({ path: path.join(out, name) })
+const asText = (file) => file?.content.toString('utf8') ?? ''
+
+let dialogMode = 'accept'
+const dialogs = []
+page.on('dialog', async (dialog) => {
+  if (dialog.type() === 'beforeunload') return // accepted by lib.mjs
+  dialogs.push(dialog.message())
+  await (dialogMode === 'accept' ? dialog.accept() : dialog.dismiss())
+})
+const chip = (label) =>
+  page.evaluate(
+    (l) => [...document.querySelectorAll('button')].find((b) => b.innerText.trim() === l)?.click(),
+    label,
+  )
+async function editFirst(value) {
+  const button = await page.$('button[aria-label^="Correct this"]')
+  if (!button) return false
+  await button.click()
+  await page.waitForSelector('textarea', { timeout: 3000 })
+  await setValue('textarea', value)
+  await clickByText('button', 'Save correction')
+  await wait(200)
+  return true
+}
+
+// Fresh browser storage: English is the default.
+await page.goto(`${BASE}/upload`, { waitUntil: 'networkidle0' })
+await page.evaluate(() => localStorage.clear())
+
+// ── Open the platform ───────────────────────────────────────────────────────
+await page.goto(`${BASE}/`, { waitUntil: 'networkidle0' })
+await waitText('Backend connected')
+let t = await text()
+check('open: backend connected shown', t.includes('Backend connected'))
+check('open: mock mode label visible', /Mock mode/.test(t))
+
+// ── Upload, preview, goal, process (multi-page) ─────────────────────────────
+check(
+  'multi-page: processed and review opened',
+  await processScenario('multi_page', { goal: 'Just the text' }),
+)
+t = await text()
+check('review: simulated banner visible', t.includes('Simulated result'))
+check('review: export button present', Boolean(await page.$('button[aria-haspopup=menu]')))
+await shot('01-review.png')
+
+await clickByText('[role=tab]', 'Document')
+await wait(200)
+await chip('2')
+await wait(400)
+check('pages: navigate to page 2', (await page.$('[aria-label="Result for page 2"]')) !== null)
+await chip('1')
+await wait(300)
+
+// ── Correct OCR text ────────────────────────────────────────────────────────
+t = await text()
+check('edit: hint shown', t.includes('Spotted a mistake?'))
+const firstOriginal = await page.evaluate(
+  () => document.querySelector('[data-element-index="0"]')?.innerText.split('\n')[0],
+)
+check('edit: pencil opens editor and saves', await editFirst('CORRECTED TITLE E2E'))
+t = await text()
+check('edit: corrected text shown', t.includes('CORRECTED TITLE E2E'))
+check('edit: marked "Corrected by you"', t.includes('Corrected by you'))
+check('edit: corrections banner', /You have made 1 correction/.test(t))
+await clickByText('summary', 'Show original OCR text')
+await wait(150)
+check(
+  'edit: original still available',
+  Boolean(firstOriginal) && (await text()).includes(firstOriginal),
+)
+await chip('2')
+await wait(300)
+check('edit: no editor carried to page 2', (await page.$('textarea')) === null)
+await chip('1')
+await wait(300)
+check('edit: survives page change', (await text()).includes('CORRECTED TITLE E2E'))
+await (await page.$$('button[aria-label^="Correct this"]'))[1]?.click()
+await page.waitForSelector('textarea').catch(() => null)
+await setValue('textarea', 'SHOULD NOT APPEAR')
+await page.keyboard.press('Escape')
+await wait(200)
+check(
+  'edit: Escape cancels',
+  !(await text()).includes('SHOULD NOT APPEAR') && (await page.$('textarea')) === null,
+)
+await clickByText('[role=tab]', 'Text')
+await wait(200)
+t = await text()
+check(
+  'text view: uses corrected text',
+  t.includes('CORRECTED TITLE E2E') && t.includes('Includes your 1 correction'),
+)
+await shot('02-edited.png')
+
+// ── Export ──────────────────────────────────────────────────────────────────
+const txt = await exportAs('Plain text')
+check('export txt: downloaded', Boolean(txt), txt?.name)
+check('export txt: simulated filename', /-ocr-simulated\.txt$/.test(txt?.name ?? ''))
+check('export txt: corrected text', asText(txt).includes('CORRECTED TITLE E2E'))
+const json = await exportAs('Full data')
+let parsed = null
+try {
+  parsed = JSON.parse(asText(json))
+} catch {
+  parsed = null
+}
+check('export json: valid JSON', Boolean(parsed), json?.name)
+check(
+  'export json: simulated + 1 correction with original',
+  parsed?.simulated === true &&
+    parsed?.corrections?.length === 1 &&
+    parsed.corrections[0].original === firstOriginal,
+)
+check(
+  'export json: result has corrected text',
+  JSON.stringify(parsed?.result ?? {}).includes('CORRECTED TITLE E2E'),
+)
+const md = await exportAs('Markdown')
+check('export md: downloaded with heading', Boolean(md) && /^#{1,2} /m.test(asText(md)), md?.name)
+const items = await menuItems()
+check(
+  'export: CSV disabled when no tables',
+  items.find((i) => i.label.startsWith('Tables'))?.disabled === true,
+)
+check('export: menu closes with Escape', (await page.$('[role=menu]')) === null)
+
+await clickByText('[role=tab]', 'Document')
+await wait(200)
+await clickByText('button', 'Undo correction')
+await wait(200)
+t = await text()
+check(
+  'edit: undo restores original',
+  !t.includes('CORRECTED TITLE E2E') && !t.includes('You have made'),
+)
+
+// ── Process again with corrections asks first ───────────────────────────────
+await editFirst('KEEP ME')
+await clickByText('a', 'Back to upload')
+await waitText('Process again')
+dialogMode = 'dismiss'
+const dialogCount = dialogs.length
+await clickByText('button', 'Process again')
+await wait(400)
+check(
+  'confirm: Process again asks before discarding corrections',
+  dialogs.length === dialogCount + 1,
+)
+check(
+  'confirm: dismiss keeps us on upload',
+  await page.evaluate(() => location.pathname === '/upload'),
+)
+await clickByText('a', 'View')
+await wait(400)
+check('confirm: corrections kept after dismiss', (await text()).includes('KEEP ME'))
+dialogMode = 'accept'
+
+// ── Another file: tables ────────────────────────────────────────────────────
+check(
+  'table: processed',
+  await processScenario('table', { file: 'photo.png', goal: 'Tables to a spreadsheet' }),
+)
+t = await text()
+check('table: opens on Tables view', /Table 1/.test(t) && t.includes('Download CSV'))
+const csvItems = await menuItems()
+check(
+  'table: CSV export enabled',
+  csvItems.some((i) => i.label.startsWith('Tables') && !i.disabled),
+)
+await clickByText('[role=tab]', 'Document')
+await wait(200)
+await (await page.$('button[aria-label="Correct this table"]'))?.click()
+await page
+  .waitForSelector('input[aria-label="Row 2, column 1"]', { timeout: 3000 })
+  .catch(() => null)
+check(
+  'table edit: cell grid editor',
+  (await page.$('input[aria-label="Row 2, column 1"]')) !== null,
+)
+await setValue('input[aria-label="Row 2, column 1"]', 'Notebook, A4 "lined"')
+await clickByText('button', 'Save correction')
+await wait(300)
+check('table edit: grid shows corrected cell', (await text()).includes('Notebook, A4 "lined"'))
+const csv = await exportAs('Tables')
+check('export csv: downloaded', Boolean(csv), csv?.name)
+check('export csv: corrected + quoted cell', asText(csv).includes('"Notebook, A4 ""lined"""'))
+check('export csv: UTF-8 BOM for Excel', asText(csv).charCodeAt(0) === 0xfeff)
+await clickByText('[role=tab]', 'Tables')
+await wait(200)
+const before = new Set(fs.readdirSync(downloads))
+await clickByText('button', 'Download CSV')
+await wait(800)
+const perTable = fs.readdirSync(downloads).filter((f) => !before.has(f))
+check(
+  'tables view: per-table CSV',
+  perTable.some((f) => /-table-1\.csv$/.test(f)),
+  perTable.join(','),
+)
+await shot('03-table.png')
+
+// ── Mock failure, then retry ────────────────────────────────────────────────
+await page.goto(`${BASE}/upload`, { waitUntil: 'networkidle0' })
+await upload('small.png')
+await setScenario('failure')
+await clickByText('button', 'Process document')
+check('failure: simulated failure shown', await waitText('Simulated processing failure'))
+check('failure: stays on upload', await page.evaluate(() => location.pathname === '/upload'))
+await setScenario('standard')
+const retried = await clickByText('button', 'Try again')
+const reviewed = await page
+  .waitForFunction(() => location.pathname === '/review', { timeout: 10000 })
+  .then(() => true)
+  .catch(() => false)
+check('failure: retry succeeds', retried && reviewed)
+
+// ── Unsupported / empty file ────────────────────────────────────────────────
+await page.goto(`${BASE}/upload`, { waitUntil: 'networkidle0' })
+await upload('notes.docx')
+check('unsupported file rejected', await waitText('not supported', 3000))
+await upload('empty.png')
+check('empty file rejected', await waitText('empty', 3000))
+
+// ── Other scenarios ─────────────────────────────────────────────────────────
+await processScenario('formula')
+check('formula: readable formula shown', (await text()).includes('Show formula source'))
+await (await page.$('button[aria-label="Correct this formula"]'))?.click()
+check('formula: editor labelled as LaTeX source', await waitText('Formula source (LaTeX)', 2000))
+await page.keyboard.press('Escape')
+
+await processScenario('pictures', { goal: 'Accessible version' })
+check('pictures: description shown', (await text()).includes('Description:'))
+check(
+  'pictures: no pencil on pictures',
+  (await page.$('button[aria-label="Correct this image"]')) === null,
+)
+
+await processScenario('quality_warnings')
+check('warnings: "Please check" summary', (await text()).includes('Please check'))
+
+await processScenario('empty')
+t = await text()
+const emptyItems = await menuItems()
+check('empty: page message shown', /Nothing was found on this page|no data/.test(t))
+// The "empty" scenario is empty + partial: page 1 is empty, page 2 still has some text.
+check(
+  'empty/partial: TXT enabled, CSV disabled, JSON enabled',
+  emptyItems.find((i) => i.label.startsWith('Plain'))?.disabled === false &&
+    emptyItems.find((i) => i.label.startsWith('Tables'))?.disabled === true &&
+    emptyItems.find((i) => i.label.startsWith('Full'))?.disabled === false,
+)
+
+await processScenario('standard')
+check('technical details available in development', (await text()).includes('Technical details'))
+
+// ── Phone (set before processing: puppeteer reloads on isMobile, which clears the session) ──
+await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true })
+await processScenario('standard')
+await wait(500)
+check(
+  'mobile: no horizontal overflow',
+  await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
+)
+const pencilOpacity = await page.evaluate(() => {
+  const button = document.querySelector('button[aria-label^="Correct this"]')
+  return button ? getComputedStyle(button).opacity : null
+})
+check('mobile: pencil visible on touch', pencilOpacity === '1', `opacity=${pencilOpacity}`)
+await page.click('button[aria-haspopup=menu]')
+await wait(200)
+check(
+  'mobile: export menu inside viewport',
+  await page.evaluate(() => {
+    const menu = document.querySelector('[role=menu]')?.getBoundingClientRect()
+    return Boolean(menu) && menu.left >= 0 && menu.right <= innerWidth
+  }),
+)
+await shot('04-mobile.png')
+
+// The failure scenario answers HTTP 502 on purpose; Chrome logs every non-2xx response.
+await s.finish({ ignoreConsole: [/status of 502/] })

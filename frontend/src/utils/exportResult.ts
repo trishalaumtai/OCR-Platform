@@ -10,9 +10,14 @@ import { parseLatexTable, padRows, stripFormulaDelimiters } from './latexTable'
 import { collectTables, documentToPlainText, type FoundTable } from './resultText'
 
 /** Formats this platform can export today. DOCX and XLSX are planned (see docs/ARCHITECTURE.md). */
-export type SupportedExport = 'txt' | 'md' | 'json' | 'csv'
+/** Formats built as text by `buildExport`. */
+export type TextExport = 'txt' | 'md' | 'json' | 'csv'
+/** Every format the export menu offers. Word and PDF are built by their own (lazy) modules. */
+export type SupportedExport = TextExport | 'docx' | 'pdf'
 
-const MIME: Record<SupportedExport, string> = {
+export const MIME: Record<SupportedExport, string> = {
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  pdf: 'application/pdf',
   txt: 'text/plain;charset=utf-8',
   md: 'text/markdown;charset=utf-8',
   csv: 'text/csv;charset=utf-8',
@@ -159,7 +164,7 @@ export function exportFilename(
 
 /** Builds the file for one format from the response and the current corrections. */
 export function buildExport(
-  format: SupportedExport,
+  format: TextExport,
   response: ProcessDocumentResponse,
   edits: ElementEdits,
 ): { filename: string; content: string; mime: string } {
@@ -183,7 +188,21 @@ export function buildExport(
 export function downloadFile(filename: string, content: string, mime: string): void {
   // A byte-order mark lets Excel open UTF-8 CSV files with accents and symbols intact.
   const parts = mime.startsWith('text/csv') ? ['﻿', content] : [content]
-  const url = URL.createObjectURL(new Blob(parts, { type: mime }))
+  downloadBlob(filename, new Blob(parts, { type: mime }))
+}
+
+/**
+ * Whether a searchable PDF can be made from the uploaded file in the browser. TIFF cannot (most
+ * browsers cannot decode it). Kept here, not in searchablePdf.ts, so checking it does not load pdf-lib.
+ */
+export function searchablePdfSupported(file: File | null): boolean {
+  if (!file) return false
+  return /\.(pdf|png|jpe?g|bmp|webp)$/i.test(file.name)
+}
+
+/** Saves a ready-made file (Word, PDF) through the browser's normal download. */
+export function downloadBlob(filename: string, blob: Blob): void {
+  const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url
   link.download = filename

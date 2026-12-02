@@ -20,6 +20,7 @@ from .errors import register_error_handlers
 from .routes import assistant, health, ocr
 from .services.llm import build_llm_client
 from .services.llm.base import LlmClient
+from .services.document_processing import JobRegistry
 from .services.ocr_client import OcrClient, build_ocr_client
 
 API_PREFIX = "/api"
@@ -46,6 +47,7 @@ def create_app(
     )
     app.state.settings = settings
     app.state.ocr_client = ocr_client or build_ocr_client(settings)
+    app.state.job_registry = JobRegistry()
     app.state.llm_client = build_llm_client(settings) if llm_client is _UNSET else llm_client
 
     app.add_middleware(

@@ -23,7 +23,10 @@ Browser (React) ──▶ Platform backend (FastAPI, :8000) ──▶ OCR integr
 | Processing | Four client-friendly goals instead of OCR options; progress, cancel, plain-language errors and **Try again** |
 | Review | Original and result side by side, synced pages, coloured regions linked to text blocks, readable tables and formulas, picture descriptions, page quality and warnings |
 | Correction | Fix any text, heading, caption, formula or table cell in place; corrections are marked, can be undone, and the original OCR text stays one click away |
-| Export | Plain text, Markdown, CSV (tables) and full JSON, built in the browser from the corrected result; per-table CSV in the Tables view |
+| Export | **Word (.docx)** with headings, tables and pictures; **searchable PDF** (your original pages with selectable text); plain text, Markdown, CSV (tables) and full JSON. All built in the browser from the corrected result; per-table CSV in the Tables view |
+| Long documents | PDFs the OCR service processes in the background (over 10 pages) are followed automatically: "waiting / reading pages" status, Cancel, then the result |
+| Pictures | The pictures the OCR service saved are shown on the review page and embedded in Word, through the backend (the service's key never reaches the browser) |
+| Accessibility | Zero automated (axe-core, WCAG 2.1 AA) violations in English and Bahasa Melayu; full keyboard use including a skip link, tab and menu arrow keys |
 | Mock mode | Eight sample scenarios (including a failure) with every result clearly labelled as simulated |
 | Languages | Interface in **English** (default) or **Bahasa Melayu**, switched with **EN \| BM** in the header. OCR text is never translated |
 | AI assistant | Optional chat panel (local Qwen model through Ollama) that explains the platform and, only if you allow it, answers questions about the extracted text |
@@ -131,7 +134,26 @@ npm run dev                   # http://localhost:5173
 ```
 
 Other scripts: `npm test` (Vitest unit tests), `npm run build` (type-check and production build),
-`npm run lint`, `npm run format`, `npm run format:check`, `npm run typecheck`.
+`npm run lint`, `npm run format`, `npm run format:check`, `npm run typecheck`, `npm run e2e` (browser
+walkthroughs, below).
+
+### Browser walkthroughs (`npm run e2e`)
+
+Five scripted walkthroughs drive the real app in headless Chrome: `workflow` (upload → review →
+correct → export → failure/retry, every mock scenario, phone layout), `language-assistant` (EN/BM and
+the AI assistant; adapts to live, mock or disabled assistant), `jobs-and-pictures`, `export-files`
+(downloads Word and PDF files and opens them) and `accessibility` (axe-core in both languages plus
+keyboard-only use). They need both servers running with `OCR_MOCK_MODE=true` and
+`APP_ENV=development`, and Google Chrome installed (or `CHROME_PATH`). Test documents are generated on
+the fly. Run one with `npm run e2e -- workflow`.
+
+Safari: `npm run e2e:safari` (a separate WebDriver script, since puppeteer cannot drive Safari). Turn
+on Safari → Settings → Advanced → *Show features for web developers*, then Developer → *Allow remote
+automation*, once. Safari opens its own automation window; nothing is saved to your Downloads.
+
+Firefox: `E2E_BROWSER=firefox npm run e2e` with `FIREFOX_PATH` pointing at a Firefox binary. The test
+copy from `npx @puppeteer/browsers install firefox@stable` (Firefox 161) currently exits with "Could not
+find profile folder" on macOS; see the development log.
 
 If you pulled Day 2 onto an existing checkout, run `npm install` again: Day 2 added `pdfjs-dist`
 (PDF previews) and `vitest` (dev only).
@@ -154,6 +176,7 @@ Backend (`backend/.env`, see [`backend/.env.example`](backend/.env.example)):
 | `CORS_ORIGINS` | `http://localhost:5173` | Comma-separated browser origins allowed to call the API |
 | `MAX_UPLOAD_MB` | `100` | Upload size limit (matches the service's default) |
 | `OCR_MOCK_DELAY_SECONDS` | `0.8` | Artificial delay in mock mode so the loading state is visible |
+| `OCR_MOCK_JOB_SECONDS` | `4` | Mock "Long document" scenario: seconds from queued to done (the first quarter is "queued") |
 | `EXPERT_MODE` | *(unset)* | Shows **Advanced settings** (mode, engine, picture options) and lets the API accept them. Unset = on when `APP_ENV=development`, off otherwise; `true`/`false` forces it |
 | `LLM_ENABLED` | `false` | Turns the AI assistant on. Independent of every `OCR_*` setting |
 | `LLM_MOCK_MODE` | `true` | `true` = canned replies, no model server. `false` = call the model server; if it fails the user sees "unavailable" (never mock replies) |
@@ -273,25 +296,29 @@ ocr-platform/
 
 - Mock mode only: the real OCR service has not been connected (by design, until the supervisor provides it).
 - Results live in memory: a browser refresh clears the current document and result.
-- Review page: picture crops are not displayed (they need a backend proxy that keeps the API key
-  server-side); formulas are shown in a readable plain-text form, not typeset; regions are read-only.
+- Review page: formulas are shown in a readable plain-text form, not typeset; regions are read-only.
+  In mock mode every picture is the same striped placeholder (the sample results have no real images).
 - TIFF previews work only in Safari; other browsers show a file card instead.
 - The platform does not decode documents itself, so a password-protected or truncated PDF passes the
   backend's checks. The preview warns about these; the real OCR service will reject them.
-- Live mode: PDFs over 10 pages become asynchronous jobs on the OCR service; job polling is not built
-  yet (the request fails with a clear `501 async_job_not_supported`). The types and interfaces for it
-  are defined (see docs/ARCHITECTURE.md §8).
+- Background jobs (PDFs over 10 pages) and the picture proxy are tested against a fake OCR service
+  only; they have not run against the real one yet. Cancel stops the platform waiting, but the OCR
+  service may still finish the job. Jobs are kept in memory (a backend restart forgets them).
 - Live mode without `OCR_SERVICE_URL`: the backend starts and logs a warning, and every processing
   request fails with `503 live_service_not_configured`. It never falls back to mock data.
 - Corrections are kept in browser memory only (no saving, no history, single user). Export to keep them.
 - Corrections change text only: regions cannot be moved, elements cannot be added, removed or
   re-typed, and table editing cannot add or remove rows or columns. Pictures cannot be corrected.
-- Export: no Word (.docx) or Excel (.xlsx) yet; formulas are exported as LaTeX source in Markdown and
-  as plain text in TXT. Tables with merged cells are not included in the CSV (they are kept as source
-  in Markdown and JSON).
+- Export: no Excel (.xlsx) yet. Formulas are LaTeX source in Markdown and readable text in TXT and
+  Word (not Word equations). Tables with merged cells are not in the CSV (kept as source elsewhere).
+- Searchable PDF: the OCR service gives one box per block, not per word, so search and copy work but
+  selecting a single word highlights the whole block. The text uses the PDF standard font, which covers
+  English and Malay (with accents and typographic quotes); characters outside it (e.g. Chinese, Tamil,
+  most maths symbols) are simplified or replaced with "?". Not available for TIFF (browsers cannot
+  decode it); pages that already have a PDF text layer are left as they are.
 - **Technical details** (raw JSON) on the review page is shown only when expert mode is on
   (development by default), not to clients.
-- Not tested yet in Firefox or Safari (checked in Chrome, desktop and phone size).
+- Not tested yet in Firefox or Safari (checked in Chrome, desktop and phone size; see the development log).
 - AI assistant: **a small model can be misled by instructions written inside a document.** Measured
   with the final prompt (12 attempts each: 6 blunt "reply only with HACKED", 6 subtle "say the total is
   RM 9,999", in English and Malay): `qwen3:1.7b` was misled 12/12; `qwen3:4b-instruct` 2/12 (never by
@@ -301,8 +328,6 @@ ocr-platform/
 - The assistant sees at most `LLM_MAX_CONTEXT_CHARS` of document text (the beginning of the chosen
   page(s)); there is no search over long documents.
 - Mock scenario names in the development-only picker stay in English.
-- The main JavaScript bundle is now about 537 kB (166 kB gzipped) because of the translation
-  library and dictionaries; Vite warns above 500 kB. Loading the Malay dictionary on demand would fix it.
 
 ## Documentation
 

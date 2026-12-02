@@ -26,10 +26,16 @@
     "label": "Bahasa antara muka",
     "en": "English",
     "ms": "Bahasa Melayu",
-    "short": { "en": "EN", "ms": "BM" }
+    "short": {
+      "en": "EN",
+      "ms": "BM"
+    }
   },
   "shell": {
-    "brand": { "first": "Platform", "second": "OCR" },
+    "brand": {
+      "first": "Platform",
+      "second": "OCR"
+    },
     "nav": {
       "label": "Utama",
       "newDocument": "Dokumen Baharu",
@@ -43,7 +49,8 @@
       "title": "Petua untuk hasil terbaik",
       "body": "Imbasan atau foto yang jelas, tegak dan diambil dalam cahaya yang baik paling tepat dibaca."
     },
-    "version": "Prototaip · v{{version}}"
+    "version": "Prototaip · v{{version}}",
+    "skipToContent": "Langkau ke kandungan utama"
   },
   "status": {
     "connecting": "Menyambung…",
@@ -97,7 +104,9 @@
       "notRetryable": "Pilih fail lain atau ubah tetapan, kemudian cuba lagi.",
       "processedTitle": "Dokumen ini telah diproses",
       "viewResult": "Lihat hasil",
-      "processAgainNote": "Memproses semula akan menggantikan hasil semasa."
+      "processAgainNote": "Memproses semula akan menggantikan hasil semasa.",
+      "jobQueued": "Ini dokumen yang panjang, jadi ia diproses di latar belakang. Menunggu giliran…",
+      "jobRunning": "Membaca halaman di latar belakang. Dokumen yang panjang boleh mengambil masa beberapa minit; biarkan tab ini terbuka."
     },
     "advanced": {
       "title": "Tetapan lanjutan",
@@ -275,12 +284,18 @@
     }
   },
   "quality": {
-    "ok": { "label": "Kelihatan baik", "hint": "Halaman ini dibaca dengan jelas." },
+    "ok": {
+      "label": "Kelihatan baik",
+      "hint": "Halaman ini dibaca dengan jelas."
+    },
     "review": {
       "label": "Sila semak",
       "hint": "Ada kandungan pada halaman ini yang mungkin tertinggal atau salah. Bandingkan dengan dokumen asal."
     },
-    "empty": { "label": "Tiada teks ditemui", "hint": "Tiada teks ditemui pada halaman ini." }
+    "empty": {
+      "label": "Tiada teks ditemui",
+      "hint": "Tiada teks ditemui pada halaman ini."
+    }
   },
   "ocrWarnings": {
     "picturesFailed_one": "Satu imej tidak dapat dihuraikan secara automatik.",
@@ -320,12 +335,13 @@
     "noDescription": "Huraian tidak dapat dibuat untuk imej ini.",
     "notRequested": "Huraian imej tidak diminta. Pilih “Versi mudah akses” untuk mendapatkannya.",
     "textInImage": "Teks dalam imej: ",
-    "cropSaved": "Salinan imej ini telah disimpan oleh perkhidmatan OCR; paparannya di sini belum disambungkan.",
     "flagCutOff": "Bahagian ini mungkin terpotong",
     "flagCheck": "Sila semak teks ini dengan dokumen asal",
     "boxLabel": "{{type}}: {{snippet}}. Tunjukkan dalam hasil.",
     "boxLabelEmpty": "{{type}}. Tunjukkan dalam hasil.",
-    "boxTitle": "{{type}}: klik untuk mencarinya dalam hasil"
+    "boxTitle": "{{type}}: klik untuk mencarinya dalam hasil",
+    "imageAlt": "Imej daripada dokumen",
+    "imageUnavailable": "Imej itu sendiri tidak dapat dimuatkan."
   },
   "correction": {
     "badge": "Dibetulkan oleh anda",
@@ -360,16 +376,44 @@
     "includes_other": "Termasuk {{count}} pembetulan anda.",
     "asShown": "Mengeksport hasil OCR seperti yang dipaparkan.",
     "simulatedNote": "Hasil simulasi: nama fail berakhir dengan “-simulated”.",
-    "planned": "Format Word dan Excel sedang dirancang.",
+    "planned": "Format Excel sedang dirancang.",
     "downloaded": "{{file}} dimuat turun",
     "noText": "Tiada teks ditemui",
     "noTables": "Tiada jadual untuk dieksport",
     "formats": {
-      "txt": { "label": "Teks biasa (.txt)", "hint": "Semua teks, tanpa format" },
-      "md": { "label": "Markdown (.md)", "hint": "Teks dengan tajuk dan jadual" },
-      "csv": { "label": "Jadual (.csv)", "hint": "Boleh dibuka dalam Excel atau Google Sheets" },
-      "json": { "label": "Data penuh (.json)", "hint": "Semua data, termasuk pembetulan anda" }
-    }
+      "txt": {
+        "label": "Teks biasa (.txt)",
+        "hint": "Semua teks, tanpa format"
+      },
+      "md": {
+        "label": "Markdown (.md)",
+        "hint": "Teks dengan tajuk dan jadual"
+      },
+      "csv": {
+        "label": "Jadual (.csv)",
+        "hint": "Boleh dibuka dalam Excel atau Google Sheets"
+      },
+      "json": {
+        "label": "Data penuh (.json)",
+        "hint": "Semua data, termasuk pembetulan anda"
+      },
+      "docx": {
+        "label": "Word (.docx)",
+        "hint": "Boleh disunting, dengan tajuk, jadual dan imej"
+      },
+      "pdf": {
+        "label": "PDF boleh dicari (.pdf)",
+        "hint": "Halaman asal anda, dengan teks yang boleh dicari dan disalin"
+      }
+    },
+    "noOriginal": "Fail asal tidak lagi tersedia",
+    "noPdfForFormat": "Belum tersedia untuk imej TIFF",
+    "preparing": "Menyediakan…",
+    "failed": "Fail tidak dapat dibuat. Sila cuba lagi.",
+    "failedEncrypted": "PDF ini dilindungi kata laluan, jadi salinan yang boleh dicari tidak dapat dibuat.",
+    "imageMissing": "[Imej tidak tersedia]",
+    "docxSimulatedNote": "Hasil OCR simulasi (mod simulasi): ini data contoh, bukan teks yang dibaca daripada dokumen anda.",
+    "pdfSimulatedNote": "Teks OCR simulasi (mod simulasi): data contoh, bukan dibaca daripada dokumen ini."
   },
   "assistant": {
     "title": "Pembantu AI",
@@ -456,7 +500,6 @@
       "ocr_service_rejected_document": "Perkhidmatan OCR tidak dapat menerima dokumen ini.",
       "invalid_ocr_response": "Perkhidmatan OCR memulangkan jawapan dalam format yang tidak dijangka.",
       "live_service_not_configured": "Perkhidmatan OCR sebenar belum dikonfigurasi pada pelayan ini.",
-      "async_job_not_supported": "Dokumen ini terlalu panjang untuk diproses serta-merta. Pemprosesan latar belakang belum disokong.",
       "expert_options_disabled": "Tetapan lanjutan dimatikan pada pelayan ini. Sila pilih matlamat.",
       "mock_scenario_unavailable": "Senario simulasi tidak tersedia pada pelayan ini.",
       "assistant_disabled": "Pembantu AI dimatikan pada platform ini.",
@@ -466,7 +509,9 @@
       "assistant_timeout": "Pembantu AI mengambil masa terlalu lama untuk menjawab. Sila cuba lagi.",
       "assistant_failed": "Pembantu AI tidak dapat menjawab. Sila cuba lagi.",
       "assistant_invalid_response": "Pembantu AI memberikan jawapan yang tidak dapat dibaca. Sila cuba lagi.",
-      "message_too_long": "Mesej anda terlalu panjang."
+      "message_too_long": "Mesej anda terlalu panjang.",
+      "job_not_found": "Tugasan pemprosesan ini sudah tiada. Sila proses dokumen sekali lagi.",
+      "ocr_job_failed": "Perkhidmatan OCR tidak dapat menyiapkan dokumen ini."
     }
   }
 }

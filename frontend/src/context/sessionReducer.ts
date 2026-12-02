@@ -18,6 +18,8 @@ export interface State {
   edits: ElementEdits
   /** Zero-based page shown on the review page (shared with the AI assistant's "this page"). */
   reviewPage: number
+  /** Set while a long document is processed as a background job; null otherwise. */
+  jobStatus: 'queued' | 'running' | null
 }
 
 export type Action =
@@ -33,6 +35,7 @@ export type Action =
   | { type: 'revertElement'; key: string }
   | { type: 'revertAllEdits' }
   | { type: 'reviewPage'; pageIndex: number }
+  | { type: 'jobProgress'; status: 'queued' | 'running' }
 
 export const INITIAL_STATE: State = {
   file: null,
@@ -43,6 +46,7 @@ export const INITIAL_STATE: State = {
   error: null,
   edits: {},
   reviewPage: 0,
+  jobStatus: null,
 }
 
 /**
@@ -86,6 +90,7 @@ export function reducer(state: State, action: Action): State {
       if (processing || !state.file) return state
       return {
         ...state,
+        jobStatus: null,
         status: 'processing',
         response: null,
         responseGoal: null,
@@ -97,6 +102,7 @@ export function reducer(state: State, action: Action): State {
       if (!processing) return state
       return {
         ...state,
+        jobStatus: null,
         status: 'completed',
         response: action.response,
         responseGoal: action.goal,
@@ -105,10 +111,10 @@ export function reducer(state: State, action: Action): State {
       }
     case 'fail':
       if (!processing) return state
-      return { ...state, status: 'failed', error: action.error }
+      return { ...state, jobStatus: null, status: 'failed', error: action.error }
     case 'cancelled':
       if (!processing) return state
-      return { ...state, status: state.file ? 'ready' : 'idle' }
+      return { ...state, jobStatus: null, status: state.file ? 'ready' : 'idle' }
     case 'dismissError':
       return { ...state, status: state.file ? 'ready' : 'idle', error: null }
     case 'editElement': {
@@ -127,6 +133,9 @@ export function reducer(state: State, action: Action): State {
     }
     case 'revertAllEdits':
       return Object.keys(state.edits).length === 0 ? state : { ...state, edits: {} }
+    case 'jobProgress':
+      if (!processing || state.jobStatus === action.status) return state
+      return { ...state, jobStatus: action.status }
     case 'reviewPage':
       if (!state.response || action.pageIndex === state.reviewPage || action.pageIndex < 0)
         return state

@@ -10,6 +10,7 @@ import type {
   MockScenario,
   OcrCapabilities,
   ProcessDocumentResponse,
+  ProcessingJobResponse,
 } from '../types/ocr'
 import type {
   AssistantChatRequest,
@@ -102,6 +103,35 @@ export interface ProcessDocumentOptions {
   signal?: AbortSignal
   /** Give up after this many milliseconds. Rejects with ApiError code 'timeout'. */
   timeoutMs?: number
+  /** Long documents: called with 'queued' / 'running' while the background job is polled. */
+  onJobStatus?: (status: ProcessingJobResponse['status']) => void
+  /** Time between job polls (tests use a small value). */
+  pollIntervalMs?: number
+}
+
+/** How long to keep polling a background job before giving up (the service's own limit is 30 min). */
+const JOB_TIMEOUT_MS = 35 * 60 * 1000
+const JOB_POLL_INTERVAL_MS = 1500
+
+export function isProcessingJobResponse(body: unknown): body is ProcessingJobResponse {
+  if (typeof body !== 'object' || body === null) return false
+  const b = body as Partial<ProcessingJobResponse>
+  return (b.status === 'queued' || b.status === 'running') && typeof b.job_id === 'string'
+}
+
+function sleep(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) return reject(new DOMException('Aborted', 'AbortError'))
+    const timer = setTimeout(resolve, ms)
+    signal.addEventListener(
+      'abort',
+      () => {
+        clearTimeout(timer)
+        reject(new DOMException('Aborted', 'AbortError'))
+      },
+      { once: true },
+    )
+  })
 }
 
 /** Extra time on top of the backend's OCR timeout: the upload itself, and the backend's own 504 reply. */
@@ -146,7 +176,12 @@ export function isProcessDocumentResponse(body: unknown): body is ProcessDocumen
 export async function processDocument(
   file: File,
   { goal, mockScenario, expert }: ProcessDocumentRequest,
-  { signal, timeoutMs }: ProcessDocumentOptions = {},
+  {
+    signal,
+    timeoutMs,
+    onJobStatus,
+    pollIntervalMs = JOB_POLL_INTERVAL_MS,
+  }: ProcessDocumentOptions = {},
 ): Promise<ProcessDocumentResponse> {
   const form = new FormData()
   form.append('document', file)
@@ -172,11 +207,16 @@ export async function processDocument(
 
   try {
     // No Content-Type header: the browser sets multipart/form-data with the boundary itself.
-    const body = await request<unknown>('/ocr/process', {
+    let body = await request<unknown>('/ocr/process', {
       method: 'POST',
       body: form,
       signal: controller.signal,
     })
+    if (isProcessingJobResponse(body)) {
+      // Long document: the upload is done, so the upload timeout no longer applies. Poll the job.
+      clearTimeout(timer)
+      body = await pollJob(body, controller.signal, onJobStatus, pollIntervalMs)
+    }
     if (!isProcessDocumentResponse(body)) {
       throw new ApiError(
         200,
@@ -242,4 +282,31 @@ export async function sendAssistantMessage(
     clearTimeout(timer)
     signal?.removeEventListener('abort', forwardAbort)
   }
+}
+
+/**
+ * Polls GET /api/ocr/jobs/{job_id} until the result is ready (200) or an error arrives. Cancel
+ * stops polling; the OCR service may still finish the job, but its result is not shown.
+ */
+async function pollJob(
+  job: ProcessingJobResponse,
+  signal: AbortSignal,
+  onJobStatus: ProcessDocumentOptions['onJobStatus'],
+  intervalMs: number,
+): Promise<unknown> {
+  const deadline = Date.now() + JOB_TIMEOUT_MS
+  let current: unknown = job
+  while (isProcessingJobResponse(current)) {
+    onJobStatus?.(current.status)
+    if (Date.now() > deadline) {
+      throw new ApiError(
+        0,
+        'timeout',
+        'The document is taking too long to process. Please try again later.',
+      )
+    }
+    await sleep(intervalMs, signal)
+    current = await request<unknown>(`/ocr/jobs/${encodeURIComponent(job.job_id)}`, { signal })
+  }
+  return current
 }

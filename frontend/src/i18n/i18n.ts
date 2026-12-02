@@ -6,11 +6,14 @@
  *
  * The chosen language is the only thing this module stores in the browser (localStorage key
  * below). English is used on first visit; the browser's own language is deliberately not used.
+ *
+ * English is bundled; other dictionaries are loaded on demand (`setLanguage`), so English users
+ * never download them. `i18nReady` resolves once the saved language is loaded; main.tsx waits for
+ * it before the first render, so a Bahasa Melayu user never sees an English flash.
  */
 import i18n, { type TFunction } from 'i18next'
 import { initReactI18next } from 'react-i18next'
 import en from './locales/en.json'
-import ms from './locales/ms.json'
 
 export const SUPPORTED_LANGUAGES = ['en', 'ms'] as const
 export type Language = (typeof SUPPORTED_LANGUAGES)[number]
@@ -52,23 +55,50 @@ function safeStorage(): Storage | undefined {
   }
 }
 
-void i18n.use(initReactI18next).init({
-  resources: { en: { translation: en }, ms: { translation: ms } },
-  lng: readStoredLanguage(),
-  fallbackLng: DEFAULT_LANGUAGE,
-  supportedLngs: [...SUPPORTED_LANGUAGES],
-  // React already escapes text, so i18next must not escape it a second time.
-  interpolation: { escapeValue: false },
-})
+/** Dictionaries other than English, each in its own small file loaded when first needed. */
+const LOADERS: Record<Exclude<Language, 'en'>, () => Promise<{ default: object }>> = {
+  ms: () => import('./locales/ms.json'),
+}
+
+/** Makes sure a language's dictionary is available (downloads it the first time). */
+export async function loadLanguage(language: Language): Promise<void> {
+  if (language === DEFAULT_LANGUAGE || i18n.hasResourceBundle(language, 'translation')) return
+  const dictionary = await LOADERS[language as Exclude<Language, 'en'>]()
+  i18n.addResourceBundle(language, 'translation', dictionary.default)
+}
+
+/** Switch the interface language (loading its dictionary first). The choice is remembered. */
+export async function setLanguage(language: Language): Promise<void> {
+  await loadLanguage(language)
+  await i18n.changeLanguage(language)
+}
 
 function applyLanguage(language: string) {
   if (typeof document !== 'undefined') document.documentElement.lang = language
 }
-applyLanguage(i18n.language)
-i18n.on('languageChanged', (language) => {
-  applyLanguage(language)
-  if (isLanguage(language)) storeLanguage(language)
-})
+
+const savedLanguage = readStoredLanguage()
+
+export const i18nReady: Promise<void> = (async () => {
+  await i18n.use(initReactI18next).init({
+    resources: { en: { translation: en } },
+    lng: DEFAULT_LANGUAGE,
+    fallbackLng: DEFAULT_LANGUAGE,
+    supportedLngs: [...SUPPORTED_LANGUAGES],
+    // React already escapes text, so i18next must not escape it a second time.
+    interpolation: { escapeValue: false },
+  })
+  applyLanguage(i18n.language)
+  // Registered after the initial English set-up, so that step never overwrites the saved choice.
+  i18n.on('languageChanged', (language) => {
+    applyLanguage(language)
+    if (isLanguage(language)) storeLanguage(language)
+  })
+  if (savedLanguage !== DEFAULT_LANGUAGE) {
+    // If the dictionary cannot be downloaded, the interface simply stays in English.
+    await setLanguage(savedLanguage).catch(() => undefined)
+  }
+})()
 
 export function currentLanguage(): Language {
   return isLanguage(i18n.resolvedLanguage) ? i18n.resolvedLanguage : DEFAULT_LANGUAGE

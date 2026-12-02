@@ -5,6 +5,7 @@ import type { OcrElement } from '../../types/ocr'
 import { usableBBox } from '../../utils/bbox'
 import { formulaToReadable } from '../../utils/formula'
 import { parseLatexTable } from '../../utils/latexTable'
+import { mediaUrl } from '../../utils/media'
 import { DataTable } from './DataTable'
 import { ElementEditor } from './ElementEditor'
 import { ELEMENT_STYLES, elementLabelKey } from './elementStyles'
@@ -88,7 +89,7 @@ export function ElementBlock({
               aria-pressed={selected}
               aria-label={t('elements.showOnPage', { type: typeLabel })}
               title={t('elements.showOnPageTitle')}
-              className={`rounded-full p-1 text-stone-400 transition hover:bg-white hover:text-stone-700 ${
+              className={`rounded-full p-1 text-stone-500 transition hover:bg-white hover:text-stone-700 ${
                 selected ? 'text-brand-700 opacity-100' : hoverReveal
               }`}
             >
@@ -104,7 +105,7 @@ export function ElementBlock({
               }}
               aria-label={t('elements.correct', { type: typeLabel })}
               title={t('elements.correctTitle')}
-              className={`rounded-full p-1 text-stone-400 transition hover:bg-white hover:text-stone-700 ${hoverReveal}`}
+              className={`rounded-full p-1 text-stone-500 transition hover:bg-white hover:text-stone-700 ${hoverReveal}`}
             >
               <PencilLine className="size-3.5" />
             </button>
@@ -310,32 +311,46 @@ function TableContent({ latex }: { latex: string }) {
  */
 function PictureContent({ element, described }: { element: OcrElement; described: boolean }) {
   const { t } = useTranslation()
+  const src = mediaUrl(element.image_url)
+  const [failed, setFailed] = useState(false)
   return (
-    <div className="mr-6 flex gap-3 rounded-xl border border-violet-100 bg-violet-50/50 px-3.5 py-3">
-      <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-white text-violet-500 shadow-xs">
-        <ImageIcon className="size-4.5" aria-hidden />
-      </span>
-      <div className="min-w-0 text-sm">
-        <p className="font-semibold text-stone-800">{t('elements.image')}</p>
-        {element.description ? (
-          <p className="mt-0.5 text-stone-700">
-            <span className="text-stone-500">{t('elements.description')}</span>
-            {element.description}
-          </p>
-        ) : described ? (
-          <p className="mt-0.5 text-stone-500">{t('elements.noDescription')}</p>
-        ) : (
-          <p className="mt-0.5 text-stone-500">{t('elements.notRequested')}</p>
-        )}
-        {element.text && (
-          <p className="mt-1 text-xs whitespace-pre-wrap text-stone-600">
-            <span className="text-stone-500">{t('elements.textInImage')}</span>
-            {element.text}
-          </p>
-        )}
-        {element.image_url && (
-          <p className="mt-1 text-xs text-stone-500">{t('elements.cropSaved')}</p>
-        )}
+    <div className="mr-6 space-y-2">
+      {src && !failed && (
+        // The crop itself, through the platform's proxy (a striped placeholder in mock mode).
+        <img
+          src={src}
+          alt={element.description || t('elements.imageAlt')}
+          loading="lazy"
+          onError={() => setFailed(true)}
+          className="block max-h-72 max-w-full rounded-xl border border-violet-100 bg-white object-contain"
+        />
+      )}
+      <div className="flex gap-3 rounded-xl border border-violet-100 bg-violet-50/50 px-3.5 py-3">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-white text-violet-500 shadow-xs">
+          <ImageIcon className="size-4.5" aria-hidden />
+        </span>
+        <div className="min-w-0 text-sm">
+          <p className="font-semibold text-stone-800">{t('elements.image')}</p>
+          {element.description ? (
+            <p className="mt-0.5 text-stone-700">
+              <span className="text-stone-500">{t('elements.description')}</span>
+              {element.description}
+            </p>
+          ) : described ? (
+            <p className="mt-0.5 text-stone-500">{t('elements.noDescription')}</p>
+          ) : (
+            <p className="mt-0.5 text-stone-500">{t('elements.notRequested')}</p>
+          )}
+          {element.text && (
+            <p className="mt-1 text-xs whitespace-pre-wrap text-stone-600">
+              <span className="text-stone-500">{t('elements.textInImage')}</span>
+              {element.text}
+            </p>
+          )}
+          {element.image_url && (!src || failed) && (
+            <p className="mt-1 text-xs text-stone-500">{t('elements.imageUnavailable')}</p>
+          )}
+        </div>
       </div>
     </div>
   )
@@ -365,7 +380,7 @@ function ElementFlags({ element }: { element: OcrElement }) {
 function TechnicalMeta({ element }: { element: OcrElement }) {
   const { bbox } = element
   return (
-    <p className="mb-1 flex flex-wrap gap-x-2 pr-6 font-mono text-[11px] text-stone-400">
+    <p className="mb-1 flex flex-wrap gap-x-2 pr-6 font-mono text-[11px] text-stone-500">
       <span>{element.type}</span>
       {element.raw_type && <span>raw:{element.raw_type}</span>}
       <span>{element.ocr_source}</span>

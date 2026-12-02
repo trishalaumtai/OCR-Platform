@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next'
-import { SUPPORTED_LANGUAGES, type Language } from '../../i18n/i18n'
+import { setLanguage, SUPPORTED_LANGUAGES, type Language } from '../../i18n/i18n'
 
 /**
  * EN | BM switch in the header. Changes the interface language instantly (no reload) and
@@ -22,9 +22,8 @@ export function LanguageSwitch() {
             key={language}
             type="button"
             lang={language}
-            onClick={() => void i18n.changeLanguage(language)}
+            onClick={() => void setLanguage(language)}
             aria-pressed={selected}
-            aria-label={t(`language.${language}`)}
             title={t(`language.${language}`)}
             className={`focus-visible:outline-brand-500 rounded-full px-2.5 py-1 transition focus-visible:outline-2 focus-visible:outline-offset-1 ${
               selected
@@ -32,7 +31,9 @@ export function LanguageSwitch() {
                 : 'text-stone-500 hover:bg-stone-100 hover:text-stone-800'
             }`}
           >
+            {/* Spoken as "EN (English)": the visible text is part of the name (voice control). */}
             {t(`language.short.${language}`)}
+            <span className="sr-only"> ({t(`language.${language}`)})</span>
           </button>
         )
       })}

@@ -13,10 +13,13 @@ Implemented:
 - Timeout (OCR_REQUEST_TIMEOUT) and connection errors mapped to clear platform errors.
 - Validation of the response against the OcrResult contract.
 
-Not yet implemented (later milestones):
 - Async jobs: the service answers 202 + job handle for PDFs over OCR_SYNC_MAX_PAGES (10)
-  pages. We report that clearly instead of polling ``/ocr/jobs/{job_id}``.
-- Proxying picture crops from ``/media/{job_id}/{filename}``, batch, ``/v1/models``.
+  pages; ``process`` returns that handle as an ``OcrJob`` and ``get_job`` polls
+  ``GET /ocr/jobs/{job_id}`` (contract §2.1/§2.2). Tested against a fake service only.
+- Picture crops: ``fetch_media`` reads ``/media/{job_id}/{filename}`` with the API key, for the
+  platform's media proxy.
+
+Not yet implemented: batch (``/ocr_batch``), ``/v1/models``.
 """
 
 from __future__ import annotations
@@ -28,10 +31,11 @@ from pydantic import ValidationError
 
 from ..config import Settings
 from ..errors import PlatformError
-from ..schemas.ocr_service import JobAccepted, OcrResult
+from ..schemas.ocr_service import JobAccepted, OcrResult, SingleJobStatus
 from ..schemas.platform import MockScenario, ServiceOptions
 from .file_service import ValidatedDocument
-from .ocr_client import OcrRun
+from .media import MAX_MEDIA_BYTES
+from .ocr_client import OcrJob, OcrRun
 
 log = logging.getLogger(__name__)
 
@@ -53,14 +57,8 @@ class LiveOcrClient:
         document: ValidatedDocument,
         options: ServiceOptions,
         mock_scenario: MockScenario | None = None,  # ignored: live mode never serves fixtures
-    ) -> OcrRun:
-        if not self._settings.live_service_configured:
-            raise PlatformError(
-                503,
-                "live_service_not_configured",
-                "Live OCR mode is enabled but OCR_SERVICE_URL is not set. "
-                "Set OCR_SERVICE_URL in backend/.env or switch back to OCR_MOCK_MODE=true.",
-            )
+    ) -> OcrRun | OcrJob:
+        self._require_configured()
 
         params = {
             "describe_pictures": str(options.describe_pictures).lower(),
@@ -92,15 +90,66 @@ class LiveOcrClient:
 
         outcome = self._interpret(response)
         if isinstance(outcome, JobAccepted):
-            # Future: return an OcrJob here (see ocr_client.AsyncOcrClient) instead of failing.
-            raise PlatformError(
-                501,
-                "async_job_not_supported",
-                f"The OCR service queued this document as a background job ({outcome.job_id}), "
-                "which the platform cannot follow yet. Documents over 10 pages are processed this way; "
-                "please try a shorter document for now.",
-            )
+            log.info("OCR service queued a background job", extra={"job_id": outcome.job_id})
+            return OcrJob(job_id=outcome.job_id, status=outcome.status, source="live", simulated=False)
         return OcrRun(result=outcome, source="live", simulated=False)
+
+    def _require_configured(self) -> None:
+        if not self._settings.live_service_configured:
+            raise PlatformError(
+                503,
+                "live_service_not_configured",
+                "Live OCR mode is enabled but OCR_SERVICE_URL is not set. "
+                "Set OCR_SERVICE_URL in backend/.env or switch back to OCR_MOCK_MODE=true.",
+            )
+
+    async def _get(self, path: str) -> httpx.Response:
+        """A short authenticated GET to the service (job status, media)."""
+        self._require_configured()
+        try:
+            async with httpx.AsyncClient(
+                base_url=self._settings.ocr_service_url,
+                timeout=min(self._settings.ocr_request_timeout, 30),
+                transport=self._transport,
+            ) as client:
+                return await client.get(path, headers=self._headers())
+        except httpx.TimeoutException:
+            raise PlatformError(504, "ocr_service_timeout", "The OCR service did not answer in time.")
+        except httpx.RequestError as exc:
+            log.warning("OCR service unreachable", extra={"error": type(exc).__name__})
+            raise PlatformError(503, "ocr_service_unreachable", "Could not connect to the OCR service.")
+
+    async def fetch_media(self, job_id: str, filename: str) -> bytes:
+        response = await self._get(f"/media/{job_id}/{filename}")
+        if response.status_code == 404:
+            raise PlatformError(404, "media_not_found", "This image is no longer available on the OCR service.")
+        if response.status_code != 200:
+            self._raise_for_status(response)
+        if not response.content.startswith(b"\x89PNG") or len(response.content) > MAX_MEDIA_BYTES:
+            raise PlatformError(502, "invalid_ocr_response", "The OCR service returned an unexpected image.")
+        return response.content
+
+    async def get_job(self, job_id: str) -> OcrJob:
+        response = await self._get(f"/ocr/jobs/{job_id}")
+        if response.status_code == 404:
+            # The service keeps jobs in memory: a restart or OCR_JOB_TTL_SECONDS drops them.
+            raise PlatformError(404, "job_not_found", "This processing job no longer exists. Please process the document again.")
+        if response.status_code != 200:
+            self._raise_for_status(response)
+        try:
+            status = SingleJobStatus.model_validate(response.json())
+        except (ValueError, ValidationError):
+            raise PlatformError(502, "invalid_ocr_response", "The OCR service returned an unreadable job status.")
+        if status.status == "done" and status.result is None:
+            raise PlatformError(502, "invalid_ocr_response", "The OCR service finished the job without a result.")
+        return OcrJob(
+            job_id=status.job_id,
+            status=status.status,
+            source="live",
+            simulated=False,
+            result=status.result,
+            error=status.error,
+        )
 
     @staticmethod
     def _detail(response: httpx.Response) -> str:
@@ -130,6 +179,11 @@ class LiveOcrClient:
                 raise PlatformError(
                     502, "invalid_ocr_response", "The OCR service queued the document but returned an unreadable job handle."
                 )
+        self._raise_for_status(response)
+
+    def _raise_for_status(self, response: httpx.Response) -> None:
+        """Turn any non-success answer from the service into the matching PlatformError."""
+        status = response.status_code
         detail = self._detail(response)
         if status in (401, 403):
             # A credentials problem on our side, not the user's: report it as a gateway error.

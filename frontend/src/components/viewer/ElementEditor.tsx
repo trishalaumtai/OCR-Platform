@@ -145,7 +145,7 @@ function EditorActions({ onCancel }: { onCancel: () => void }) {
       >
         <X className="size-3.5" aria-hidden /> {t('common.cancel')}
       </button>
-      <span className="text-xs text-stone-400">{t('correction.shortcuts')}</span>
+      <span className="text-xs text-stone-500">{t('correction.shortcuts')}</span>
     </div>
   )
 }

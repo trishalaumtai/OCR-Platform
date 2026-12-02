@@ -91,6 +91,7 @@ export type MockScenario =
   | 'quality_warnings'
   | 'empty'
   | 'failure'
+  | 'long_document'
 
 /** What the client wants from the document. The backend turns it into OCR settings. */
 export type ExtractionGoal = 'editable_copy' | 'text_only' | 'tables' | 'accessible'
@@ -186,9 +187,9 @@ export interface OcrCapabilities {
 }
 
 /**
- * FUTURE, not returned yet: POST /api/ocr/process with HTTP 202 once the platform supports
- * the OCR service's background jobs (PDFs over 10 pages). The session would show a
- * "queued / running" state and poll `poll_url` until a ProcessDocumentResponse arrives.
+ * HTTP 202 from POST /api/ocr/process (and GET /api/ocr/jobs/{job_id}) while a long document is
+ * processed in the background (PDFs over 10 pages; the "long_document" mock scenario).
+ * services/api.ts polls until a ProcessDocumentResponse arrives.
  * Mirrors ProcessingJobResponse in backend/app/schemas/platform.py.
  */
 export interface ProcessingJobResponse {

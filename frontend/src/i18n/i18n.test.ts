@@ -152,7 +152,6 @@ describe('text from the backend', () => {
       'ocr_service_rejected_document',
       'invalid_ocr_response',
       'live_service_not_configured',
-      'async_job_not_supported',
       'expert_options_disabled',
       'mock_scenario_unavailable',
       'invalid_request',
@@ -171,6 +170,9 @@ describe('text from the backend', () => {
       'timeout',
       'invalid_response',
       'unexpected',
+      // background jobs
+      'job_not_found',
+      'ocr_job_failed',
     ]
     const missing = codes.filter((code) => !i18n.exists(`backend.errors.${code}`, { lng: 'ms' }))
     expect(missing).toEqual([])

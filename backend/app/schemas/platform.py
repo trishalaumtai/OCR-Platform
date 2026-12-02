@@ -42,6 +42,7 @@ class MockScenario(str, Enum):
     quality_warnings = "quality_warnings"
     empty = "empty"
     failure = "failure"
+    long_document = "long_document"
 
 
 class ServiceOptions(BaseModel):
@@ -100,12 +101,11 @@ class ProcessDocumentResponse(BaseModel):
 
 
 class ProcessingJobResponse(BaseModel):
-    """FUTURE (not returned yet): body of ``POST /api/ocr/process`` with HTTP 202 once the platform
-    supports the OCR service's asynchronous jobs (PDFs over OCR_SYNC_MAX_PAGES pages).
+    """HTTP 202 body of ``POST /api/ocr/process`` and ``GET /api/ocr/jobs/{job_id}`` while a long
+    document is still being processed in the background (the OCR service queues PDFs over
+    OCR_SYNC_MAX_PAGES=10 pages; mock mode does the same for the ``long_document`` scenario).
 
-    The frontend would poll ``poll_url`` (a platform route such as ``GET /api/ocr/jobs/{job_id}``)
-    until it answers with a ``ProcessDocumentResponse`` or an error. Defined now so the route,
-    the OcrClient interface and the frontend agree on the shape before it is built.
+    The frontend polls ``poll_url`` until it answers 200 with a ``ProcessDocumentResponse``, or an error.
     """
 
     status: Literal["queued", "running"]

@@ -207,3 +207,17 @@ describe('session reducer: corrections', () => {
     })
   })
 })
+
+describe('session reducer: background jobs', () => {
+  it('tracks the job status only while processing, and clears it afterwards', () => {
+    const processing = run({ type: 'select', file: fileA }, { type: 'start' })
+    const queued = reducer(processing, { type: 'jobProgress', status: 'queued' })
+    expect(queued.jobStatus).toBe('queued')
+    expect(reducer(queued, { type: 'jobProgress', status: 'running' }).jobStatus).toBe('running')
+    expect(reducer(queued, { type: 'succeed', response, goal }).jobStatus).toBeNull()
+    expect(reducer(queued, { type: 'fail', error }).jobStatus).toBeNull()
+    expect(reducer(queued, { type: 'cancelled' }).jobStatus).toBeNull()
+    const idle = run({ type: 'select', file: fileA })
+    expect(reducer(idle, { type: 'jobProgress', status: 'running' })).toBe(idle)
+  })
+})

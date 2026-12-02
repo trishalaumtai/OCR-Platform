@@ -60,6 +60,8 @@ export interface OcrSession {
   edits: ElementEdits
   /** Zero-based page shown on the review page. Reset to 0 for each new result. */
   reviewPage: number
+  /** 'queued' / 'running' while a long document is processed as a background job; else null. */
+  jobStatus: 'queued' | 'running' | null
 
   selectFile: (file: File) => void
   removeFile: () => void

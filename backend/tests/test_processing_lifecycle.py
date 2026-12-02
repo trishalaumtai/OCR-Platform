@@ -137,7 +137,8 @@ def test_mock_mode_makes_zero_external_requests(network_attempts):
     with TestClient(app) as client:
         for scenario in MockScenario:
             response = post(client, mock_scenario=scenario.value)
-            assert response.status_code == (502 if scenario is MockScenario.failure else 200)
+            expected = {MockScenario.failure: 502, MockScenario.long_document: 202}.get(scenario, 200)
+            assert response.status_code == expected
     assert network_attempts == []
 
 

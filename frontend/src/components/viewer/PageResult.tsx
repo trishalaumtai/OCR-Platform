@@ -73,7 +73,7 @@ export function PageResult({
           <span className="text-xs text-stone-500">{t(`quality.${page.quality}.hint`)}</span>
         )}
         {showDetails && page && (
-          <span className="ml-auto font-mono text-[11px] text-stone-400">
+          <span className="ml-auto font-mono text-[11px] text-stone-500">
             quality:{page.quality} · text_layer:{String(page.text_layer_available)} · elements:
             {page.elements.length}
             {page.trimmed && ` · trimmed:${page.trimmed.rule}/${page.trimmed.mode}`}

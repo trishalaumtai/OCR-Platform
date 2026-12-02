@@ -12,18 +12,17 @@ through the explicit ``source``/``simulated`` fields. There is intentionally no
 automatic fallback from live to mock: a failing live service must surface as an
 error, never as a fake-but-plausible result.
 
-Future: asynchronous jobs
--------------------------
+Asynchronous jobs
+-----------------
 The OCR service answers long documents (PDFs over OCR_SYNC_MAX_PAGES=10 pages) with
-``202 {job_id, status: "queued"}`` and expects ``GET /ocr/jobs/{job_id}`` polling.
-The platform does not do this yet (live mode reports ``async_job_not_supported``).
-``OcrJob`` and ``AsyncOcrClient`` below fix the shape of that future work so it can be
-added beside ``process`` without changing the route or the synchronous clients:
+``202 {job_id, status: "queued"}`` and expects ``GET /ocr/jobs/{job_id}`` polling. So ``process``
+returns either a finished ``OcrRun`` or an ``OcrJob`` handle, and ``get_job`` reports on a handle:
 
-    route -> document_processing.submit_document -> AsyncOcrClient.submit   -> 202 ProcessingJobResponse
-    route -> document_processing.get_job_status  -> AsyncOcrClient.get_job  -> 200 result / 202 still running
+    route -> document_processing.process_document -> client.process -> 200 result | 202 job
+    route -> document_processing.get_job_status   -> client.get_job -> 200 result | 202 still running
 
-Nothing implements ``AsyncOcrClient`` yet.
+The mock client does the same for its ``long_document`` scenario, so the whole path can be used
+and tested before the live service is connected.
 """
 
 from __future__ import annotations
@@ -48,22 +47,9 @@ class OcrRun:
     mock_scenario: MockScenario | None = None
 
 
-class OcrClient(Protocol):
-    source: OcrSourceMode
-
-    async def process(
-        self,
-        document: ValidatedDocument,
-        options: ServiceOptions,
-        mock_scenario: MockScenario | None = None,
-    ) -> OcrRun:
-        """Run OCR on one document. ``mock_scenario`` is only honoured by the mock client."""
-        ...
-
-
 @dataclass(frozen=True)
 class OcrJob:
-    """FUTURE: an asynchronous OCR job as the platform sees it.
+    """An asynchronous OCR job as the platform sees it.
 
     ``status`` uses the service's values (queued, running, done, error). ``result`` is set only
     when ``done``; ``error`` only when ``error``.
@@ -77,19 +63,25 @@ class OcrJob:
     error: str | None = None
 
 
-class AsyncOcrClient(OcrClient, Protocol):
-    """FUTURE: an OCR client that can also queue long documents and report on them later.
+class OcrClient(Protocol):
+    source: OcrSourceMode
 
-    Planned for when the platform supports the service's async jobs. A mock implementation
-    would serve a "long document" fixture through the same queued -> running -> done steps.
-    """
-
-    async def submit(self, document: ValidatedDocument, options: ServiceOptions) -> OcrJob:
-        """Queue the document. Returns immediately with status ``queued``."""
+    async def process(
+        self,
+        document: ValidatedDocument,
+        options: ServiceOptions,
+        mock_scenario: MockScenario | None = None,
+    ) -> OcrRun | OcrJob:
+        """Run OCR on one document: a finished result, or a job handle for a long document.
+        ``mock_scenario`` is only honoured by the mock client."""
         ...
 
     async def get_job(self, job_id: str) -> OcrJob:
-        """Current state of a job previously returned by ``submit``."""
+        """Current state of a job returned by ``process``. Raises PlatformError 404 if unknown."""
+        ...
+
+    async def fetch_media(self, job_id: str, filename: str) -> bytes:
+        """A picture crop (PNG) from a result's ``image_url``. Raises PlatformError 404 if missing."""
         ...
 
 

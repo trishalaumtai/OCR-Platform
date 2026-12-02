@@ -7,6 +7,8 @@ import { Alert } from '../common/Alert'
 
 interface ProcessingStatusProps {
   status: Status
+  /** Set while a long document is processed as a background job. */
+  jobStatus?: 'queued' | 'running' | null
   error: ProcessingError | null
   isMock: boolean
   onCancel: () => void
@@ -21,6 +23,7 @@ interface ProcessingStatusProps {
  */
 export function ProcessingStatus({
   status,
+  jobStatus = null,
   error,
   isMock,
   onCancel,
@@ -35,7 +38,15 @@ export function ProcessingStatus({
           <div className="animate-indeterminate from-brand-400 to-brand-500 h-full w-1/3 rounded-full bg-linear-to-r" />
         </div>
         <div className="flex items-start justify-between gap-3 text-xs text-stone-600">
-          <p>{isMock ? t('upload.status.sendingMock') : t('upload.status.sendingLive')}</p>
+          <p>
+            {jobStatus === 'queued'
+              ? t('upload.status.jobQueued')
+              : jobStatus === 'running'
+                ? t('upload.status.jobRunning')
+                : isMock
+                  ? t('upload.status.sendingMock')
+                  : t('upload.status.sendingLive')}
+          </p>
           <button
             type="button"
             onClick={onCancel}

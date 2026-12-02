@@ -26,10 +26,16 @@
     "label": "Interface language",
     "en": "English",
     "ms": "Bahasa Melayu",
-    "short": { "en": "EN", "ms": "BM" }
+    "short": {
+      "en": "EN",
+      "ms": "BM"
+    }
   },
   "shell": {
-    "brand": { "first": "OCR", "second": "Platform" },
+    "brand": {
+      "first": "OCR",
+      "second": "Platform"
+    },
     "nav": {
       "label": "Main",
       "newDocument": "New Document",
@@ -43,7 +49,8 @@
       "title": "Tip for best results",
       "body": "Clear, upright scans or photos taken in good light are read most accurately."
     },
-    "version": "Prototype · v{{version}}"
+    "version": "Prototype · v{{version}}",
+    "skipToContent": "Skip to main content"
   },
   "status": {
     "connecting": "Connecting…",
@@ -97,7 +104,9 @@
       "notRetryable": "Choose a different file or change the settings, then try again.",
       "processedTitle": "This document has been processed",
       "viewResult": "View the result",
-      "processAgainNote": "Processing again replaces the current result."
+      "processAgainNote": "Processing again replaces the current result.",
+      "jobQueued": "This is a long document, so it is processed in the background. Waiting for its turn…",
+      "jobRunning": "Reading the pages in the background. Long documents can take several minutes; keep this tab open."
     },
     "advanced": {
       "title": "Advanced settings",
@@ -220,7 +229,12 @@
     "showRegions": "Show regions",
     "regionColours": "Region colours",
     "mockRegions": "In mock mode the regions come from the sample result, so they will not line up with your document.",
-    "views": { "label": "Result view", "document": "Document", "text": "Text", "tables": "Tables" },
+    "views": {
+      "label": "Result view",
+      "document": "Document",
+      "text": "Text",
+      "tables": "Tables"
+    },
     "technicalDetails": "Technical details",
     "rawNote": "Raw data is exactly what the OCR returned, without your corrections.",
     "rawPage": "Raw data for page {{page}} (JSON)",
@@ -270,12 +284,18 @@
     }
   },
   "quality": {
-    "ok": { "label": "Looks good", "hint": "This page was read cleanly." },
+    "ok": {
+      "label": "Looks good",
+      "hint": "This page was read cleanly."
+    },
     "review": {
       "label": "Please check",
       "hint": "Something on this page may be missing or wrong. Compare it with the original."
     },
-    "empty": { "label": "No text found", "hint": "No text could be found on this page." }
+    "empty": {
+      "label": "No text found",
+      "hint": "No text could be found on this page."
+    }
   },
   "ocrWarnings": {
     "picturesFailed_one": "One image could not be described automatically.",
@@ -315,12 +335,13 @@
     "noDescription": "No description could be made for this image.",
     "notRequested": "Image descriptions were not requested. Choose “Accessible version” to get them.",
     "textInImage": "Text in the image: ",
-    "cropSaved": "A copy of this image was saved by the OCR service; showing it here is not connected yet.",
     "flagCutOff": "This part may be cut off",
     "flagCheck": "Please check this text against the original",
     "boxLabel": "{{type}}: {{snippet}}. Show in the result.",
     "boxLabelEmpty": "{{type}}. Show in the result.",
-    "boxTitle": "{{type}}: click to find it in the result"
+    "boxTitle": "{{type}}: click to find it in the result",
+    "imageAlt": "Image from the document",
+    "imageUnavailable": "The image itself could not be loaded."
   },
   "correction": {
     "badge": "Corrected by you",
@@ -355,16 +376,44 @@
     "includes_other": "Includes your {{count}} corrections.",
     "asShown": "Exports the OCR result as shown.",
     "simulatedNote": "Simulated result: file names end in “-simulated”.",
-    "planned": "Word and Excel formats are planned.",
+    "planned": "Excel format is planned.",
     "downloaded": "Downloaded {{file}}",
     "noText": "No text was found",
     "noTables": "No tables to export",
     "formats": {
-      "txt": { "label": "Plain text (.txt)", "hint": "All text, no formatting" },
-      "md": { "label": "Markdown (.md)", "hint": "Text with headings and tables" },
-      "csv": { "label": "Tables (.csv)", "hint": "Opens in Excel or Google Sheets" },
-      "json": { "label": "Full data (.json)", "hint": "Everything, including your corrections" }
-    }
+      "txt": {
+        "label": "Plain text (.txt)",
+        "hint": "All text, no formatting"
+      },
+      "md": {
+        "label": "Markdown (.md)",
+        "hint": "Text with headings and tables"
+      },
+      "csv": {
+        "label": "Tables (.csv)",
+        "hint": "Opens in Excel or Google Sheets"
+      },
+      "json": {
+        "label": "Full data (.json)",
+        "hint": "Everything, including your corrections"
+      },
+      "docx": {
+        "label": "Word (.docx)",
+        "hint": "Editable, with headings, tables and images"
+      },
+      "pdf": {
+        "label": "Searchable PDF (.pdf)",
+        "hint": "Your original pages, with text you can search and copy"
+      }
+    },
+    "noOriginal": "The original file is no longer available",
+    "noPdfForFormat": "Not available for TIFF images yet",
+    "preparing": "Preparing…",
+    "failed": "The file could not be created. Please try again.",
+    "failedEncrypted": "This PDF is password-protected, so a searchable copy cannot be made.",
+    "imageMissing": "[Image not available]",
+    "docxSimulatedNote": "Simulated OCR result (mock mode): this is sample data, not text read from your document.",
+    "pdfSimulatedNote": "Simulated OCR text (mock mode): sample data, not read from this document."
   },
   "assistant": {
     "title": "AI Assistant",

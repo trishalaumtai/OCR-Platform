@@ -1,0 +1,699 @@
+{
+  "document_name": "sample-long-handbook.pdf",
+  "page_count": 12,
+  "mode_used": "auto",
+  "job_id": "mock-long-0001",
+  "pages": [
+    {
+      "page_number": 0,
+      "text_layer_available": false,
+      "trimmed": null,
+      "quality": "ok",
+      "elements": [
+        {
+          "type": "Title",
+          "text": "Community Library Handbook",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.05,
+            "xmax": 0.92,
+            "ymax": 0.1
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Section-header",
+          "text": "1. Introduction",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.12,
+            "xmax": 0.92,
+            "ymax": 0.16
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "This section of the sample handbook describes introduction. It is synthetic text used to demonstrate how the platform follows a long document that the OCR service processes as a background job.",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.18,
+            "xmax": 0.92,
+            "ymax": 0.3
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "Page 1 of 12.",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.92,
+            "xmax": 0.92,
+            "ymax": 0.95
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": "Page-footer",
+          "truncated": false
+        }
+      ]
+    },
+    {
+      "page_number": 1,
+      "text_layer_available": false,
+      "trimmed": null,
+      "quality": "ok",
+      "elements": [
+        {
+          "type": "Section-header",
+          "text": "2. Library hours",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.12,
+            "xmax": 0.92,
+            "ymax": 0.16
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "This section of the sample handbook describes library hours. It is synthetic text used to demonstrate how the platform follows a long document that the OCR service processes as a background job.",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.18,
+            "xmax": 0.92,
+            "ymax": 0.3
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "Page 2 of 12.",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.92,
+            "xmax": 0.92,
+            "ymax": 0.95
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": "Page-footer",
+          "truncated": false
+        }
+      ]
+    },
+    {
+      "page_number": 2,
+      "text_layer_available": false,
+      "trimmed": null,
+      "quality": "ok",
+      "elements": [
+        {
+          "type": "Section-header",
+          "text": "3. Membership",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.12,
+            "xmax": 0.92,
+            "ymax": 0.16
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "This section of the sample handbook describes membership. It is synthetic text used to demonstrate how the platform follows a long document that the OCR service processes as a background job.",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.18,
+            "xmax": 0.92,
+            "ymax": 0.3
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "Page 3 of 12.",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.92,
+            "xmax": 0.92,
+            "ymax": 0.95
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": "Page-footer",
+          "truncated": false
+        }
+      ]
+    },
+    {
+      "page_number": 3,
+      "text_layer_available": false,
+      "trimmed": null,
+      "quality": "ok",
+      "elements": [
+        {
+          "type": "Section-header",
+          "text": "4. Borrowing rules",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.12,
+            "xmax": 0.92,
+            "ymax": 0.16
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "This section of the sample handbook describes borrowing rules. It is synthetic text used to demonstrate how the platform follows a long document that the OCR service processes as a background job.",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.18,
+            "xmax": 0.92,
+            "ymax": 0.3
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "Page 4 of 12.",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.92,
+            "xmax": 0.92,
+            "ymax": 0.95
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": "Page-footer",
+          "truncated": false
+        }
+      ]
+    },
+    {
+      "page_number": 4,
+      "text_layer_available": false,
+      "trimmed": null,
+      "quality": "ok",
+      "elements": [
+        {
+          "type": "Section-header",
+          "text": "5. Renewals",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.12,
+            "xmax": 0.92,
+            "ymax": 0.16
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "This section of the sample handbook describes renewals. It is synthetic text used to demonstrate how the platform follows a long document that the OCR service processes as a background job.",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.18,
+            "xmax": 0.92,
+            "ymax": 0.3
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "Page 5 of 12.",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.92,
+            "xmax": 0.92,
+            "ymax": 0.95
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": "Page-footer",
+          "truncated": false
+        }
+      ]
+    },
+    {
+      "page_number": 5,
+      "text_layer_available": false,
+      "trimmed": null,
+      "quality": "ok",
+      "elements": [
+        {
+          "type": "Section-header",
+          "text": "6. Late returns",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.12,
+            "xmax": 0.92,
+            "ymax": 0.16
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "This section of the sample handbook describes late returns. It is synthetic text used to demonstrate how the platform follows a long document that the OCR service processes as a background job.",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.18,
+            "xmax": 0.92,
+            "ymax": 0.3
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "Page 6 of 12.",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.92,
+            "xmax": 0.92,
+            "ymax": 0.95
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": "Page-footer",
+          "truncated": false
+        }
+      ]
+    },
+    {
+      "page_number": 6,
+      "text_layer_available": false,
+      "trimmed": null,
+      "quality": "ok",
+      "elements": [
+        {
+          "type": "Section-header",
+          "text": "7. Reading rooms",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.12,
+            "xmax": 0.92,
+            "ymax": 0.16
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "This section of the sample handbook describes reading rooms. It is synthetic text used to demonstrate how the platform follows a long document that the OCR service processes as a background job.",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.18,
+            "xmax": 0.92,
+            "ymax": 0.3
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "Page 7 of 12.",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.92,
+            "xmax": 0.92,
+            "ymax": 0.95
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": "Page-footer",
+          "truncated": false
+        }
+      ]
+    },
+    {
+      "page_number": 7,
+      "text_layer_available": false,
+      "trimmed": null,
+      "quality": "ok",
+      "elements": [
+        {
+          "type": "Section-header",
+          "text": "8. Children's corner",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.12,
+            "xmax": 0.92,
+            "ymax": 0.16
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "This section of the sample handbook describes children's corner. It is synthetic text used to demonstrate how the platform follows a long document that the OCR service processes as a background job.",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.18,
+            "xmax": 0.92,
+            "ymax": 0.3
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "Page 8 of 12.",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.92,
+            "xmax": 0.92,
+            "ymax": 0.95
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": "Page-footer",
+          "truncated": false
+        }
+      ]
+    },
+    {
+      "page_number": 8,
+      "text_layer_available": false,
+      "trimmed": null,
+      "quality": "ok",
+      "elements": [
+        {
+          "type": "Section-header",
+          "text": "9. Digital resources",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.12,
+            "xmax": 0.92,
+            "ymax": 0.16
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "This section of the sample handbook describes digital resources. It is synthetic text used to demonstrate how the platform follows a long document that the OCR service processes as a background job.",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.18,
+            "xmax": 0.92,
+            "ymax": 0.3
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "Page 9 of 12.",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.92,
+            "xmax": 0.92,
+            "ymax": 0.95
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": "Page-footer",
+          "truncated": false
+        }
+      ]
+    },
+    {
+      "page_number": 9,
+      "text_layer_available": false,
+      "trimmed": null,
+      "quality": "ok",
+      "elements": [
+        {
+          "type": "Section-header",
+          "text": "10. Events",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.12,
+            "xmax": 0.92,
+            "ymax": 0.16
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "This section of the sample handbook describes events. It is synthetic text used to demonstrate how the platform follows a long document that the OCR service processes as a background job.",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.18,
+            "xmax": 0.92,
+            "ymax": 0.3
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "Page 10 of 12.",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.92,
+            "xmax": 0.92,
+            "ymax": 0.95
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": "Page-footer",
+          "truncated": false
+        }
+      ]
+    },
+    {
+      "page_number": 10,
+      "text_layer_available": false,
+      "trimmed": null,
+      "quality": "ok",
+      "elements": [
+        {
+          "type": "Section-header",
+          "text": "11. Volunteering",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.12,
+            "xmax": 0.92,
+            "ymax": 0.16
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "This section of the sample handbook describes volunteering. It is synthetic text used to demonstrate how the platform follows a long document that the OCR service processes as a background job.",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.18,
+            "xmax": 0.92,
+            "ymax": 0.3
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "Page 11 of 12.",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.92,
+            "xmax": 0.92,
+            "ymax": 0.95
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": "Page-footer",
+          "truncated": false
+        }
+      ]
+    },
+    {
+      "page_number": 11,
+      "text_layer_available": false,
+      "trimmed": null,
+      "quality": "ok",
+      "elements": [
+        {
+          "type": "Section-header",
+          "text": "12. Contact us",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.12,
+            "xmax": 0.92,
+            "ymax": 0.16
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "This section of the sample handbook describes contact us. It is synthetic text used to demonstrate how the platform follows a long document that the OCR service processes as a background job.",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.18,
+            "xmax": 0.92,
+            "ymax": 0.3
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "Page 12 of 12.",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.92,
+            "xmax": 0.92,
+            "ymax": 0.95
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": "Page-footer",
+          "truncated": false
+        }
+      ]
+    }
+  ],
+  "parser": "mtai/member-parse",
+  "parser_version": "mock-fixture@00000000",
+  "warnings": []
+}

@@ -83,6 +83,10 @@ export function OcrSessionProvider({ children }: { children: ReactNode }) {
         {
           signal: controller.signal,
           timeoutMs: processTimeoutMs(capabilities.processing_timeout_seconds),
+          onJobStatus: (jobStatus) => {
+            if (inFlight.current === controller)
+              dispatch({ type: 'jobProgress', status: jobStatus })
+          },
         },
       )
       // Cancelled (or the file replaced) while waiting: drop the late answer.

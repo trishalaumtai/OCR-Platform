@@ -183,6 +183,7 @@ export function UploadPage() {
                 )}
                 <ProcessingStatus
                   status={status}
+                  jobStatus={session.jobStatus}
                   error={error}
                   isMock={capabilities.ocr_mode === 'mock'}
                   onCancel={session.cancel}

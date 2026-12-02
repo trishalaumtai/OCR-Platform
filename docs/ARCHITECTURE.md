@@ -247,10 +247,9 @@ Refresh: everything is in memory, so a refresh starts a new session (the review 
 browser warning appears if the user tries to leave while a request is running. Documents and results
 are never stored in `localStorage`.
 
-**Future job IDs:** an async OCR job would add a `jobId` to the session and `queued`/`running`
-statuses between `processing` and `completed`; the reducer is where that transition goes. The
-response already carries `status: "completed"`, and `ProcessingJobResponse` (`types/ocr.ts`) is the
-agreed shape of the future `202` reply, so the frontend can tell the two apart.
+**Background jobs:** while a long document is processed in the background the status stays
+`processing` and `jobStatus` (`queued` / `running`) says which step it is at; the upload page shows
+"waiting for its turn" / "reading the pages in the background". See §5.10.
 
 ### 5.6 Reviewing the result (`pages/ReviewPage.tsx`)
 
@@ -285,7 +284,7 @@ the file has fewer pages than the result (always possible in mock mode), the pre
 | Caption | Italic text |
 | Table | `DataTable` from `utils/latexTable.ts`; short rows are padded so columns line up; "Show original table data" reveals the LaTeX. Tables the parser does not trust (merged cells) are shown as source with a note |
 | Formula | A readable Unicode version from `utils/formula.ts` (fractions, roots, powers, Greek letters, common operators; unknown commands left as written) plus "Show formula source (LaTeX)". No math library: KaTeX can replace it if exports need typeset maths |
-| Picture | A placeholder card with the service's description, any text inside the image, and a note that a crop exists. It never invents content: with no description it says whether descriptions were not requested (goal) or could not be made |
+| Picture | The crop image (through the backend's media proxy, §5.10; a striped placeholder in mock mode), then the service's description and any text inside the image. It never invents content: with no description it says whether descriptions were not requested (goal) or could not be made |
 
 All text is rendered by React (escaped); nothing from the OCR result is inserted as HTML.
 Gentle flags: "This part may be cut off" (`truncated`) and "Please check this text against the
@@ -365,18 +364,51 @@ result; nothing is sent to the backend, and no new dependency was needed.
 | Markdown | `#`/`##` headings, list items as `-`, captions in italics, tables as GitHub tables (pipes escaped), complex tables as a `latex` code block, formulas as `$$...$$`, pictures as `> **Image**: description`; pages separated by `---` |
 | CSV | Every table that could be read as a grid. One table as-is; several one under another, each with a "Table N (page P): caption" title row. RFC 4180 quoting, UTF-8 byte-order mark for Excel, and cells starting with `= + - @` prefixed with `'` (unless they are plain numbers) so a spreadsheet never runs them as formulas |
 | JSON | `export_version`, `exported_at`, `document`, `simulated`, `source`, `mock_scenario`, `goal`, `corrected`, `corrections: [{page, element_index, type, original, edited}]` and `result` (the reviewed result in the OCR contract shape). The audit trail keeps every original |
+| Word (.docx) | `utils/docxExport.ts` (`docx` library, loaded on demand). Title / Heading 1, Word bullets for list items, real Word tables (header row), formulas in readable form, pictures embedded from the media proxy with their description, small grey page headers/footers; each OCR page starts a new Word page. Mock results open with a "simulated" notice |
+| Searchable PDF | `utils/searchablePdf.ts` (`pdf-lib`, loaded on demand). PDF uploads keep their original pages untouched and get an invisible text layer (render mode 3) placed in each block's box; pages with `text_layer_available` are skipped. JPG/PNG become one page each (BMP/WebP converted to PNG first); TIFF is unavailable. Standard PDF font (WinAnsi): other characters are simplified or replaced. Mock results get a visible "Simulated OCR text" strip on every page |
 
 File names: `<upload name>-ocr.<ext>`, or `<upload name>-ocr-simulated.<ext>` for mock results, so a
 sample result cannot be mistaken for a real reading once it leaves the platform. Formats with nothing
 to export are disabled with the reason ("No tables to export"). The first of the goal's
 `export_formats` that the platform supports is marked *Recommended* (Editable copy and Accessible
-version → Markdown, Just the text → TXT, Tables → CSV). The Tables view also offers **Download CSV**
+version → Word, Just the text → TXT, Tables → CSV). The Tables view also offers **Download CSV**
 per table. On phones the menu opens as a sheet along the bottom of the screen.
 
-**Why client-side.** Every format above is a pure function of data the browser already has, so a
-backend round trip would add an endpoint and a second upload of the result, and nothing else. The
-planned searchable PDF and DOCX exports (§8) follow the same approach, with lazy-loaded libraries.
-Only real picture images need the backend, because the crops sit behind the service's API key.
+**Why client-side.** Every format above is built from data the browser already has (the result,
+and for the PDF the original file), so a backend round trip would add an endpoint and a second upload,
+and nothing else. Only the picture images come from the backend, because the crops sit behind the
+service's API key. Word and PDF libraries are separate chunks loaded on first use (the main bundle
+does not grow); `vite.config.ts` pre-bundles them in development so first use does not reload the page.
+
+### 5.10 Long documents and pictures (backend)
+
+**Background jobs.** The OCR service answers PDFs over 10 pages with `202 {job_id, status: "queued"}`
+and expects `GET /ocr/jobs/{job_id}` polling. `OcrClient.process` therefore returns either an `OcrRun`
+(finished) or an `OcrJob` (handle), and `OcrClient.get_job` reports on a handle:
+
+```
+POST /api/ocr/process ─▶ process_document ─▶ client.process ─▶ OcrRun ─▶ 200 ProcessDocumentResponse
+                                                            └▶ OcrJob ─▶ JobRegistry.add ─▶ 202 ProcessingJobResponse
+GET /api/ocr/jobs/{id} ─▶ get_job_status ─▶ JobRegistry.get (404 if unknown) ─▶ client.get_job
+                          queued/running ─▶ 202 · done ─▶ 200 (built from the registry record) · error ─▶ 502 ocr_job_failed
+```
+
+- Live: `LiveOcrClient` returns the service's 202 as an `OcrJob` and `get_job` reads `/ocr/jobs/{id}`
+  (`SingleJobStatus`); 404 → `job_not_found` (the service keeps jobs in memory).
+- Mock: the `long_document` scenario (12-page fixture) is queued for the first quarter of
+  `OCR_MOCK_JOB_SECONDS`, running until it elapses, then done.
+- `JobRegistry` (in memory, bounded, 6 h TTL) keeps, per job, the goal, options and file details for
+  the final response. Only jobs started through this platform can be polled; other ids are never
+  forwarded to the service.
+- Frontend: `services/api.ts` polls every 1.5 s (`onJobStatus` → session `jobStatus`); the upload
+  timeout stops applying once the job is accepted; Cancel aborts polling; polling gives up after 35 min.
+
+**Picture proxy.** `GET /api/ocr/media/{job_id}/{filename}` (`routes/ocr.py`, `services/media.py`):
+only `picture_N.png` names and ids of results this platform returned (`JobRegistry.knows_result`);
+live mode fetches `{OCR_SERVICE_URL}/media/...` with the key and checks it is a PNG under 20 MB; mock
+mode returns a generated striped placeholder. Responses are `image/png`, `nosniff`, privately cached,
+and carry `X-Simulated`. The frontend maps a result's `image_url` to this route (`utils/media.ts`,
+which ignores anything else, so a result can never make the browser load an arbitrary URL).
 
 ### 5.8 Interface language (English / Bahasa Melayu)
 
@@ -531,11 +563,11 @@ panel on open and back to the launcher on close.
 
 | Future feature | Where it plugs in |
 |---|---|
-| Async jobs (`202` + `GET /ocr/jobs/{id}`) | **Interfaces defined (Day 3), nothing implemented.** Backend: `AsyncOcrClient` protocol (`submit`, `get_job`) and `OcrJob` in `services/ocr_client.py`; `JobAccepted`/`SingleJobStatus` mirror the service in `schemas/ocr_service.py`; `ProcessingJobResponse` (`status: queued/running`, `job_id`, `poll_url`) in `schemas/platform.py`. `LiveOcrClient._interpret` already returns the parsed `JobAccepted` for a `202`; `process` turns it into `501 async_job_not_supported` for now. To build: a mock "long document" client, `document_processing.submit_document`/`get_job_status`, route `GET /api/ocr/jobs/{id}`, and `queued`/`running` statuses in the session reducer |
+| Async jobs (`202` + `GET /ocr/jobs/{id}`) | **Built (§5.10)**, mock and live; live tested against a fake service only. Later: webhook instead of polling, persistence across backend restarts |
 | Bounding boxes on the preview | **Built** (read-only, §5.6). Later: drag-to-edit together with manual correction |
-| Picture crops | Backend proxy route for `/media/{job_id}/{file}` (keeps the API key server-side) |
+| Picture crops | **Built (§5.10)**: proxy route, review page images, Word embedding |
 | Batch | `POST /api/ocr/batch` → service `/ocr_batch` |
-| Export | **TXT, Markdown, CSV and JSON built (Day 5, client-side, §5.7).** Planned for Week 2, also client-side: **searchable PDF** (`pdf-lib`: invisible text over the original pages, placed by block bboxes; pages with a text layer skipped; TIFF needs a backend version) and **DOCX** (`docx`; pictures as placeholders until the crop proxy exists). XLSX later. See DEVELOPMENT_LOG Day 5 "Recommended Week 2 tasks" |
+| Export | **TXT, Markdown, CSV, JSON, Word and searchable PDF built (§5.7).** Later: XLSX; a Unicode font for non-Latin scripts in the PDF; word-level boxes for exact PDF selection (needs the service); TIFF via the backend |
 | Forms, checkboxes, language selection | Only once the OCR service supports them; then as new goals or options in `processing_policy` |
 | Manual correction | **Text correction built (Day 5, §5.7).** Later: move/resize regions, change an element's type, add or delete elements, add table rows/columns, keep corrections across refreshes (sessionStorage or a backend store) |
 | History | Optional SQLite store; currently in-memory only |

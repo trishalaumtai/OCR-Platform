@@ -39,6 +39,8 @@ class Settings(BaseSettings):
     ocr_service_api_key: SecretStr = SecretStr("")
     ocr_request_timeout: float = Field(default=120, gt=0)
     ocr_mock_delay_seconds: float = Field(default=0.8, ge=0)
+    # Mock "long document" scenario: total seconds from queued to done (the first quarter is "queued").
+    ocr_mock_job_seconds: float = Field(default=4, ge=0)
 
     max_upload_mb: int = Field(default=100, gt=0)
 
