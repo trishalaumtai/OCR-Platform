@@ -161,6 +161,7 @@ export interface HealthResponse {
   ocr_mode: IntegrationMode
   live_service_configured: boolean
   live_service_auth_configured: boolean
+  ocr_service?: 'not_checked' | 'ready' | 'degraded' | 'unreachable'
 }
 
 export interface MockScenarioInfo {

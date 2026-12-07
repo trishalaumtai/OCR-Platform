@@ -123,6 +123,8 @@ class HealthResponse(BaseModel):
     ocr_mode: OcrSourceMode
     live_service_configured: bool
     live_service_auth_configured: bool
+    # Live mode only: what the OCR service's own /health says ("not_checked" in mock mode).
+    ocr_service: Literal["not_checked", "ready", "degraded", "unreachable"] = "not_checked"
 
 
 class GoalInfo(BaseModel):
