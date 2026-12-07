@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import time
+
+import httpx
 from fastapi import APIRouter, Depends
 
 from .. import __version__
@@ -9,11 +12,34 @@ from ..schemas.platform import HealthResponse
 
 router = APIRouter(tags=["health"])
 
+_PROBE_TTL_SECONDS = 10.0
+_probe_cache: dict[str, tuple[float, str]] = {}
+
+
+async def probe_ocr_service(settings: Settings, transport: httpx.AsyncBaseTransport | None = None) -> str:
+    """The OCR service's own ``GET /health`` (no key needed): ready, degraded or unreachable.
+    Cached for a few seconds so a page polling /api/health cannot flood the service."""
+    if settings.ocr_mock_mode or not settings.live_service_configured:
+        return "not_checked"
+    cached = _probe_cache.get(settings.ocr_service_url)
+    if cached and time.monotonic() - cached[0] < _PROBE_TTL_SECONDS:
+        return cached[1]
+    try:
+        async with httpx.AsyncClient(base_url=settings.ocr_service_url, timeout=3, transport=transport) as client:
+            response = await client.get("/health")
+        state = "unreachable"
+        if response.status_code == 200:
+            state = "ready" if response.json().get("status") == "ok" else "degraded"
+    except (httpx.RequestError, ValueError):
+        state = "unreachable"
+    _probe_cache[settings.ocr_service_url] = (time.monotonic(), state)
+    return state
+
 
 @router.get("/health", response_model=HealthResponse, summary="Platform backend health")
 async def health(settings: Settings = Depends(get_settings)) -> HealthResponse:
-    """Reports whether this backend is up and how it is configured. It does not contact the OCR service
-    and never includes the URL or API key, only whether they are set."""
+    """Reports whether this backend is up and how it is configured. In live mode it also asks the OCR service
+    whether it is up (its public /health). It never includes the URL or API key, only whether they are set."""
     return HealthResponse(
         status="ok",
         service=settings.app_name,
@@ -22,4 +48,5 @@ async def health(settings: Settings = Depends(get_settings)) -> HealthResponse:
         ocr_mode=settings.ocr_mode,
         live_service_configured=settings.live_service_configured,
         live_service_auth_configured=settings.api_key_configured,
+        ocr_service=await probe_ocr_service(settings),
     )

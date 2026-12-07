@@ -13,7 +13,11 @@ def test_health_reports_mock_mode(client):
     assert body["live_service_auth_configured"] is False
 
 
-def test_health_never_exposes_url_or_key():
+def test_health_never_exposes_url_or_key(monkeypatch):
+    async def fake_probe(settings, transport=None):
+        return "ready"
+
+    monkeypatch.setattr("app.routes.health.probe_ocr_service", fake_probe)
     settings = make_settings(
         ocr_mock_mode=False, ocr_service_url="http://ocr.internal:8088", ocr_service_api_key="super-secret-key"
     )
@@ -42,3 +46,27 @@ def test_cors_allows_only_configured_origin(client):
 def test_secret_is_hidden_in_settings_repr():
     settings = make_settings(ocr_service_api_key="super-secret-key")
     assert "super-secret-key" not in repr(settings)
+
+
+def test_probe_reports_ready_degraded_and_unreachable():
+    import asyncio
+    import httpx
+    from app.routes import health as h
+
+    def run(handler):
+        h._probe_cache.clear()
+        s = make_settings(ocr_mock_mode=False, ocr_service_url="http://ocr.internal:8088")
+        return asyncio.run(h.probe_ocr_service(s, httpx.MockTransport(handler)))
+
+    assert run(lambda r: httpx.Response(200, json={"status": "ok"})) == "ready"
+    assert run(lambda r: httpx.Response(200, json={"status": "degraded"})) == "degraded"
+    assert run(lambda r: httpx.Response(500)) == "unreachable"
+
+    def boom(r):
+        raise httpx.ConnectError("down")
+
+    assert run(boom) == "unreachable"
+
+
+def test_probe_is_skipped_in_mock_mode(client):
+    assert client.get("/api/health").json()["ocr_service"] == "not_checked"
