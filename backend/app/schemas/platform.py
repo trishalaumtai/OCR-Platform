@@ -89,6 +89,8 @@ class ProcessDocumentResponse(BaseModel):
 
     # Always "completed" here. Lets the frontend tell a finished result from a future job handle.
     status: Literal["completed"] = "completed"
+    # The platform job id, needed to delete the stored result later (DELETE /api/ocr/jobs/{job_id}).
+    job_id: str
     source: OcrSourceMode
     simulated: bool
     notice: str | None = None

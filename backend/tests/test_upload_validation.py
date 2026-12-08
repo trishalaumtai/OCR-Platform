@@ -75,7 +75,8 @@ def test_damaged_files_are_rejected(client, filename, data):
 
 @pytest.mark.parametrize("fmt", list(SAMPLE_BYTES))
 def test_sample_files_pass_structure_checks(fmt):
-    assert structure_problem(fmt, SAMPLE_BYTES[fmt]) is None
+    data = SAMPLE_BYTES[fmt]
+    assert structure_problem(fmt, data, len(data), has_objects=b"obj" in data) is None
 
 
 def test_mismatched_content_message_is_readable(client):

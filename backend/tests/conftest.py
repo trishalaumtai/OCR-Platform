@@ -1,5 +1,10 @@
 from __future__ import annotations
 
+import shutil
+import tempfile
+import uuid
+from pathlib import Path
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -16,10 +21,29 @@ SAMPLE_BYTES = {
     "webp": b"RIFF\x24\x00\x00\x00WEBPVP8 " + b"\x00" * 32,
 }
 
+# Every test app writes its stored files here; each app gets its own throwaway SQLite
+# database inside it, so tests stay isolated without touching real backend/data.
+TEST_DATA_DIR = Path(tempfile.gettempdir()) / "ocr-platform-test-data"
+
+
+def pytest_sessionfinish(session, exitstatus):  # noqa: ANN001
+    shutil.rmtree(TEST_DATA_DIR, ignore_errors=True)
+
 
 def make_settings(**overrides) -> Settings:
-    """Settings that ignore any real backend/.env file, so tests are reproducible."""
-    values = {"ocr_mock_mode": True, "ocr_mock_delay_seconds": 0, **overrides}
+    """Settings that ignore any real backend/.env file, so tests are reproducible.
+
+    Each call gets a fresh SQLite database URL; pass ``data_dir``/``database_url`` to override.
+    """
+    TEST_DATA_DIR.mkdir(parents=True, exist_ok=True)
+    values = {
+        "ocr_mock_mode": True,
+        "ocr_mock_delay_seconds": 0,
+        "data_dir": TEST_DATA_DIR,
+        "database_url": f"sqlite+aiosqlite:///{TEST_DATA_DIR / (uuid.uuid4().hex + '.db')}",
+        "sweeper_interval_seconds": 3600,  # sweeps run explicitly in the tests that need them
+        **overrides,
+    }
     return Settings(_env_file=None, **values)
 
 

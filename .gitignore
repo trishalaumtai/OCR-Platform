@@ -11,6 +11,10 @@ __pycache__/
 .coverage
 htmlcov/
 
+# Runtime storage (SQLite database + stored documents live under backend/data/)
+backend/data/
+
+
 # Node / Vite
 node_modules/
 dist/

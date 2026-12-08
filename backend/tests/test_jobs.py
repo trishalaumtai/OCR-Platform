@@ -10,7 +10,6 @@ from fastapi.testclient import TestClient
 
 from app.main import create_app
 from app.schemas.platform import MockScenario
-from app.services.document_processing import JobRecord, JobRegistry
 from app.services.live_ocr import LiveOcrClient
 from app.services.mock_ocr import SCENARIOS, MockOcrClient, load_fixture_json
 
@@ -86,16 +85,8 @@ def test_long_document_fixture_is_contract_valid():
     assert data["page_count"] == 12 and len(data["pages"]) == 12
 
 
-def test_registry_is_bounded_and_expires():
-    clock = Clock()
-    registry = JobRegistry(max_jobs=2, ttl_seconds=60, clock=clock)
-    record = JobRecord(goal="text_only", options=None, expert_overrides_used=False, uploaded_file=None,  # type: ignore[arg-type]
-                       mock_scenario=None, created=clock.now)
-    for job_id in ("a", "b", "c"):
-        registry.add(job_id, record)
-    assert registry.get("a") is None and registry.get("c") is not None
-    clock.now += 61
-    assert registry.get("c") is None
+# The old in-memory JobRegistry (bounded, TTL-based) is replaced by the database:
+# expiry, soft-delete and purge behaviour is covered in tests/test_persistence.py.
 
 
 # ── Live mode against a fake OCR service ────────────────────────────────────
@@ -135,7 +126,8 @@ def test_live_202_is_followed_until_done():
         started = post(client)
         assert started.status_code == 202
         job = started.json()
-        assert job["job_id"] == "svc-job-1" and job["simulated"] is False
+        # The job id is the platform's own (opaque) id; the service job id stays internal.
+        assert job["simulated"] is False
         assert client.get(job["poll_url"]).json()["status"] == "running"
         done = client.get(job["poll_url"])
     assert done.status_code == 200

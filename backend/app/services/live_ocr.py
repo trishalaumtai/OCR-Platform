@@ -71,22 +71,23 @@ class LiveOcrClient:
         if options.engine is not None:
             params["engine"] = options.engine.value
         # The canonical type of the detected content, not whatever the browser claimed.
-        files = {"document": (document.filename, document.data, document.media_type)}
-
-        try:
-            async with httpx.AsyncClient(
-                base_url=self._settings.ocr_service_url,
-                timeout=self._settings.ocr_request_timeout,
-                transport=self._transport,
-            ) as client:
-                response = await client.post("/ocr", params=params, files=files, headers=self._headers())
-        except httpx.TimeoutException:
-            raise PlatformError(
-                504, "ocr_service_timeout", f"The OCR service did not answer within {self._settings.ocr_request_timeout:g} seconds."
-            )
-        except httpx.RequestError as exc:
-            log.warning("OCR service unreachable", extra={"error": type(exc).__name__})
-            raise PlatformError(503, "ocr_service_unreachable", "Could not connect to the OCR service.")
+        # The document is streamed from disk; httpx reads the handle during the request.
+        with document.open_content() as handle:
+            files = {"document": (document.filename, handle, document.media_type)}
+            try:
+                async with httpx.AsyncClient(
+                    base_url=self._settings.ocr_service_url,
+                    timeout=self._settings.ocr_request_timeout,
+                    transport=self._transport,
+                ) as client:
+                    response = await client.post("/ocr", params=params, files=files, headers=self._headers())
+            except httpx.TimeoutException:
+                raise PlatformError(
+                    504, "ocr_service_timeout", f"The OCR service did not answer within {self._settings.ocr_request_timeout:g} seconds."
+                )
+            except httpx.RequestError as exc:
+                log.warning("OCR service unreachable", extra={"error": type(exc).__name__})
+                raise PlatformError(503, "ocr_service_unreachable", "Could not connect to the OCR service.")
 
         outcome = self._interpret(response)
         if isinstance(outcome, JobAccepted):

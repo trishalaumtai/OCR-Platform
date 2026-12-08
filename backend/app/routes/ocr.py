@@ -1,10 +1,15 @@
 from __future__ import annotations
 
+import uuid
+from pathlib import Path as FsPath
+
 from fastapi import APIRouter, Depends, File, Form, Path, Response, UploadFile
 from fastapi.responses import Response as RawResponse
+from pydantic import BaseModel
 
 from ..config import Settings
-from ..dependencies import get_job_registry, get_ocr_client, get_settings
+from ..db.repository import FileDraft, UserRepository
+from ..dependencies import get_current_user, get_file_store, get_ocr_client, get_repository, get_settings
 from ..errors import PlatformError
 from ..schemas.ocr_service import Engine, Mode
 from ..schemas.platform import (
@@ -15,12 +20,13 @@ from ..schemas.platform import (
     ProcessDocumentResponse,
     ProcessingJobResponse,
 )
-from ..services.document_processing import JobRegistry, get_job_status, process_document
+from ..services.document_processing import get_job_status, process_document
 from ..services.file_service import SUPPORTED_EXTENSIONS, validate_upload
 from ..services.media import FILENAME_PATTERN, JOB_ID_PATTERN
 from ..services.mock_ocr import scenario_catalogue
 from ..services.ocr_client import OcrClient
 from ..services.processing_policy import DEFAULT_GOAL, goal_catalogue
+from ..storage.files import FileStore
 
 router = APIRouter(prefix="/ocr", tags=["ocr"])
 
@@ -35,6 +41,13 @@ _ERROR_RESPONSES = {
     503: {"description": "Live mode without OCR_SERVICE_URL, or the service is unreachable"},
     504: {"description": "The OCR service timed out"},
 }
+
+
+class DeletedJobResponse(BaseModel):
+    """The job was soft-deleted; it stays recoverable for the grace window (see docs/DATABASE.md)."""
+
+    status: str = "deleted"
+    job_id: str
 
 
 @router.get("/options", response_model=OcrCapabilities, summary="Upload form options")
@@ -71,14 +84,17 @@ async def process(
     include_crops: bool | None = Form(None, description="Expert only"),
     settings: Settings = Depends(get_settings),
     ocr_client: OcrClient = Depends(get_ocr_client),
-    registry: JobRegistry = Depends(get_job_registry),
+    repository: UserRepository = Depends(get_repository),
+    file_store: FileStore = Depends(get_file_store),
+    user=Depends(get_current_user),  # noqa: ANN001
     response: Response = None,  # type: ignore[assignment]  (injected by FastAPI)
 ) -> ProcessDocumentResponse | ProcessingJobResponse:
     """Validate the options, then the upload, decide the OCR options from the goal, and run the OCR
     integration layer.
 
     Order matters: option problems are cheap to detect and are reported before the (possibly large)
-    upload is read, and nothing reaches the OCR client until both are valid.
+    upload is read, and nothing reaches the OCR client until both are valid. The upload is streamed
+    to DATA_DIR while it is validated and stays there under the retention window.
 
     In mock mode the response is a predefined sample (``simulated: true``), not a recognition of this file.
     Long documents answer HTTP 202 with a job to poll (``GET /api/ocr/jobs/{job_id}``).
@@ -100,13 +116,28 @@ async def process(
             "Mock scenarios are a development tool and are not available on this server "
             "(they need OCR_MOCK_MODE=true and APP_ENV=development).",
         )
-    # 2. The file itself.
-    validated = await validate_upload(document, settings.max_upload_bytes)
-    # 3. OCR (mock or live, chosen at startup).
-    outcome = await process_document(ocr_client, validated, goal, overrides, mock_scenario, registry)
+    # 2. The file itself: streamed to disk, validated on the way in.
+    validated = await validate_upload(document, settings.max_upload_bytes, file_store)
+    file = _file_draft(validated, file_store)
+    # 3. OCR (mock or live, chosen at startup), with the job persisted in the repository.
+    outcome = await process_document(
+        ocr_client, validated, goal, repository, user.id, overrides=overrides, mock_scenario=mock_scenario, file=file
+    )
     if isinstance(outcome, ProcessingJobResponse):
         response.status_code = 202
     return outcome
+
+
+def _file_draft(validated, file_store: FileStore) -> FileDraft:  # noqa: ANN001
+    """Metadata for the stored upload, for the files table. The bytes stay on disk."""
+    relative = FsPath(validated.storage_path).relative_to(file_store.root).as_posix()
+    return FileDraft(
+        id=uuid.uuid4(),
+        kind="upload",
+        sha256=validated.sha256,
+        size_bytes=validated.size_bytes,
+        storage_path=relative,
+    )
 
 
 @router.get(
@@ -114,7 +145,7 @@ async def process(
     response_model=ProcessDocumentResponse | ProcessingJobResponse,
     responses={
         202: {"model": ProcessingJobResponse, "description": "Still queued or running; poll again"},
-        404: {"description": "Unknown or expired job (the service keeps jobs in memory)"},
+        404: {"description": "Unknown, expired, deleted job, or not started through this platform"},
         502: {"description": "The OCR service could not finish the document"},
     },
     summary="Status of a background job",
@@ -122,14 +153,38 @@ async def process(
 async def job_status(
     job_id: str = Path(pattern=r"^[A-Za-z0-9_-]{1,100}$"),
     ocr_client: OcrClient = Depends(get_ocr_client),
-    registry: JobRegistry = Depends(get_job_registry),
+    repository: UserRepository = Depends(get_repository),
+    user=Depends(get_current_user),  # noqa: ANN001
     response: Response = None,  # type: ignore[assignment]
 ) -> ProcessDocumentResponse | ProcessingJobResponse:
     """200 with the finished result, 202 while the job is queued or running, or an error."""
-    outcome = await get_job_status(ocr_client, registry, job_id)
+    outcome = await get_job_status(ocr_client, repository, job_id, user_id=user.id)
     if isinstance(outcome, ProcessingJobResponse):
         response.status_code = 202
     return outcome
+
+
+@router.delete(
+    "/jobs/{job_id}",
+    response_model=DeletedJobResponse,
+    responses={
+        404: {"description": "Unknown, expired or already deleted job, or not owned by this user"},
+    },
+    summary="Delete a stored document and its result",
+)
+async def delete_job(
+    job_id: str = Path(pattern=r"^[A-Za-z0-9_-]{1,100}$"),
+    repository: UserRepository = Depends(get_repository),
+    user=Depends(get_current_user),  # noqa: ANN001
+) -> DeletedJobResponse:
+    """Soft-delete the job the user owns: it disappears from all queries immediately, the sweeper
+    purges it (rows and stored file) once the delete grace window has passed, so an accidental
+    deletion is still recoverable by an operator. Deleting another user's job answers 404."""
+    deleted = await repository.soft_delete_job(job_id, user.id)
+    if not deleted:
+        # Already deleted, unknown, expired, or someone else's job: never say which.
+        raise PlatformError(404, "job_not_found", "This processing job no longer exists. Please process the document again.")
+    return DeletedJobResponse(status="deleted", job_id=job_id)
 
 
 @router.get(
@@ -146,12 +201,13 @@ async def media(
     filename: str = Path(pattern=FILENAME_PATTERN),
     settings: Settings = Depends(get_settings),
     ocr_client: OcrClient = Depends(get_ocr_client),
-    registry: JobRegistry = Depends(get_job_registry),
+    repository: UserRepository = Depends(get_repository),
+    user=Depends(get_current_user),  # noqa: ANN001
 ) -> RawResponse:
     """Proxies ``/media/{job_id}/{filename}`` from the OCR service with the platform's API key, so
-    the key never reaches the browser. Only for results this platform returned. In mock mode every
-    picture is the same striped placeholder (the sample results have no real images)."""
-    if not registry.knows_result(job_id):
+    the key never reaches the browser. Only for results this platform returned to this user. In
+    mock mode every picture is the same striped placeholder (the sample results have no real images)."""
+    if not await repository.find_by_service_job(job_id, owner_id=user.id):
         raise PlatformError(404, "media_not_found", "This image is not available.")
     data = await ocr_client.fetch_media(job_id, filename)
     return RawResponse(

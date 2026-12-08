@@ -5,6 +5,9 @@ pydantic>=2.7,<3
 pydantic-settings>=2.3,<3
 httpx>=0.28,<1          # HTTP client for the live OCR service adapter
 python-multipart>=0.0.9 # required by FastAPI to parse multipart file uploads
+sqlalchemy>=2.0,<3      # async ORM over the repository layer (docs/DATABASE.md)
+aiosqlite>=0.20,<1      # async SQLite driver; swap via DATABASE_URL for PostgreSQL later
+alembic>=1.13,<2        # schema migrations (backend/alembic/)
 
 # tests only
 pytest>=8,<10
