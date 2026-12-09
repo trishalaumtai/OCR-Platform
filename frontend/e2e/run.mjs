@@ -13,6 +13,7 @@ const SUITES = [
   'language-assistant',
   'jobs-and-pictures',
   'export-files',
+  'documents',
   'accessibility',
 ]
 const wanted = process.argv.slice(2)

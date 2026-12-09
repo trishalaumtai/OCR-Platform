@@ -80,4 +80,7 @@ export const responseOf = (result: OcrResult, simulated = true): ProcessDocument
     detected_format: 'pdf',
   },
   result,
+  job_id: 'job-1',
+  corrections: {},
+  expires_at: '2026-01-02T12:00:00.000000Z',
 })

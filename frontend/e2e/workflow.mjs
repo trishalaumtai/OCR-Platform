@@ -147,26 +147,19 @@ check(
   !t.includes('CORRECTED TITLE E2E') && !t.includes('You have made'),
 )
 
-// ── Process again with corrections asks first ───────────────────────────────
+// ── Corrections are saved with the document, so processing again loses nothing ──
 await editFirst('KEEP ME')
+check('save: corrections saved to the server', await waitText('Saved.', 4000))
 await clickByText('a', 'Back to upload')
 await waitText('Process again')
-dialogMode = 'dismiss'
 const dialogCount = dialogs.length
 await clickByText('button', 'Process again')
-await wait(400)
-check(
-  'confirm: Process again asks before discarding corrections',
-  dialogs.length === dialogCount + 1,
-)
-check(
-  'confirm: dismiss keeps us on upload',
-  await page.evaluate(() => location.pathname === '/upload'),
-)
-await clickByText('a', 'View')
-await wait(400)
-check('confirm: corrections kept after dismiss', (await text()).includes('KEEP ME'))
-dialogMode = 'accept'
+await page
+  .waitForFunction(() => location.pathname.startsWith('/review/'), { timeout: 15000 })
+  .catch(() => null)
+await wait(500)
+check('save: Process again does not ask once corrections are saved', dialogs.length === dialogCount)
+check('save: the new result starts without corrections', !(await text()).includes('KEEP ME'))
 
 // ── Another file: tables ────────────────────────────────────────────────────
 check(
@@ -221,7 +214,7 @@ check('failure: stays on upload', await page.evaluate(() => location.pathname ==
 await setScenario('standard')
 const retried = await clickByText('button', 'Try again')
 const reviewed = await page
-  .waitForFunction(() => location.pathname === '/review', { timeout: 10000 })
+  .waitForFunction(() => location.pathname.startsWith('/review/'), { timeout: 10000 })
   .then(() => true)
   .catch(() => false)
 check('failure: retry succeeds', retried && reviewed)

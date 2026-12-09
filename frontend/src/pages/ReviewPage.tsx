@@ -6,11 +6,12 @@ import {
   FileSearch,
   LoaderCircle,
   PencilLine,
+  Trash2,
   Undo2,
 } from 'lucide-react'
-import { useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
-import { Link } from 'react-router'
+import { Link, Navigate, useNavigate, useParams } from 'react-router'
 import { Alert } from '../components/common/Alert'
 import { PRIMARY_BUTTON, SECONDARY_BUTTON } from '../components/common/buttonStyles'
 import { PageHeader } from '../components/common/PageHeader'
@@ -29,8 +30,10 @@ import { WarningsList } from '../components/viewer/WarningsList'
 import { useOcrSession } from '../context/ocrSessionContext'
 import { useOcrCapabilities } from '../hooks/useOcrCapabilities'
 import { backendText, errorText, goalLabel } from '../i18n/i18n'
+import { ApiError } from '../services/api'
 import type { ResultView } from '../types/ocr'
 import { applyEdits } from '../utils/edits'
+import { formatDateTime } from '../utils/format'
 import { pageAt, pagesNeedingAttention, sortWarnings, totalPages } from '../utils/resultPages'
 
 const VIEWS: { id: ResultView }[] = [{ id: 'document' }, { id: 'text' }, { id: 'tables' }]
@@ -47,11 +50,20 @@ const VIEWS: { id: ResultView }[] = [{ id: 'document' }, { id: 'text' }, { id: '
  *
  * Corrections: the reviewer can correct any text block. Corrections live in the session (`edits`)
  * and are applied to a separate "reviewed" copy of the result, which every view and export uses;
- * the original OCR output is never changed.
+ * the original OCR output is never changed. They are saved to the server with the document.
+ *
+ * The URL names the document (`/review/{job_id}`), so a reload or a link from My documents opens
+ * the stored result; plain `/review` shows the current document.
  */
 export function ReviewPage() {
   const { file, status, error, response } = useOcrSession()
+  const { jobId } = useParams()
   const { t, i18n } = useTranslation()
+
+  if (jobId && response?.job_id !== jobId && status !== 'processing') {
+    return <StoredDocumentLoader key={jobId} jobId={jobId} />
+  }
+  if (!jobId && response) return <Navigate to={`/review/${response.job_id}`} replace />
 
   if (!response) {
     if (status === 'processing') {
@@ -88,13 +100,57 @@ export function ReviewPage() {
   }
 
   // Keyed by response so the chosen view and details toggle reset for each new result.
-  return <ReviewResult key={response.result.job_id + response.uploaded_file.filename} />
+  return <ReviewResult key={response.job_id} />
+}
+
+/** Opens a stored document named in the URL (after a reload, or from My documents). */
+function StoredDocumentLoader({ jobId }: { jobId: string }) {
+  const { openDocument } = useOcrSession()
+  const { capabilities, error: capabilitiesError } = useOcrCapabilities()
+  const { t, i18n } = useTranslation()
+  const [failure, setFailure] = useState<ApiError | 'unknown' | null>(null)
+  // Wait for the goals (for the goal's name and default view), unless they cannot be loaded.
+  const ready = capabilities !== null || capabilitiesError !== null
+
+  useEffect(() => {
+    if (!ready) return
+    const controller = new AbortController()
+    openDocument(jobId, capabilities, controller.signal).catch((err: unknown) => {
+      if (!controller.signal.aborted) setFailure(err instanceof ApiError ? err : 'unknown')
+    })
+    return () => controller.abort()
+  }, [jobId, ready, capabilities, openDocument])
+
+  if (failure) {
+    const gone = failure !== 'unknown' && failure.code === 'job_not_found'
+    return (
+      <EmptyState
+        icon={<FileSearch className="size-10 text-stone-300" aria-hidden />}
+        title={gone ? t('review.goneTitle') : t('review.loadFailed')}
+        action="new"
+      >
+        {gone
+          ? t('review.goneBody')
+          : failure === 'unknown'
+            ? t('review.loadFailedBody')
+            : errorText(t, i18n.language, failure)}
+      </EmptyState>
+    )
+  }
+  return (
+    <div className="flex h-full items-center justify-center p-16" role="status">
+      <LoaderCircle className="text-brand-500 size-8 animate-spin" aria-hidden />
+      <span className="sr-only">{t('review.loading')}</span>
+    </div>
+  )
 }
 
 function ReviewResult() {
   const {
     file,
     response,
+    correctionsSync,
+    deleteDocument,
     responseGoal: goal,
     edits,
     editElement,
@@ -104,7 +160,10 @@ function ReviewResult() {
     setReviewPage,
   } = useOcrSession()
   const { t, i18n } = useTranslation()
+  const navigate = useNavigate()
   const { capabilities } = useOcrCapabilities()
+  const [deleting, setDeleting] = useState(false)
+  const [deleteFailed, setDeleteFailed] = useState(false)
   const [view, setView] = useState<ResultView>(goal?.result_view ?? 'document')
   const [showDetails, setShowDetails] = useState(false)
   const [showBoxes, setShowBoxes] = useState(true)
@@ -125,6 +184,23 @@ function ReviewResult() {
   const attention = pagesNeedingAttention(result, warnings)
   const attentionSet = new Set(attention)
   const statusOf = (index: number): PageStatus => pageAt(result, index)?.quality ?? 'missing'
+
+  async function handleDelete() {
+    if (
+      !response ||
+      !window.confirm(t('documents.deleteConfirm', { name: response.uploaded_file.filename }))
+    )
+      return
+    setDeleting(true)
+    setDeleteFailed(false)
+    try {
+      await deleteDocument(response.job_id)
+      navigate('/documents', { replace: true })
+    } catch {
+      setDeleteFailed(true)
+      setDeleting(false)
+    }
+  }
 
   // Changing page clears the selection: element numbers are per page.
   const goToPage = (index: number) => {
@@ -157,9 +233,30 @@ function ReviewResult() {
               file={file}
               goalFormats={goal?.export_formats ?? []}
             />
+            <button
+              type="button"
+              onClick={handleDelete}
+              disabled={deleting}
+              className={`${SECONDARY_BUTTON} hover:border-red-200 hover:text-red-700`}
+            >
+              <Trash2 className="size-4" aria-hidden /> {t('documents.delete')}
+            </button>
           </div>
         }
       />
+
+      <p className="-mt-3 text-xs text-stone-600">
+        {response.expires_at &&
+          t('documents.expiresOn', {
+            date: formatDateTime(response.expires_at, i18n.language),
+          })}
+      </p>
+
+      {deleteFailed && (
+        <Alert variant="error" title={t('documents.deleteFailed')}>
+          {t('documents.deleteFailedBody')}
+        </Alert>
+      )}
 
       {response.simulated && (
         <Alert variant="simulated" title={t('review.simulatedTitle')}>
@@ -197,7 +294,10 @@ function ReviewResult() {
               count={editCount}
               values={{ count: editCount }}
               components={{ strong: <strong /> }}
-            />
+            />{' '}
+            <span className={correctionsSync === 'failed' ? 'font-semibold text-red-700' : ''}>
+              {t(`review.sync.${correctionsSync}`)}
+            </span>
           </span>
           <button
             type="button"

@@ -85,8 +85,8 @@ def test_long_document_fixture_is_contract_valid():
     assert data["page_count"] == 12 and len(data["pages"]) == 12
 
 
-# The old in-memory JobRegistry (bounded, TTL-based) is replaced by the database:
-# expiry, soft-delete and purge behaviour is covered in tests/test_persistence.py.
+# Storage, expiry, deletion, the background poller and the sweeper are covered in
+# tests/test_persistence.py.
 
 
 # ── Live mode against a fake OCR service ────────────────────────────────────

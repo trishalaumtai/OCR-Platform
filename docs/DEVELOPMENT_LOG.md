@@ -994,3 +994,66 @@ Going live remains configuration only (`OCR_SERVICE_URL`, `OCR_SERVICE_API_KEY`,
 Paths now ready for the first live run: short documents, long documents (background jobs) and picture
 crops. Suggested first live checks: a 2-page and a 12-page synthetic PDF, one image with a picture
 (Accessible version), then the searchable PDF of each to see how the block boxes line up.
+
+---
+
+## Week 2: stored documents (technical advice item 2)
+
+**Request.** Supervisor's technical advice, item 2: *"Nothing is stored… Use a database (SQLite is
+enough to start) plus file storage, owned per user, with automatic deletion (for example 24 h) and a
+delete button."* The supervisor asked for the database to hold objects rather than tables ("not
+tabular"). A first version from another assistant (branch `feature/persistent-storage`:
+SQLAlchemy, aiosqlite, Alembic, relational tables, `X-User-Id` header) was merged into `main` and then
+reworked; the branch is to be deleted.
+
+### What changed from the branch, and why
+
+| Branch | Now | Why |
+|---|---|---|
+| Relational tables via SQLAlchemy + Alembic migrations | One SQLite table, **one JSON document per job** (`body` with `CHECK(json_valid)`), expression indexes | Supervisor wants object-style storage; a job is read and written whole |
+| aiosqlite (needs greenlet; missing from `requirements.txt`, so a fresh install failed) | Stdlib `sqlite3` via `asyncio.to_thread`, one short connection per call | No extra dependencies; fixed two tests that hung on cross-event-loop connections |
+| Owner from an `X-User-Id` header | Anonymous HttpOnly session cookie, owner = hash of it | A header can be set to anyone's id; a cookie the page cannot read cannot be forged that way |
+| Results of long documents fetched only while the browser polls | Background poller (15 s) stores results even if the tab is closed; fails jobs past the service's 1 h TTL or interrupted by a restart | The service forgets jobs after an hour |
+| Soft delete with a grace period | Immediate hard delete of the row and the file | "Delete" should mean deleted |
+| Sweeper | Also removes orphaned files and partial uploads, then checkpoints the WAL | Keeps the 24 h promise after crashes and in the WAL file |
+| Missing: list, original file, corrections | `GET /ocr/jobs`, `GET /ocr/jobs/{id}/file`, `PUT /ocr/jobs/{id}/corrections` | Needed for My documents, a refresh-safe review page and saved corrections |
+
+Removed: `backend/app/db/`, `backend/alembic/`, `alembic.ini`, `services/reconciliation.py`;
+`sqlalchemy`, `aiosqlite`, `alembic` from `requirements.txt`. New: `storage/documents.py`,
+`services/job_poller.py`, `docs/DATABASE.md`.
+
+### Frontend
+
+- Every request sends the session cookie (`credentials: 'include'`, also for Word picture fetches).
+- The review page address names the document (`/review/{job_id}`); a reload brings back the result,
+  the original file and the corrections. Deleted or expired links say *This document is no longer
+  available*.
+- **My documents** (sidebar, replacing the "History – Soon" placeholder): file, upload time, size,
+  status, deletion time, **Open**, **Delete** (with confirmation). Refreshes while a document is processing.
+- **Delete** on the review page; *Deleted automatically on …* under the title.
+- Corrections are saved 0.7 s after each change (*Saved.* / *Saving…* / *Not saved yet*), flushed with
+  `keepalive` on page hide. Process again / Replace / Remove ask only if the latest corrections did not save.
+- All new text in English and Bahasa Melayu.
+
+### Tests
+
+| Check | Result |
+|---|---|
+| Backend `pytest` | **245 passed** (`tests/test_persistence.py` rewritten, 28 tests: one JSON document per job and WAL, owner scoping, conditional complete/fail, corrections rules, expiry hiding and taking, list without results, hostile values, cookie flags, two browsers isolated, header cannot claim documents, malformed cookie replaced, reload, file download headers, corrections save/validate, immediate delete incl. file and row, expiry on every endpoint, pictures per owner, poller stores a result with no browser / records failure / gives up after the TTL / fails interrupted requests, sweeper deletes expired jobs and files / orphans / partial uploads but keeps referenced and fresh files) |
+| Frontend `npm test` | **181 passed** in 18 files (new: stored-document API calls, credentials, reducer open/forget) |
+| lint, typecheck, format:check, build | Clean |
+| `npm run e2e` (headless Chrome, mock OCR, mock assistant) | **194/194**: workflow 56, language-assistant 46, jobs-and-pictures 19, export-files 19, **documents 19 (new)**, accessibility 35 |
+
+The new `documents` walkthrough: process → correct → *Saved.* → reload (same URL, result, correction
+and preview back) → My documents → Open → a second browser context sees no documents and cannot open
+the link → Delete → empty list → old link says it is gone. Existing walkthroughs were updated for the
+`/review/{id}` address, the saved-corrections behaviour, and the CORS credentials header in faked
+assistant replies. One accessibility issue in the new expiry line (grey too light) was fixed.
+
+### Not done / next
+
+- Safari walkthrough not re-run (`npm run e2e:safari`; only the URL check changed).
+- Not yet run against the live OCR service with storage on.
+- The remote `feature/persistent-storage` branch still needs deleting (from the account with write access).
+- Later: real user accounts instead of the anonymous cookie; a shared database and object storage if
+  the backend runs as several processes; encryption at rest is left to the server's disk.

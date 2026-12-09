@@ -53,7 +53,7 @@ export function pngSize(bytes: Uint8Array): { width: number; height: number } | 
 
 async function fetchImage(url: string): Promise<Uint8Array | null> {
   try {
-    const response = await fetch(url)
+    const response = await fetch(url, { credentials: 'include' })
     return response.ok ? new Uint8Array(await response.arrayBuffer()) : null
   } catch {
     return null

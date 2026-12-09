@@ -248,10 +248,14 @@ image clean-up) and the same original bytes are what gets sent for processing.
     nothing to export are greyed out. The JSON file lists every correction next to the original OCR
     text. Simulated results are saved as `name-ocr-simulated.ext` so they are never mistaken for a
     real reading. The Tables view also has **Download CSV** for each table.
-11. **Back to upload** keeps your file, settings, result and corrections. Processing again or choosing a
-    different file asks first if you have corrections, because they belong to the current result.
-    Everything is kept in memory only: refreshing the browser starts a new, empty session (the browser
-    warns you first if you have corrections).
+11. **Corrections are saved** with the document a moment after each change ("Saved."). The page
+    address names the document (`/review/<id>`), so a reload brings back the result, the original file
+    and your corrections.
+12. **My documents** (sidebar) lists everything processed in this browser, with when each will be
+    deleted. **Open** returns to a result; **Delete** (also on the review page) removes the document,
+    its result and corrections at once. Everything is deleted automatically **24 hours after upload**.
+    Documents belong to this browser (an anonymous session cookie); another browser cannot see them.
+    Details: [docs/DATABASE.md](docs/DATABASE.md).
 
 From the command line:
 
@@ -272,7 +276,9 @@ ocr-platform/
 │   │   ├── dependencies.py      shared settings / OCR client for routes
 │   │   ├── routes/              health.py, ocr.py  (thin HTTP handlers)
 │   │   ├── services/            file_service.py, processing_policy.py, document_processing.py,
-│   │   │                        ocr_client.py, mock_ocr.py, live_ocr.py
+│   │   │                        ocr_client.py, mock_ocr.py, live_ocr.py, identity.py (session
+│   │   │                        cookie), job_poller.py, retention.py (24 h sweeper)
+│   │   ├── storage/             documents.py (SQLite, one JSON document per job), files.py
 │   │   ├── schemas/             ocr_service.py (service contract), platform.py (our API)
 │   │   └── mocks/fixtures/      8 synthetic JSON responses
 │   ├── tests/                   pytest suite
@@ -281,21 +287,23 @@ ocr-platform/
 ├── frontend/
 │   ├── src/
 │   │   ├── components/          common/, layout/, upload/, viewer/
-│   │   ├── pages/               UploadPage.tsx, ReviewPage.tsx
+│   │   ├── pages/               UploadPage.tsx, ReviewPage.tsx, DocumentsPage.tsx
 │   │   ├── hooks/               health polling, capabilities, object URLs, PDF loading, drag and drop
-│   │   ├── context/             in-memory session: file, settings, status, result (+ reducer)
+│   │   ├── context/             current session: file, settings, status, result (+ reducer, corrections sync)
 │   │   ├── lib/pdf.ts           lazy PDF.js loader (worker bundled locally)
 │   │   ├── services/api.ts      the only module that calls the backend
 │   │   ├── types/ocr.ts         TypeScript mirror of the API contract
 │   │   └── utils/               formatting, file validation, zoom maths (+ *.test.ts)
 │   └── .env.example
-└── docs/                        ARCHITECTURE.md, API_INTEGRATION.md, DEVELOPMENT_LOG.md
+└── docs/                        ARCHITECTURE.md, API_INTEGRATION.md, DATABASE.md, DEVELOPMENT_LOG.md
 ```
 
 ## Known limitations
 
 - Mock mode only: the real OCR service has not been connected (by design, until the supervisor provides it).
-- Results live in memory: a browser refresh clears the current document and result.
+- Stored documents use one SQLite file and a local folder (`backend/data`), for one backend process;
+  they are not encrypted at rest, and the owner is an anonymous browser session, not an account
+  (see docs/DATABASE.md).
 - Review page: formulas are shown in a readable plain-text form, not typeset; regions are read-only.
   In mock mode every picture is the same striped placeholder (the sample results have no real images).
 - TIFF previews work only in Safari; other browsers show a file card instead.
@@ -303,10 +311,10 @@ ocr-platform/
   backend's checks. The preview warns about these; the real OCR service will reject them.
 - Background jobs (PDFs over 10 pages) and the picture proxy are tested against a fake OCR service
   only; they have not run against the real one yet. Cancel stops the platform waiting, but the OCR
-  service may still finish the job. Jobs are kept in memory (a backend restart forgets them).
+  service may still finish the job; its result then appears in My documents.
 - Live mode without `OCR_SERVICE_URL`: the backend starts and logs a warning, and every processing
   request fails with `503 live_service_not_configured`. It never falls back to mock data.
-- Corrections are kept in browser memory only (no saving, no history, single user). Export to keep them.
+- Corrections are saved per document, without a change history (one current version).
 - Corrections change text only: regions cannot be moved, elements cannot be added, removed or
   re-typed, and table editing cannot add or remove rows or columns. Pictures cannot be corrected.
 - Export: no Excel (.xlsx) yet. Formulas are LaTeX source in Markdown and readable text in TXT and

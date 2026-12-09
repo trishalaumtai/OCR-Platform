@@ -1,7 +1,7 @@
 import {
   FilePlus2,
   FileSearch,
-  History,
+  FolderOpen,
   Lightbulb,
   ScanText,
   Settings,
@@ -20,7 +20,7 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
   { label: 'newDocument', icon: FilePlus2, to: '/upload' },
   { label: 'review', icon: FileSearch, to: '/review' },
-  { label: 'history', icon: History },
+  { label: 'documents', icon: FolderOpen, to: '/documents' },
   { label: 'settings', icon: Settings },
 ]
 

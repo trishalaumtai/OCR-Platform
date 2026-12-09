@@ -65,6 +65,32 @@ class FileStore:
     def exists(self, storage_path: str) -> bool:
         return (self.root / storage_path).is_file()
 
+    def path_of(self, storage_path: str) -> Path | None:
+        """The absolute path of a stored file, if it exists inside DATA_DIR."""
+        path = (self.root / storage_path).resolve()
+        try:
+            path.relative_to(self.root.resolve())
+        except ValueError:
+            return None
+        return path if path.is_file() else None
+
+    def remove_stale(self, *, keep: set[str], files_older_than: float, incoming_older_than: float, now: float) -> int:
+        """Safety net for the retention promise: delete stored files no job refers to any more
+        (e.g. a crash between deleting a job and removing its file) once they are older than
+        ``files_older_than`` seconds, and abandoned partial uploads older than ``incoming_older_than``.
+        Returns how many files were removed."""
+        removed = 0
+        for path in self.files.glob("*/*") if self.files.exists() else []:
+            relative = path.relative_to(self.root).as_posix()
+            if relative not in keep and path.is_file() and now - path.stat().st_mtime > files_older_than:
+                path.unlink(missing_ok=True)
+                removed += 1
+        for path in self.incoming.glob("*.part") if self.incoming.exists() else []:
+            if now - path.stat().st_mtime > incoming_older_than:
+                path.unlink(missing_ok=True)
+                removed += 1
+        return removed
+
 
 def is_uuid_hex(value: str) -> bool:
     try:

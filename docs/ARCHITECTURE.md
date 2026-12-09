@@ -243,9 +243,11 @@ replaces it). Opening the review page while processing shows "Still processing",
 shows the error, and with no result shows an empty state. Leaving the upload page does not cancel a
 request; its result still arrives in the session.
 
-Refresh: everything is in memory, so a refresh starts a new session (the review page says so). A
-browser warning appears if the user tries to leave while a request is running. Documents and results
-are never stored in `localStorage`.
+Refresh: the backend stores every processed document (§5.11), and the review page's address names
+it (`/review/{job_id}`), so a refresh reloads the result, the original file (`GET
+/api/ocr/jobs/{id}/file`) and the saved corrections. A browser warning appears if the user tries to
+leave while a request is running or corrections failed to save. Nothing is stored in `localStorage`
+except the language.
 
 **Background jobs:** while a long document is processed in the background the status stays
 `processing` and `jobStatus` (`queued` / `running`) says which step it is at; the upload page shows
@@ -351,9 +353,11 @@ cancels. A corrected block shows *Corrected by you*, **Undo correction**, and **
 (the original rendered the same way as the block). A banner above the result counts the corrections and
 offers **Undo all corrections** (with a confirmation).
 
-**Not losing corrections.** They are in memory only, like the rest of the session. The browser warns
-before a refresh or tab close while corrections exist (`beforeunload`, as during processing), and the
-upload page asks before **Process again**, **Replace** or **Remove** would discard them.
+**Not losing corrections.** The provider saves them to the backend 0.7 s after the last change
+(`PUT /api/ocr/jobs/{id}/corrections`, the whole map; only the latest save may report its outcome) and
+sends any unsaved change with `keepalive` when the page is hidden. The banner says *Saved.*,
+*Saving…* or *Not saved yet*. The browser warns before leaving, and the upload page asks before
+**Process again**, **Replace** or **Remove**, only while the latest corrections are not saved.
 
 **Export** (`utils/exportResult.ts`, `ExportMenu.tsx`). Built entirely in the browser from the reviewed
 result; nothing is sent to the backend, and no new dependency was needed.
@@ -397,9 +401,9 @@ GET /api/ocr/jobs/{id} ─▶ get_job_status ─▶ JobRegistry.get (404 if unkn
   (`SingleJobStatus`); 404 → `job_not_found` (the service keeps jobs in memory).
 - Mock: the `long_document` scenario (12-page fixture) is queued for the first quarter of
   `OCR_MOCK_JOB_SECONDS`, running until it elapses, then done.
-- `JobRegistry` (in memory, bounded, 6 h TTL) keeps, per job, the goal, options and file details for
-  the final response. Only jobs started through this platform can be polled; other ids are never
-  forwarded to the service.
+- The job document in the store (§5.11) keeps the goal, options, file details and the service's job
+  id. Only jobs started through this platform (and this session) can be polled; other ids are never
+  forwarded to the service. The background poller stores the result even when no browser is polling.
 - Frontend: `services/api.ts` polls every 1.5 s (`onJobStatus` → session `jobStatus`); the upload
   timeout stops applying once the job is accepted; Cancel aborts polling; polling gives up after 35 min.
 
@@ -409,6 +413,24 @@ live mode fetches `{OCR_SERVICE_URL}/media/...` with the key and checks it is a 
 mode returns a generated striped placeholder. Responses are `image/png`, `nosniff`, privately cached,
 and carry `X-Simulated`. The frontend maps a result's `image_url` to this route (`utils/media.ts`,
 which ignores anything else, so a result can never make the browser load an arbitrary URL).
+
+### 5.11 Stored documents (backend `storage/`, frontend `DocumentsPage.tsx`)
+
+Full description: [DATABASE.md](DATABASE.md). In short:
+
+- `storage/documents.py`: `DocumentStore`, one SQLite file in WAL mode with **one JSON document per job**
+  (`documents(id, body)`, expression indexes on owner, status, expiry and result job id). Plain
+  `sqlite3` through `asyncio.to_thread`; conditional `json_set` updates, so the browser's poll and the
+  background poller can race safely. `storage/files.py`: the upload, streamed to `DATA_DIR/files/`.
+- `services/identity.py`: an anonymous HttpOnly session cookie; the owner is a hash of it. Every query
+  is scoped to the owner; another user's job is a `404`.
+- `services/job_poller.py` (15 s) finishes or fails processing jobs; `services/retention.py` (5 min)
+  deletes jobs and files 24 h after upload, orphaned files and partial uploads, then checkpoints the WAL.
+- Endpoints: `GET /ocr/jobs`, `GET /ocr/jobs/{id}`, `GET /ocr/jobs/{id}/file`,
+  `PUT /ocr/jobs/{id}/corrections`, `DELETE /ocr/jobs/{id}` (immediate, no recovery).
+- Frontend: `/review/{job_id}` opens a stored document (`openDocument` in the session provider);
+  **My documents** (`/documents`) lists, opens and deletes them, refreshing every 5 s while one is
+  processing; the review page has **Delete** and shows the deletion time.
 
 ### 5.8 Interface language (English / Bahasa Melayu)
 
@@ -499,7 +521,8 @@ panel on open and back to the launcher on close.
 - `services/api.ts`: the only code that calls `fetch`. Converts network failures, timeouts, error
   bodies and malformed responses into an `ApiError` with a human-readable message.
 - `types/ocr.ts`: TypeScript mirror of the backend schemas.
-- `context/`: the in-memory session (§5.5).
+- `context/`: the current session and corrections sync (§5.5, §5.11).
+- `pages/DocumentsPage.tsx`: My documents (§5.11).
 - `hooks/`: `useBackendHealth` (polls `/api/health` every 15 s), `useOcrCapabilities` (loads
   `/api/ocr/options`, with retry), `useObjectUrl` (creates and revokes `blob:` URLs), `usePdfDocument`
   / `usePdfPage` (PDF.js), `useElementSize` (ResizeObserver), `useFileDrop` (flicker-free drag and drop).
@@ -537,7 +560,9 @@ panel on open and back to the launcher on close.
 | Mock applies the picture options to fixtures | So "Just the text" never shows picture descriptions the real service would not have produced |
 | Form fields to the platform; query parameters to the service | Simple for the browser (one multipart form); exactly what the service expects |
 | `GET /api/ocr/options` endpoint | The UI reads supported formats, size limit and mock scenarios from the backend instead of duplicating them |
-| Uploads processed in memory, never saved by us | Nothing to clean up, nothing sensitive left on disk. (FastAPI's multipart parser may spool large uploads to a temporary file, which it deletes after the request) |
+| Uploads stored for 24 h, then deleted (or at once with Delete) | Supervisor's request (technical advice item 2): results survive a reload and a closed tab. Retention is counted from upload; an orphan sweep and WAL checkpoint keep the promise after crashes |
+| SQLite with one JSON document per job, no ORM or migrations | The supervisor asked for object-style ("not tabular") storage; a job is read and written as a whole, so a document fits. Stdlib `sqlite3` avoids async-driver and greenlet problems; `CHECK(json_valid)` and expression indexes keep it safe and fast |
+| Anonymous HttpOnly session cookie as the owner | No login yet; the browser cannot read or forge another owner (a client-sent header could be). Replaceable by real accounts later |
 | Magic-byte sniffing and cheap structure checks, no imaging/PDF libraries | Catches renamed, truncated and fake files cheaply; full decoding is the OCR service's job |
 | Lenient MIME check | Browsers often send `application/octet-stream` or nothing for BMP/TIFF/WebP; only a contradicting type is rejected. The backend forwards the canonical type for the detected content |
 | PDF.js (`pdfjs-dist`) directly, not React-PDF | One dependency instead of two; full control over rendering one page at a time; the worker is bundled locally |
@@ -548,7 +573,7 @@ panel on open and back to the launcher on close.
 | `create_app(settings, ocr_client)` factory | Tests build isolated apps with their own settings, without reading a real `.env` |
 | Per-request `httpx.AsyncClient` in the live client | Simplest correct option for a prototype; can be moved to a shared client in the app lifespan if needed |
 | oxlint instead of ESLint | The Vite template now ships TypeScript 7, which `typescript-eslint` does not support yet (peer range `<6.1`). oxlint is the template's default and enforces the same React-hooks rules |
-| No database, Docker, Redis or job queue | Not needed for a single-user prototype |
+| No Docker, Redis or job queue | Not needed for a prototype: one process, in-process background tasks |
 | i18next for EN/BM, English default, only the language code stored | Standard, small API; plurals and interpolation built in; persistence of nothing but a preference |
 | Backend text translated in the frontend by id/code | No API change; English stays exactly the backend's wording |
 | Assistant behind the backend, Ollama native API, no tools | Model server and keys never reach the browser; `think: false` and model checks; nothing for the model to act on |
@@ -563,11 +588,11 @@ panel on open and back to the launcher on close.
 
 | Future feature | Where it plugs in |
 |---|---|
-| Async jobs (`202` + `GET /ocr/jobs/{id}`) | **Built (§5.10)**, mock and live; live tested against a fake service only. Later: webhook instead of polling, persistence across backend restarts |
+| Async jobs (`202` + `GET /ocr/jobs/{id}`) | **Built (§5.10)**, mock and live; live tested against a fake service only. Later: webhook instead of polling, results now persist across backend restarts (§5.11) |
 | Bounding boxes on the preview | **Built** (read-only, §5.6). Later: drag-to-edit together with manual correction |
 | Picture crops | **Built (§5.10)**: proxy route, review page images, Word embedding |
 | Batch | `POST /api/ocr/batch` → service `/ocr_batch` |
 | Export | **TXT, Markdown, CSV, JSON, Word and searchable PDF built (§5.7).** Later: XLSX; a Unicode font for non-Latin scripts in the PDF; word-level boxes for exact PDF selection (needs the service); TIFF via the backend |
 | Forms, checkboxes, language selection | Only once the OCR service supports them; then as new goals or options in `processing_policy` |
-| Manual correction | **Text correction built (Day 5, §5.7).** Later: move/resize regions, change an element's type, add or delete elements, add table rows/columns, keep corrections across refreshes (sessionStorage or a backend store) |
-| History | Optional SQLite store; currently in-memory only |
+| Manual correction | **Text correction built (Day 5, §5.7).** Later: move/resize regions, change an element's type, add or delete elements, add table rows/columns. Corrections are now saved with the document (§5.11) |
+| History | **My documents built (§5.11)**, 24 h. Later: user accounts, shared database and object storage for several backend processes |

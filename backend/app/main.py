@@ -6,9 +6,9 @@ Run in development (from the backend/ directory):
 
 Swagger UI: http://localhost:8000/docs
 
-Startup does three things (see docs/DATABASE.md): it prepares DATA_DIR, applies the
-Alembic migrations, and starts the retention sweeper plus a one-off reconciliation of
-jobs left "processing" by a restart.
+Startup (see docs/DATABASE.md) prepares DATA_DIR and the SQLite document store, then runs two
+background tasks: the job poller (stores results of long documents, also after a restart) and the
+retention sweeper (deletes every job and its file after RETENTION_HOURS).
 """
 
 from __future__ import annotations
@@ -22,15 +22,14 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from . import __version__
 from .config import Settings
-from .db.database import Database, run_migrations
-from .db.repository import UserRepository
 from .errors import register_error_handlers
 from .routes import assistant, health, ocr
 from .services.llm import build_llm_client
 from .services.llm.base import LlmClient
 from .services.ocr_client import OcrClient, build_ocr_client
+from .services.job_poller import run_job_poller
 from .services.retention import RetentionSweeper
-from .services.reconciliation import reconcile_processing_jobs
+from .storage.documents import DocumentStore
 from .storage.files import FileStore
 
 API_PREFIX = "/api"
@@ -46,34 +45,25 @@ def create_app(
     """Build the app. Tests pass their own ``settings``/``ocr_client``; production uses the environment."""
     settings = settings or Settings()
 
-    database = Database(settings)
     file_store = FileStore(settings.data_dir)
     file_store.prepare()
-    if settings.database_migrate_on_startup:
-        run_migrations(database.url)
-    repository = UserRepository(database.session_factory, retention_seconds=settings.retention_hours * 3600)
+    store = DocumentStore(settings.resolved_database_path, retention_seconds=settings.retention_hours * 3600)
+    store.prepare()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        sweeper = RetentionSweeper(app.state.repository, app.state.file_store, app.state.database, settings)
-        reconciliation = asyncio.create_task(
-            reconcile_processing_jobs(
-                app.state.ocr_client,
-                app.state.repository,
-                service_ttl_seconds=settings.ocr_service_job_ttl_seconds,
-            )
-        )
-        sweep_task = asyncio.create_task(sweeper.run_forever()) if settings.sweeper_enabled else None
+        tasks = []
+        if settings.job_poller_enabled:
+            tasks.append(asyncio.create_task(run_job_poller(app.state.ocr_client, app.state.store, settings)))
+        if settings.sweeper_enabled:
+            sweeper = RetentionSweeper(app.state.store, app.state.file_store, settings)
+            tasks.append(asyncio.create_task(sweeper.run_forever()))
         try:
             yield
         finally:
-            reconciliation.cancel()
-            tasks = [reconciliation]
-            if sweep_task is not None:
-                sweep_task.cancel()
-                tasks.append(sweep_task)
+            for task in tasks:
+                task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
-            await app.state.database.dispose()
 
     app = FastAPI(
         title=f"{settings.app_name} API",
@@ -85,17 +75,18 @@ def create_app(
         lifespan=lifespan,
     )
     app.state.settings = settings
-    app.state.database = database
     app.state.file_store = file_store
-    app.state.repository = repository
+    app.state.store = store
     app.state.ocr_client = ocr_client or build_ocr_client(settings)
     app.state.llm_client = build_llm_client(settings) if llm_client is _UNSET else llm_client
 
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origin_list,
-        allow_credentials=False,
-        allow_methods=["GET", "POST", "DELETE"],
+        # Credentials: the browser sends its anonymous session cookie (services/identity.py).
+        # Safe because allow_origins is an explicit list, never "*".
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "PUT", "DELETE"],
         allow_headers=["*"],
     )
     register_error_handlers(app)
@@ -107,7 +98,7 @@ def create_app(
     log.info(
         "platform started",
         extra={"ocr_mode": settings.ocr_mode, "live_configured": settings.live_service_configured,
-               "database": database.engine.dialect.name, "data_dir": str(settings.data_dir)},
+               "storage": "sqlite-documents", "data_dir": str(settings.data_dir)},
     )
     if not settings.ocr_mock_mode and not settings.live_service_configured:
         # Start anyway (health and options still work), but make the misconfiguration obvious.

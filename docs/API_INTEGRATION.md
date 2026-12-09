@@ -124,6 +124,11 @@ A failed picture caption never fails the request: `description` is `""` and a wa
 
 Base URL: `http://localhost:8000/api`. Interactive docs: `http://localhost:8000/docs`.
 
+**Session cookie.** The first request gets an anonymous `ocr_session` cookie (HttpOnly, SameSite=Lax,
+path `/api`). Every stored job belongs to it, and every job endpoint below only sees the caller's own
+jobs (others answer `404`). Browsers must send it (`fetch(..., { credentials: 'include' })`); CORS
+allows credentials for the origins in `CORS_ORIGINS`. Storage details: [DATABASE.md](DATABASE.md).
+
 ### `GET /api/health`
 
 ```json
@@ -232,26 +237,53 @@ Client-side errors (no HTTP status from the backend): `network_error` (backend u
 `202 {"status": "queued", "job_id", "source", "simulated", "poll_url": "/api/ocr/jobs/{job_id}"}`
 (`ProcessingJobResponse`). The browser polls it.
 
+Every result (`200` or finished job) now also has `job_id` (the platform's id for the stored
+document), `corrections` (saved corrections, `{}` at first) and `expires_at` (ISO 8601, UTC).
+
+### `GET /api/ocr/jobs`
+
+My documents, newest first: `[{job_id, filename, detected_format, size_bytes, goal, status
+("processing"|"done"|"failed"), simulated, created_at, expires_at}]`. Results are not included.
+
 ### `GET /api/ocr/jobs/{job_id}`
 
 `202` with the same `ProcessingJobResponse` (`status` `queued` or `running`) while the job runs; `200`
-with the `ProcessDocumentResponse` when done (same shape as a direct result, built from the goal,
-options and file details recorded when the job started). Errors: `404 job_not_found` (never started
-here, expired after 6 h, or dropped by a service restart), `502 ocr_job_failed` (the service reported
+with the `ProcessDocumentResponse` when done (same shape as a direct result, with saved
+`corrections`). Also how a reloaded page gets its result back. A finished result is read from the
+platform's store, not the service; the background poller stores results even if nobody is polling.
+Errors: `404 job_not_found` (never started here, someone else's, deleted, expired after
+`RETENTION_HOURS`, or lost by the service), `502 ocr_job_failed` (the service reported
 `status: "error"`; its message is included), plus the usual `ocr_service_*` codes for the poll itself.
 Only jobs started through this platform are forwarded to the service.
+
+### `GET /api/ocr/jobs/{job_id}/file`
+
+The original upload, unchanged (`Content-Disposition: inline`, `Cache-Control: private, no-store`,
+`X-Content-Type-Options: nosniff`, media type from the detected format). `404 job_not_found` otherwise.
+
+### `PUT /api/ocr/jobs/{job_id}/corrections`
+
+Body `{"corrections": {"<page>:<element>": "text", ...}}` (zero-based indexes, at most 10,000 entries,
+20,000 characters each) replaces the saved corrections. `204`. `422 invalid_request` for bad keys or
+lengths; `404 job_not_found` if the job is not finished, not yours, deleted or expired. The OCR result
+itself is never changed.
+
+### `DELETE /api/ocr/jobs/{job_id}`
+
+Deletes the job document (result and corrections) and the stored file at once:
+`200 {"status": "deleted", "job_id"}`. `404 job_not_found` if it does not exist or is not yours.
 
 ### `GET /api/ocr/media/{job_id}/{filename}`
 
 A picture crop (`image/png`) for an `image_url` of the form `/media/{job_id}/picture_N.png`. Live: fetched
 from `{OCR_SERVICE_URL}/media/...` with the platform's key. Mock: a striped placeholder (header
-`X-Simulated: true`). Only for results this platform returned; other ids or names give `404
+`X-Simulated: true`). Only for results this platform returned to the same session; other ids or names give `404
 media_not_found` (or `422` for a malformed name). A non-PNG or oversized reply from the service is
 `502 invalid_ocr_response`.
 
 #### How the frontend handles responses
 
-- `200` with a valid body: stored in the session; the review page opens. `simulated: true` shows the
+- `200` with a valid body: becomes the current document; the review page opens at `/review/{job_id}`. `simulated: true` shows the
   "Simulated result" banner and the scenario name.
 - Errors: shown on the upload page. Network, timeout, invalid response and 5xx offer **Try again**;
   file problems (4xx) ask for a different file. A failed run never leaves an old result on screen.

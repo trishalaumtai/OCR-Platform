@@ -8,6 +8,7 @@ const goodBody = {
   status: 'completed',
   source: 'mock',
   simulated: true,
+  job_id: 'job-1',
   uploaded_file: { filename: 'a.pdf' },
   result: { page_count: 1, pages: [{ elements: [] }], warnings: [] },
 }
@@ -59,6 +60,8 @@ describe('processDocument', () => {
     expect(result.status).toBe('completed')
     const [url, init] = fetchMock.mock.calls[0]
     expect(url).toMatch(/\/ocr\/process$/)
+    // The session cookie identifies this browser's stored documents.
+    expect(init?.credentials).toBe('include')
     const form = init?.body as FormData
     expect(form.get('document')).toBeInstanceOf(File)
     expect(form.get('goal')).toBe('tables')

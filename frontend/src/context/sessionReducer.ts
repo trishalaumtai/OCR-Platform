@@ -36,6 +36,8 @@ export type Action =
   | { type: 'revertAllEdits' }
   | { type: 'reviewPage'; pageIndex: number }
   | { type: 'jobProgress'; status: 'queued' | 'running' }
+  | { type: 'open'; file: File; response: ProcessDocumentResponse; goal: GoalInfo | null }
+  | { type: 'forget'; jobId: string }
 
 export const INITIAL_STATE: State = {
   file: null,
@@ -106,9 +108,28 @@ export function reducer(state: State, action: Action): State {
         status: 'completed',
         response: action.response,
         responseGoal: action.goal,
-        edits: {},
+        edits: action.response.corrections ?? {},
         reviewPage: 0,
       }
+    case 'open':
+      // A stored document (My documents, or a reload): it becomes the current one, with its
+      // saved corrections. The provider cancels any request in progress first.
+      if (processing) return state
+      return {
+        ...state,
+        file: action.file,
+        status: 'completed',
+        response: action.response,
+        responseGoal: action.goal,
+        error: null,
+        edits: action.response.corrections ?? {},
+        reviewPage: 0,
+        jobStatus: null,
+      }
+    case 'forget':
+      // The document was deleted: if it is the one on screen, drop it entirely.
+      if (state.response?.job_id !== action.jobId) return state
+      return { ...INITIAL_STATE, settings: state.settings }
     case 'fail':
       if (!processing) return state
       return { ...state, jobStatus: null, status: 'failed', error: action.error }

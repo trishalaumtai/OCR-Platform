@@ -1,8 +1,25 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef, type ReactNode } from 'react'
-import { processDocument, processTimeoutMs } from '../services/api'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
+import {
+  deleteDocument as deleteStoredDocument,
+  getDocument,
+  getDocumentFile,
+  processDocument,
+  processTimeoutMs,
+  saveCorrections,
+} from '../services/api'
 import type { OcrCapabilities } from '../types/ocr'
+import type { ElementEdits } from '../utils/edits'
 import {
   OcrSessionContext,
+  type CorrectionsSync,
   type OcrSession,
   type ProcessingSettings,
   type ProcessOutcome,
@@ -102,15 +119,85 @@ export function OcrSessionProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  // Warn before a refresh or tab close would throw away a request in progress or the reviewer's
-  // corrections (they live in memory only).
-  const hasEdits = Object.keys(state.edits).length > 0
+  const openDocument = useCallback(
+    async (jobId: string, capabilities: OcrCapabilities | null, signal?: AbortSignal) => {
+      const response = await getDocument(jobId, { signal })
+      const file = await getDocumentFile(response, signal)
+      if (signal?.aborted) return
+      cancel()
+      const goal = capabilities?.goals.find((g) => g.id === response.goal) ?? null
+      dispatch({ type: 'open', file, response, goal })
+    },
+    [cancel],
+  )
+
+  const deleteDocument = useCallback(async (jobId: string) => {
+    await deleteStoredDocument(jobId)
+    dispatch({ type: 'forget', jobId })
+  }, [])
+
+  // ── Corrections: saved to the server shortly after each change ──────────────
+  // `saved` is what the server has for the current document; a new result starts in sync.
+  const saved = useRef<{ jobId: string; edits: ElementEdits } | null>(null)
+  const [correctionsSync, setCorrectionsSync] = useState<CorrectionsSync>('saved')
+  const saveSequence = useRef(0) // only the latest save may report its outcome
+  const jobId = state.response?.job_id ?? null
   useEffect(() => {
-    if (state.status !== 'processing' && !hasEdits) return
+    if (!jobId || !state.response) {
+      saved.current = null
+      return
+    }
+    if (saved.current?.jobId !== jobId) {
+      saved.current = { jobId, edits: state.response.corrections ?? {} }
+      setCorrectionsSync('saved')
+    }
+    if (sameEdits(saved.current.edits, state.edits)) return
+    setCorrectionsSync('saving')
+    const edits = state.edits
+    const timer = setTimeout(() => {
+      const sequence = ++saveSequence.current
+      const isLatest = () => sequence === saveSequence.current && saved.current?.jobId === jobId
+      saveCorrections(jobId, edits).then(
+        () => {
+          if (!isLatest()) return
+          saved.current = { jobId, edits }
+          setCorrectionsSync('saved')
+        },
+        () => {
+          if (isLatest()) setCorrectionsSync('failed')
+        },
+      )
+    }, CORRECTIONS_SAVE_DELAY_MS)
+    return () => clearTimeout(timer)
+  }, [jobId, state.response, state.edits])
+
+  // Closing the tab inside the save delay: send the latest corrections anyway.
+  const latestEdits = useRef(state.edits)
+  useEffect(() => {
+    latestEdits.current = state.edits
+  })
+  useEffect(() => {
+    const flush = () => {
+      const current = saved.current
+      if (current && !sameEdits(current.edits, latestEdits.current)) {
+        void saveCorrections(current.jobId, latestEdits.current, { keepalive: true }).catch(
+          () => undefined,
+        )
+      }
+    }
+    window.addEventListener('pagehide', flush)
+    return () => window.removeEventListener('pagehide', flush)
+  }, [])
+
+  // Warn before a refresh or tab close would throw away a request in progress or corrections the
+  // server does not have yet.
+  const unsaved = correctionsSync === 'failed'
+  useEffect(() => {
+    if (state.status !== 'processing' && !unsaved) return
     const warn = (event: BeforeUnloadEvent) => event.preventDefault()
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
-  }, [state.status, hasEdits])
+  }, [state.status, unsaved])
 
   // Abort any request if the whole app unmounts.
   useEffect(() => () => inFlight.current?.abort(), [])
@@ -118,6 +205,7 @@ export function OcrSessionProvider({ children }: { children: ReactNode }) {
   const value = useMemo<OcrSession>(
     () => ({
       ...state,
+      correctionsSync,
       selectFile,
       removeFile,
       updateSettings,
@@ -128,9 +216,12 @@ export function OcrSessionProvider({ children }: { children: ReactNode }) {
       revertElement,
       revertAllEdits,
       setReviewPage,
+      openDocument,
+      deleteDocument,
     }),
     [
       state,
+      correctionsSync,
       selectFile,
       removeFile,
       updateSettings,
@@ -141,7 +232,16 @@ export function OcrSessionProvider({ children }: { children: ReactNode }) {
       revertElement,
       revertAllEdits,
       setReviewPage,
+      openDocument,
+      deleteDocument,
     ],
   )
   return <OcrSessionContext.Provider value={value}>{children}</OcrSessionContext.Provider>
+}
+
+const CORRECTIONS_SAVE_DELAY_MS = 700
+
+function sameEdits(a: ElementEdits, b: ElementEdits): boolean {
+  const keys = Object.keys(a)
+  return keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key])
 }

@@ -115,7 +115,7 @@ f = await tabUntil((x) => x.text.startsWith('Process document'))
 check('"Process document" reachable by Tab', Boolean(f))
 await page.keyboard.press('Enter')
 const onReview = await page
-  .waitForFunction(() => location.pathname === '/review', { timeout: 15000 })
+  .waitForFunction(() => location.pathname.startsWith('/review/'), { timeout: 15000 })
   .then(() => true)
   .catch(() => false)
 check('Enter processes and opens the review page', onReview)

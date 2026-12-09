@@ -1,6 +1,9 @@
 /**
  * The only module that talks to the platform backend. Components call these
  * functions and never use fetch() or build URLs themselves.
+ *
+ * Every request carries the backend's HttpOnly session cookie (`credentials: 'include'`): it is how
+ * the backend knows which stored documents belong to this browser. The page never reads it.
  */
 import type {
   ApiErrorBody,
@@ -11,6 +14,7 @@ import type {
   OcrCapabilities,
   ProcessDocumentResponse,
   ProcessingJobResponse,
+  StoredDocument,
 } from '../types/ocr'
 import type {
   AssistantChatRequest,
@@ -51,10 +55,9 @@ function isApiErrorBody(body: unknown): body is ApiErrorBody {
   )
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  let response: Response
+async function send(path: string, init?: RequestInit): Promise<Response> {
   try {
-    response = await fetch(`${API_BASE_URL}${path}`, init)
+    return await fetch(`${API_BASE_URL}${path}`, { credentials: 'include', ...init })
   } catch (cause) {
     if (cause instanceof DOMException && cause.name === 'AbortError') throw cause
     throw new ApiError(
@@ -63,15 +66,22 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       `Cannot reach the platform backend at ${API_BASE_URL}. Check that it is running.`,
     )
   }
+}
 
+async function throwIfFailed(response: Response): Promise<void> {
+  if (response.ok) return
   const body: unknown = await response.json().catch(() => null)
-  if (!response.ok) {
-    if (isApiErrorBody(body)) {
-      const { code, message, simulated } = body.error
-      throw new ApiError(response.status, code, message, simulated)
-    }
-    throw new ApiError(response.status, 'http_error', `Request failed (HTTP ${response.status}).`)
+  if (isApiErrorBody(body)) {
+    const { code, message, simulated } = body.error
+    throw new ApiError(response.status, code, message, simulated)
   }
+  throw new ApiError(response.status, 'http_error', `Request failed (HTTP ${response.status}).`)
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await send(path, init)
+  await throwIfFailed(response)
+  const body: unknown = await response.json().catch(() => null)
   if (body === null) {
     throw new ApiError(
       response.status,
@@ -163,6 +173,7 @@ export function isProcessDocumentResponse(body: unknown): body is ProcessDocumen
     b.status === 'completed' &&
     (b.source === 'mock' || b.source === 'live') &&
     typeof b.simulated === 'boolean' &&
+    typeof b.job_id === 'string' &&
     typeof b.uploaded_file?.filename === 'string' &&
     typeof b.result === 'object' &&
     b.result !== null &&
@@ -240,6 +251,83 @@ export async function processDocument(
   }
 }
 
+// ── Stored documents ("My documents") ─────────────────────────────────────
+// The backend keeps each document, its result and the reviewer's corrections for this browser
+// until it expires (24 h by default) or is deleted.
+
+const jobPath = (jobId: string) => `/ocr/jobs/${encodeURIComponent(jobId)}`
+
+export function listDocuments(signal?: AbortSignal): Promise<StoredDocument[]> {
+  return request<StoredDocument[]>('/ocr/jobs', { signal })
+}
+
+/** A stored result, e.g. after a page reload. Waits (polls) if the document is still processing. */
+export async function getDocument(
+  jobId: string,
+  {
+    signal,
+    onJobStatus,
+    pollIntervalMs = JOB_POLL_INTERVAL_MS,
+  }: Pick<ProcessDocumentOptions, 'signal' | 'onJobStatus' | 'pollIntervalMs'> = {},
+): Promise<ProcessDocumentResponse> {
+  const controller = new AbortController()
+  const forwardAbort = () => controller.abort()
+  if (signal?.aborted) controller.abort()
+  signal?.addEventListener('abort', forwardAbort)
+  try {
+    let body = await request<unknown>(jobPath(jobId), { signal: controller.signal })
+    if (isProcessingJobResponse(body)) {
+      body = await pollJob(body, controller.signal, onJobStatus, pollIntervalMs)
+    }
+    if (!isProcessDocumentResponse(body)) {
+      throw new ApiError(
+        200,
+        'invalid_response',
+        'The backend returned a result in an unexpected format.',
+      )
+    }
+    return body
+  } finally {
+    signal?.removeEventListener('abort', forwardAbort)
+  }
+}
+
+/** The original uploaded file of a stored document (for the preview and the searchable PDF). */
+export async function getDocumentFile(
+  response: ProcessDocumentResponse,
+  signal?: AbortSignal,
+): Promise<File> {
+  const reply = await send(`${jobPath(response.job_id)}/file`, { signal })
+  await throwIfFailed(reply)
+  const { filename, content_type } = response.uploaded_file
+  return new File([await reply.blob()], filename, {
+    type: content_type ?? reply.headers.get('content-type') ?? '',
+  })
+}
+
+/** Deletes the document, its result and its corrections now. */
+export async function deleteDocument(jobId: string): Promise<void> {
+  await throwIfFailed(await send(jobPath(jobId), { method: 'DELETE' }))
+}
+
+/**
+ * Replaces the document's saved corrections. `keepalive` lets the request finish while the page
+ * is being closed (the body is tiny).
+ */
+export async function saveCorrections(
+  jobId: string,
+  corrections: Record<string, string>,
+  { keepalive = false }: { keepalive?: boolean } = {},
+): Promise<void> {
+  const reply = await send(`${jobPath(jobId)}/corrections`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ corrections }),
+    keepalive,
+  })
+  await throwIfFailed(reply)
+}
+
 // ── AI assistant ──────────────────────────────────────────────────────────
 // The browser only ever talks to the platform backend; it never contacts the model server.
 
@@ -306,7 +394,7 @@ async function pollJob(
       )
     }
     await sleep(intervalMs, signal)
-    current = await request<unknown>(`/ocr/jobs/${encodeURIComponent(job.job_id)}`, { signal })
+    current = await request<unknown>(jobPath(job.job_id), { signal })
   }
   return current
 }

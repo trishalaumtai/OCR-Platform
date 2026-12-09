@@ -43,12 +43,10 @@ export function UploadPage() {
   }, [])
 
   const isProcessing = status === 'processing'
-  const editCount = Object.keys(session.edits).length
-
-  /** Corrections belong to the current result: ask before an action would throw them away. */
+  /** Corrections are saved with the stored document; ask only if the latest ones did not reach the server. */
   function okToDiscardCorrections(): boolean {
-    if (editCount === 0) return true
-    return window.confirm(t('upload.discardConfirm', { count: editCount }))
+    if (session.correctionsSync === 'saved') return true
+    return window.confirm(t('upload.discardConfirm'))
   }
   const goalId = settings.goal ?? capabilities?.default_goal ?? null
   const goal = capabilities?.goals.find((g) => g.id === goalId) ?? null

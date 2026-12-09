@@ -151,6 +151,25 @@ export interface ProcessDocumentResponse {
   expert_overrides_used: boolean
   uploaded_file: UploadedFileInfo
   result: OcrResult
+  /** The platform's id for this stored document (GET /api/ocr/jobs/{job_id}). */
+  job_id: string
+  /** The reviewer's saved corrections, "page:element" -> text. Empty until some are saved. */
+  corrections: Record<string, string>
+  /** When the platform deletes the document and its result automatically (ISO 8601, UTC). */
+  expires_at: string | null
+}
+
+/** One entry of GET /api/ocr/jobs ("My documents"). Mirrors StoredDocument in the backend. */
+export interface StoredDocument {
+  job_id: string
+  filename: string
+  detected_format: string
+  size_bytes: number
+  goal: ExtractionGoal
+  status: 'processing' | 'done' | 'failed'
+  simulated: boolean
+  created_at: string
+  expires_at: string
 }
 
 export interface HealthResponse {

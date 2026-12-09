@@ -135,7 +135,7 @@ async function processScenario(scenario, file, goal) {
   if (goal) await clickText('label', goal)
   await exec(`document.querySelector('button.w-full[class*="from-brand-300"]').click()`)
   return waitFor(
-    `location.pathname === '/review' && document.body.innerText.includes('Simulated')`,
+    `location.pathname.startsWith('/review/') && document.body.innerText.includes('Simulated')`,
     20000,
   )
 }
@@ -288,7 +288,7 @@ try {
   check(
     'long document: 12-page result opens',
     await waitFor(
-      `location.pathname === '/review' && document.querySelectorAll('nav[aria-label="Result pages"] li').length === 12`,
+      `location.pathname.startsWith('/review/') && document.querySelectorAll('nav[aria-label="Result pages"] li').length === 12`,
       20000,
     ),
   )

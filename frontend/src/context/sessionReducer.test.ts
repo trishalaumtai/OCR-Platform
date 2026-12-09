@@ -221,3 +221,31 @@ describe('session reducer: background jobs', () => {
     expect(reducer(idle, { type: 'jobProgress', status: 'running' })).toBe(idle)
   })
 })
+
+describe('session reducer: stored documents', () => {
+  const stored = { ...responseOf(SAMPLE), job_id: 'job-9', corrections: { '0:0': 'Saved' } }
+
+  it('opens a stored document with its saved corrections', () => {
+    const state = reducer(INITIAL_STATE, { type: 'open', file: fileA, response: stored, goal })
+    expect(state).toMatchObject({ status: 'completed', file: fileA, response: stored, error: null })
+    expect(state.edits).toEqual({ '0:0': 'Saved' })
+  })
+
+  it('does not open over a request in progress', () => {
+    const processing = run({ type: 'select', file: fileA }, { type: 'start' })
+    expect(reducer(processing, { type: 'open', file: fileB, response: stored, goal })).toBe(
+      processing,
+    )
+  })
+
+  it('forgets the current document when it is deleted, and only that one', () => {
+    const open = reducer(INITIAL_STATE, { type: 'open', file: fileA, response: stored, goal })
+    expect(reducer(open, { type: 'forget', jobId: 'other' })).toBe(open)
+    expect(reducer(open, { type: 'forget', jobId: 'job-9' })).toMatchObject({
+      file: null,
+      status: 'idle',
+      response: null,
+      edits: {},
+    })
+  })
+})

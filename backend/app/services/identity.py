@@ -1,35 +1,46 @@
-"""Who is asking.
+"""Who is asking: an anonymous browser session, until sign-in exists (technical-advice item 1).
 
-There is no sign-in yet (technical-advice item 1), so this is a stand-in: the caller
-identifies itself with an ``X-User-Id`` header and defaults to the single local user,
-which is exactly how the browser frontend behaves. Every job and file row records its
-owner and ownership is enforced (delete is owner-only, lookups are per user), so when
-sign-in arrives only this module changes: the identity provider's verified subject
-replaces the header, and the ``users.external_sub`` column already matches it.
+The first request from a browser gets a random session token in an HttpOnly cookie, set by the
+server. The browser cannot read it from JavaScript, and nothing the browser sends can choose
+another user's identity: a job's owner is a hash of the token, so only the browser holding that
+token sees, downloads, corrects or deletes the job. Another browser (or a cleared cookie) is a new,
+separate user with no documents.
+
+When real sign-in arrives, only ``resolve_owner`` changes: the identity provider's verified user id
+replaces the cookie hash, and ownership checks everywhere else stay the same.
 """
 
 from __future__ import annotations
 
+import hashlib
 import re
+import secrets
 
-from fastapi import Request
-from ..errors import PlatformError
+from fastapi import Request, Response
 
-USER_ID_HEADER = "X-User-Id"
-DEFAULT_USER_SUB = "local"
+from ..config import Settings
 
-# Conservative allow-list: letters, digits, and a few separators; 1-128 characters.
-_USER_ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.@:-]{0,127}$")
+SESSION_COOKIE = "ocr_session"
+_TOKEN_PATTERN = re.compile(r"^[A-Za-z0-9_-]{40,64}$")
 
 
-def resolve_user_sub(request: Request) -> str:
-    """The user id this request acts as (the ``X-User-Id`` header, or the local default)."""
-    sub = (request.headers.get(USER_ID_HEADER) or "").strip() or DEFAULT_USER_SUB
-    if not _USER_ID_PATTERN.fullmatch(sub):
-        raise PlatformError(
-            422,
-            "invalid_request",
-            f"The {USER_ID_HEADER} header must be 1-128 letters, digits, dots, dashes, "
-            "underscores, colons or @ characters.",
+def owner_for_token(token: str) -> str:
+    """The stored owner id: a hash, so the database never holds a usable session token."""
+    return hashlib.sha256(token.encode("ascii")).hexdigest()[:32]
+
+
+def resolve_owner(request: Request, response: Response, settings: Settings) -> str:
+    """The owner id for this request, issuing a new session cookie if there is no valid one."""
+    token = request.cookies.get(SESSION_COOKIE, "")
+    if not _TOKEN_PATTERN.fullmatch(token):
+        token = secrets.token_urlsafe(32)
+        response.set_cookie(
+            SESSION_COOKIE,
+            token,
+            max_age=settings.session_days * 86400,
+            httponly=True,  # not readable by page scripts
+            secure=not settings.is_development,  # HTTPS only outside development
+            samesite="lax",
+            path="/api",
         )
-    return sub
+    return owner_for_token(token)

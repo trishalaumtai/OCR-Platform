@@ -24,7 +24,7 @@ console.log(`assistant mode: ${mode}${status.model ? ` (${status.model})` : ''}`
 // Record what the browser sends, and allow faking assistant responses.
 const chatBodies = []
 let override = null
-const cors = { 'Access-Control-Allow-Origin': BASE }
+const cors = { 'Access-Control-Allow-Origin': BASE, 'Access-Control-Allow-Credentials': 'true' }
 await page.setRequestInterception(true)
 page.on('request', (request) => {
   const url = new URL(request.url())

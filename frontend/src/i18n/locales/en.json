@@ -40,7 +40,7 @@
       "label": "Main",
       "newDocument": "New Document",
       "review": "Document Review",
-      "history": "History",
+      "documents": "My documents",
       "settings": "Settings",
       "soon": "Soon",
       "planned": "Planned for a later milestone"
@@ -94,8 +94,7 @@
     "rejectedTitle": "This file can't be used",
     "unavailableTitle": "The platform is not available right now",
     "loadOptionsFailed": "Could not load processing options.",
-    "discardConfirm_one": "You made {{count}} correction to the current result. It will be lost. Export the result first if you want to keep it. Continue?",
-    "discardConfirm_other": "You made {{count}} corrections to the current result. They will be lost. Export the result first if you want to keep them. Continue?",
+    "discardConfirm": "Your latest corrections have not been saved yet, so they will be lost. Continue?",
     "status": {
       "sendingMock": "Sending your document and preparing a simulated result…",
       "sendingLive": "Uploading and reading your document. Long documents can take a few minutes.",
@@ -210,7 +209,7 @@
     "failedSimulated": "Simulated processing failure",
     "failed": "Processing failed",
     "noDocTitle": "No document to review",
-    "noDocBody": "Process a document first; the result will appear here. Results are kept only while this tab is open, so refreshing the page clears them.",
+    "noDocBody": "Process a document first; the result will appear here. Processed documents are kept for 24 hours in My documents.",
     "newDocument": "New document",
     "backToUpload": "Back to upload",
     "resultFallback": "Result",
@@ -218,8 +217,8 @@
     "description_other": "{{goal}} · {{count}} pages",
     "simulatedTitle": "Simulated result",
     "scenario": "Scenario:",
-    "corrections_one": "You have made <strong>{{count}}</strong> correction. It is included in the Text and Tables views and in every export, and is kept until you process another document or close this tab.",
-    "corrections_other": "You have made <strong>{{count}}</strong> corrections. They are included in the Text and Tables views and in every export, and are kept until you process another document or close this tab.",
+    "corrections_one": "You have made <strong>{{count}}</strong> correction. It is included in the Text and Tables views and in every export, and is saved with the document.",
+    "corrections_other": "You have made <strong>{{count}}</strong> corrections. They are included in the Text and Tables views and in every export, and are saved with the document.",
     "undoAll": "Undo all corrections",
     "undoAllConfirm": "Undo all your corrections and go back to the original OCR text?",
     "noPagesTitle": "No pages were returned",
@@ -281,6 +280,37 @@
     "pageList": {
       "one": "page {{page}}",
       "many": "pages {{list}} and {{last}}"
+    },
+    "loading": "Loading the document",
+    "goneTitle": "This document is no longer available",
+    "goneBody": "It was deleted, or it expired (documents are kept for 24 hours). Process it again to see a result.",
+    "loadFailed": "The document could not be opened",
+    "loadFailedBody": "Something went wrong while loading. Please try again.",
+    "sync": {
+      "saved": "Saved.",
+      "saving": "Saving…",
+      "failed": "Not saved yet: check your connection; the next change will try again."
+    }
+  },
+  "documents": {
+    "title": "My documents",
+    "description": "Documents processed in this browser. Each is deleted automatically 24 hours after upload, or now with Delete.",
+    "meta": "Uploaded {{created}} · {{size}}",
+    "expiresOn": "Deleted automatically on {{date}}",
+    "open": "Open",
+    "delete": "Delete",
+    "deleteNamed": "Delete {{name}}",
+    "deleteConfirm": "Delete “{{name}}”, its result and your corrections now? This cannot be undone.",
+    "deleteFailed": "The document could not be deleted",
+    "deleteFailedBody": "Check that the platform is running, then try again.",
+    "loadFailed": "Your documents could not be loaded",
+    "emptyTitle": "No documents yet",
+    "emptyBody": "Documents you process appear here for 24 hours.",
+    "sample": "sample",
+    "status": {
+      "processing": "Processing",
+      "done": "Ready",
+      "failed": "Failed"
     }
   },
   "quality": {

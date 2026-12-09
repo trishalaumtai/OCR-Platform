@@ -44,25 +44,26 @@ class Settings(BaseSettings):
 
     max_upload_mb: int = Field(default=100, gt=0)
 
-    # ── Persistence (see docs/DATABASE.md). The database and the stored files live under DATA_DIR
-    # by default; DATABASE_URL swaps the engine (SQLite now, PostgreSQL later = a connection string).
+    # ── Storage (see docs/DATABASE.md). Each job is one JSON document in a SQLite file, and the
+    # uploaded file sits next to it on disk; both live under DATA_DIR.
     data_dir: Path = BACKEND_DIR / "data"
-    database_url: str = ""
-    # Run the Alembic migrations at startup (create_app). Turn off when migrations are managed
-    # outside the app (CI: `alembic upgrade head` first, then start the server).
-    database_migrate_on_startup: bool = True
-    # Documents and results are deleted automatically after this many hours; the sweeper (below)
-    # hard-deletes expired rows and unlinks their files.
+    # Optional: put the SQLite file somewhere else (default: DATA_DIR/platform.db).
+    database_path: Path | None = None
+    # Every job, its result and its stored file are deleted this many hours after the upload.
     retention_hours: int = Field(default=24, ge=1)
-    # A user- or sweeper-initiated delete first only hides the job (deleted_at); it is purged for
-    # good once this grace window has passed, so an accidental deletion is still recoverable.
-    delete_grace_minutes: int = Field(default=60, ge=0)
-    # Seconds between retention sweeps. Each sweep logs its counts (never filenames or text).
+    # Seconds between clean-up runs (deletes expired jobs and their files).
     sweeper_interval_seconds: float = Field(default=300, gt=0)
     sweeper_enabled: bool = True
-    # How long the external OCR service keeps a job (its OCR_JOB_TTL_SECONDS). A platform job still
-    # "processing" after this can never finish: reconciliation and the sweeper mark it failed.
+    # Seconds between checks of jobs the OCR service is still working on. Finished results are
+    # stored by this background check, so they are kept even if the browser was closed.
+    job_poll_interval_seconds: float = Field(default=15, gt=0)
+    job_poller_enabled: bool = True
+    # How long the OCR service keeps a job (its OCR_JOB_TTL_SECONDS). A job still "processing"
+    # after this can never finish and is marked failed.
     ocr_service_job_ttl_seconds: float = Field(default=3600, gt=0)
+    # Days a browser keeps its anonymous session cookie (its documents still expire after
+    # RETENTION_HOURS). Replaced by real sign-in later.
+    session_days: int = Field(default=7, ge=1)
 
     # Show low-level OCR options (mode, engine, picture flags) in the UI's "Advanced settings"
     # and accept them in the API. Unset = on in development, off otherwise, so clients never see
@@ -136,11 +137,9 @@ class Settings(BaseSettings):
         return self.max_upload_mb * 1024 * 1024
 
     @property
-    def resolved_database_url(self) -> str:
-        """DATABASE_URL when set, else a SQLite file inside DATA_DIR (created on demand)."""
-        if self.database_url.strip():
-            return self.database_url.strip()
-        return f"sqlite+aiosqlite:///{self.data_dir / 'platform.db'}"
+    def resolved_database_path(self) -> Path:
+        """DATABASE_PATH when set, else DATA_DIR/platform.db."""
+        return self.database_path or self.data_dir / "platform.db"
 
     @property
     def is_development(self) -> bool:

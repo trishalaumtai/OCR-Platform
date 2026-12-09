@@ -1,0 +1,133 @@
+# Storage: documents, results and files
+
+The platform keeps each processed document for a limited time so a user can reload the page, come
+back to a result, and keep their corrections. This answers item 2 of `TECHNICAL_ADVICE.md`
+("database plus file storage, owned per user, with automatic deletion and a delete button").
+
+## Design in one paragraph
+
+One SQLite file (`DATA_DIR/platform.db`, WAL mode) holds **one JSON document per job** in a
+single table: no relational schema, no migrations. The uploaded file is stored next to it
+under `DATA_DIR/files/`. The browser is identified by an anonymous, HttpOnly session cookie; every
+query is scoped to that owner. A background poller fetches results of long documents even if the tab
+is closed. A sweeper deletes everything 24 hours after upload, and **Delete** removes a document at
+once.
+
+## The table
+
+```sql
+CREATE TABLE documents (
+  id   TEXT PRIMARY KEY,
+  body TEXT NOT NULL CHECK (json_valid(body))
+);
+-- expression indexes on json_extract(body, '$.owner' | '$.status' | '$.expires_at' | '$.result_job_id')
+```
+
+`PRAGMA user_version` records the document format version (`SCHEMA_VERSION`, now 1). Each body also
+carries `"v"`, so a future format can be read next to the old one.
+
+### One job document
+
+```json
+{
+  "v": 1,
+  "id": "8a1c…",                       // the platform's job id (also the row id)
+  "owner": "3f9e…",                    // sha256 of the session token (first 32 hex chars), never the token
+  "status": "processing | done | failed",
+  "created_at": "2026-12-09T10:46:12.123456Z",
+  "updated_at": "…",
+  "completed_at": null,
+  "expires_at": "2026-12-10T10:46:12.123456Z",  // created_at + RETENTION_HOURS
+  "goal": "text_only",
+  "options": { "mode": null, "engine": null, "describe_pictures": false, "include_crops": false },
+  "expert_overrides_used": false,
+  "simulated": true,
+  "source": "mock",
+  "mock_scenario": "multi_page",
+  "file": {
+    "name": "invoice.pdf", "content_type": "application/pdf",
+    "size_bytes": 10240, "detected_format": "pdf",
+    "stored_as": "files/8a/8a1c…"              // relative to DATA_DIR
+  },
+  "service_job_id": "svc-…",          // long documents: the OCR service's own job id (internal)
+  "result_job_id": "…",               // job id inside the OCR result (picture crops)
+  "result": { … the OCR result, unchanged … },
+  "corrections": { "0:1": "Corrected text" },  // page:element → text; the result is never edited
+  "error": null                        // or { "code": "ocr_job_failed", "detail": "…" }
+}
+```
+
+## Rules the store enforces
+
+| Rule | How |
+|---|---|
+| Users only see their own documents | Every read, write and delete filters on `json_extract(body,'$.owner') = ?`. Another user's job answers 404, never 403, so ids cannot be probed. |
+| Expired documents are invisible at once | Every read also requires `expires_at > now`, even before the sweeper runs. |
+| A finished job cannot be overwritten | `complete_job` and `fail_job` only change rows whose status is `processing` (the browser's poll and the background poller can safely race). |
+| Corrections only on finished jobs | `save_corrections` requires status `done`, the owner, and not expired. |
+| Partial updates are atomic | `UPDATE … SET body = json_set(body, …)` in one statement; writes use `BEGIN IMMEDIATE`. |
+| Values are data, never SQL or JSON paths | All values are bound parameters; JSON paths are constants in the code. Tested with hostile values. |
+| No event-loop surprises | Plain `sqlite3`, one short connection per call, run through `asyncio.to_thread`. No ORM, no greenlet. |
+
+## Identity: the session cookie
+
+- On the first `/api` request the backend sets `ocr_session` = 32 random bytes (URL-safe base64):
+  `HttpOnly`, `SameSite=Lax`, `Path=/api`, `Secure` outside development, lasting `SESSION_DAYS` (7).
+- The database stores only `sha256(token)[:32]` as `owner`.
+- The frontend sends it with `credentials: 'include'`; CORS therefore lists explicit origins and
+  `allow_credentials=True`. JavaScript cannot read the cookie.
+- It is anonymous: clearing cookies or another browser means a new, empty "My documents". Real
+  accounts (login) would replace this owner value without changing the store.
+
+## Background tasks (started in the app lifespan)
+
+**Job poller** (`services/job_poller.py`, every `JOB_POLL_INTERVAL_SECONDS` = 15 s, and once at start-up):
+for every `processing` job,
+- older than `OCR_SERVICE_JOB_TTL_SECONDS` (3600, the service forgets jobs after this) → `failed`,
+  `job_expired_at_service`;
+- no service job id (a synchronous request) older than `OCR_REQUEST_TIMEOUT` + 60 s → `failed`,
+  `job_not_submitted` (the backend stopped mid-request);
+- otherwise asks the service and stores the result, or the failure.
+
+**Retention sweeper** (`services/retention.py`, every `SWEEPER_INTERVAL_SECONDS` = 300 s):
+1. takes (selects and deletes in one transaction) every job past `expires_at` that is not still
+   processing, and unlinks its file;
+2. deletes stored files no job refers to once older than the retention period (e.g. after a crash
+   between deleting a row and its file), and partial uploads (`incoming/*.part`) older than 1 h;
+3. runs `PRAGMA wal_checkpoint(TRUNCATE)` so deleted data does not linger in the WAL file.
+
+Logs from both carry counts only, never file names or document text.
+
+## Endpoints (all scoped to the cookie's owner)
+
+| Method and path | Purpose |
+|---|---|
+| `POST /api/ocr/process` | Stores the upload and a job document, then processes it (200 result or 202 job). |
+| `GET /api/ocr/jobs` | My documents, newest first, without results. |
+| `GET /api/ocr/jobs/{id}` | The result with saved corrections and `expires_at` (200), or progress (202). |
+| `GET /api/ocr/jobs/{id}/file` | The original file (`inline`, `no-store`, `nosniff`). |
+| `PUT /api/ocr/jobs/{id}/corrections` | Replace corrections (keys `page:element`, ≤ 20,000 chars each). 204. |
+| `DELETE /api/ocr/jobs/{id}` | Delete the row and the file now. Nothing is kept for recovery. |
+
+## Settings (`backend/.env`)
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `DATA_DIR` | `backend/data` | Database and files (git-ignored). |
+| `DATABASE_PATH` | `DATA_DIR/platform.db` | Override the database file only. |
+| `RETENTION_HOURS` | 24 | Deletion time, counted from upload. |
+| `SWEEPER_INTERVAL_SECONDS` / `SWEEPER_ENABLED` | 300 / true | Retention sweeper. |
+| `JOB_POLL_INTERVAL_SECONDS` / `JOB_POLLER_ENABLED` | 15 / true | Background poller. |
+| `OCR_SERVICE_JOB_TTL_SECONDS` | 3600 | Match the service's `OCR_JOB_TTL_SECONDS`. |
+| `SESSION_DAYS` | 7 | Session cookie lifetime. |
+
+## Limits and next steps
+
+- **One backend process.** SQLite with WAL is fine for one process and a handful of users. Several
+  workers would each run a poller and sweeper (safe, because writes are conditional, but wasteful);
+  a larger deployment would move to a shared database and object storage (S3-compatible) behind the
+  same `DocumentStore` / `FileStore` interface.
+- **Not encrypted at rest.** Protect `DATA_DIR` with disk encryption and file permissions on the server.
+- **Backups** of `DATA_DIR` would keep documents past their deletion time; exclude it or keep backups
+  shorter than the retention period.
+- **Anonymous identity** until the platform has accounts.

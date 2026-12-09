@@ -40,7 +40,7 @@
       "label": "Utama",
       "newDocument": "Dokumen Baharu",
       "review": "Semakan Dokumen",
-      "history": "Sejarah",
+      "documents": "Dokumen saya",
       "settings": "Tetapan",
       "soon": "Akan datang",
       "planned": "Dirancang untuk fasa seterusnya"
@@ -94,8 +94,7 @@
     "rejectedTitle": "Fail ini tidak boleh digunakan",
     "unavailableTitle": "Platform tidak tersedia buat masa ini",
     "loadOptionsFailed": "Pilihan pemprosesan tidak dapat dimuatkan.",
-    "discardConfirm_one": "Anda telah membuat {{count}} pembetulan pada hasil semasa. Pembetulan ini akan hilang. Eksport hasil dahulu jika anda mahu menyimpannya. Teruskan?",
-    "discardConfirm_other": "Anda telah membuat {{count}} pembetulan pada hasil semasa. Pembetulan ini akan hilang. Eksport hasil dahulu jika anda mahu menyimpannya. Teruskan?",
+    "discardConfirm": "Pembetulan terkini anda belum disimpan, jadi ia akan hilang. Teruskan?",
     "status": {
       "sendingMock": "Menghantar dokumen anda dan menyediakan hasil simulasi…",
       "sendingLive": "Memuat naik dan membaca dokumen anda. Dokumen yang panjang boleh mengambil masa beberapa minit.",
@@ -210,7 +209,7 @@
     "failedSimulated": "Kegagalan pemprosesan simulasi",
     "failed": "Pemprosesan gagal",
     "noDocTitle": "Tiada dokumen untuk disemak",
-    "noDocBody": "Proses dokumen terlebih dahulu; hasilnya akan dipaparkan di sini. Hasil hanya disimpan selagi tab ini dibuka, jadi memuat semula halaman akan memadamkannya.",
+    "noDocBody": "Proses dokumen dahulu; hasilnya akan dipaparkan di sini. Dokumen yang diproses disimpan selama 24 jam dalam Dokumen saya.",
     "newDocument": "Dokumen baharu",
     "backToUpload": "Kembali ke muat naik",
     "resultFallback": "Hasil",
@@ -218,8 +217,8 @@
     "description_other": "{{goal}} · {{count}} halaman",
     "simulatedTitle": "Hasil simulasi",
     "scenario": "Senario:",
-    "corrections_one": "Anda telah membuat <strong>{{count}}</strong> pembetulan. Ia digunakan dalam paparan Teks dan Jadual serta dalam setiap eksport, dan disimpan sehingga anda memproses dokumen lain atau menutup tab ini.",
-    "corrections_other": "Anda telah membuat <strong>{{count}}</strong> pembetulan. Ia digunakan dalam paparan Teks dan Jadual serta dalam setiap eksport, dan disimpan sehingga anda memproses dokumen lain atau menutup tab ini.",
+    "corrections_one": "Anda telah membuat <strong>{{count}}</strong> pembetulan. Ia disertakan dalam paparan Teks dan Jadual serta dalam setiap eksport, dan disimpan bersama dokumen.",
+    "corrections_other": "Anda telah membuat <strong>{{count}}</strong> pembetulan. Ia disertakan dalam paparan Teks dan Jadual serta dalam setiap eksport, dan disimpan bersama dokumen.",
     "undoAll": "Buat asal semua pembetulan",
     "undoAllConfirm": "Buat asal semua pembetulan anda dan kembali kepada teks OCR asal?",
     "noPagesTitle": "Tiada halaman dipulangkan",
@@ -281,6 +280,37 @@
     "pageList": {
       "one": "halaman {{page}}",
       "many": "halaman {{list}} dan {{last}}"
+    },
+    "loading": "Memuatkan dokumen",
+    "goneTitle": "Dokumen ini tidak lagi tersedia",
+    "goneBody": "Dokumen ini telah dipadam atau telah tamat tempoh (dokumen disimpan selama 24 jam). Proses semula untuk melihat hasilnya.",
+    "loadFailed": "Dokumen tidak dapat dibuka",
+    "loadFailedBody": "Berlaku masalah semasa memuatkan. Sila cuba lagi.",
+    "sync": {
+      "saved": "Disimpan.",
+      "saving": "Menyimpan…",
+      "failed": "Belum disimpan: semak sambungan anda; perubahan seterusnya akan mencuba lagi."
+    }
+  },
+  "documents": {
+    "title": "Dokumen saya",
+    "description": "Dokumen yang diproses dalam pelayar ini. Setiap satu dipadam secara automatik 24 jam selepas dimuat naik, atau serta-merta dengan Padam.",
+    "meta": "Dimuat naik {{created}} · {{size}}",
+    "expiresOn": "Dipadam secara automatik pada {{date}}",
+    "open": "Buka",
+    "delete": "Padam",
+    "deleteNamed": "Padam {{name}}",
+    "deleteConfirm": "Padam “{{name}}”, hasilnya dan pembetulan anda sekarang? Tindakan ini tidak boleh dibatalkan.",
+    "deleteFailed": "Dokumen tidak dapat dipadam",
+    "deleteFailedBody": "Pastikan platform sedang berjalan, kemudian cuba lagi.",
+    "loadFailed": "Dokumen anda tidak dapat dimuatkan",
+    "emptyTitle": "Belum ada dokumen",
+    "emptyBody": "Dokumen yang anda proses dipaparkan di sini selama 24 jam.",
+    "sample": "sampel",
+    "status": {
+      "processing": "Sedang diproses",
+      "done": "Sedia",
+      "failed": "Gagal"
     }
   },
   "quality": {

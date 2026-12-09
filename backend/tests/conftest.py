@@ -21,8 +21,8 @@ SAMPLE_BYTES = {
     "webp": b"RIFF\x24\x00\x00\x00WEBPVP8 " + b"\x00" * 32,
 }
 
-# Every test app writes its stored files here; each app gets its own throwaway SQLite
-# database inside it, so tests stay isolated without touching real backend/data.
+# Every test app gets its own throwaway folder in here (SQLite document store + stored files),
+# so tests stay isolated and never touch the real backend/data.
 TEST_DATA_DIR = Path(tempfile.gettempdir()) / "ocr-platform-test-data"
 
 
@@ -33,15 +33,16 @@ def pytest_sessionfinish(session, exitstatus):  # noqa: ANN001
 def make_settings(**overrides) -> Settings:
     """Settings that ignore any real backend/.env file, so tests are reproducible.
 
-    Each call gets a fresh SQLite database URL; pass ``data_dir``/``database_url`` to override.
+    Each call gets a fresh data folder (database and files); pass ``data_dir`` to override.
+    Background tasks are off: the tests that need a poll or a sweep run it explicitly.
     """
-    TEST_DATA_DIR.mkdir(parents=True, exist_ok=True)
+    data_dir = TEST_DATA_DIR / uuid.uuid4().hex
     values = {
         "ocr_mock_mode": True,
         "ocr_mock_delay_seconds": 0,
-        "data_dir": TEST_DATA_DIR,
-        "database_url": f"sqlite+aiosqlite:///{TEST_DATA_DIR / (uuid.uuid4().hex + '.db')}",
-        "sweeper_interval_seconds": 3600,  # sweeps run explicitly in the tests that need them
+        "data_dir": data_dir,
+        "sweeper_enabled": False,
+        "job_poller_enabled": False,
         **overrides,
     }
     return Settings(_env_file=None, **values)
@@ -67,3 +68,4 @@ def forbid_real_network(monkeypatch):
     import httpx
 
     monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", refuse)
+

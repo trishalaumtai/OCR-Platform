@@ -40,9 +40,13 @@ export interface ProcessingError {
 
 export type ProcessOutcome = 'completed' | 'failed' | 'cancelled' | 'ignored'
 
+/** Whether the reviewer's corrections are stored on the server yet. */
+export type CorrectionsSync = 'saved' | 'saving' | 'failed'
+
 /**
- * The document being worked on, in memory only. A browser refresh starts a new session:
- * documents and results are never written to localStorage or any other browser storage.
+ * The document being worked on. The backend stores each processed document, its result and the
+ * reviewer's corrections for this browser (until they expire or are deleted), so a reload can
+ * reopen it from `/review/{job_id}`. Nothing is written to localStorage or other browser storage.
  */
 export interface OcrSession {
   file: File | null
@@ -62,6 +66,8 @@ export interface OcrSession {
   reviewPage: number
   /** 'queued' / 'running' while a long document is processed as a background job; else null. */
   jobStatus: 'queued' | 'running' | null
+  /** Corrections are saved to the server shortly after each change. */
+  correctionsSync: CorrectionsSync
 
   selectFile: (file: File) => void
   removeFile: () => void
@@ -75,6 +81,17 @@ export interface OcrSession {
   revertElement: (key: string) => void
   revertAllEdits: () => void
   setReviewPage: (pageIndex: number) => void
+  /**
+   * Make a stored document the current one (cancels a request in progress). Rejects with the
+   * ApiError if it cannot be loaded, e.g. 'job_not_found' once deleted or expired.
+   */
+  openDocument: (
+    jobId: string,
+    capabilities: OcrCapabilities | null,
+    signal?: AbortSignal,
+  ) => Promise<void>
+  /** Delete a stored document now; if it is the current one, the session is cleared. */
+  deleteDocument: (jobId: string) => Promise<void>
 }
 
 export const OcrSessionContext = createContext<OcrSession | null>(null)

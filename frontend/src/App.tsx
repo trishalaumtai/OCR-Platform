@@ -2,6 +2,7 @@ import { LoaderCircle } from 'lucide-react'
 import { createBrowserRouter, Navigate, RouterProvider } from 'react-router'
 import { AppShell } from './components/layout/AppShell'
 import { OcrSessionProvider } from './context/OcrSessionProvider'
+import { DocumentsPage } from './pages/DocumentsPage'
 import { UploadPage } from './pages/UploadPage'
 
 const router = createBrowserRouter([
@@ -16,9 +17,10 @@ const router = createBrowserRouter([
       // The review workspace (viewer, editor, export) is a separate file, downloaded when first
       // opened, so the upload page loads faster.
       {
-        path: 'review',
+        path: 'review/:jobId?',
         lazy: async () => ({ Component: (await import('./pages/ReviewPage')).ReviewPage }),
       },
+      { path: 'documents', element: <DocumentsPage /> },
       { path: '*', element: <Navigate to="/upload" replace /> },
     ],
   },

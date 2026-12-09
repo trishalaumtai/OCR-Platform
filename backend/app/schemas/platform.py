@@ -10,7 +10,7 @@ from __future__ import annotations
 from enum import Enum
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from .ocr_service import Engine, Mode, OcrResult
 
@@ -89,7 +89,7 @@ class ProcessDocumentResponse(BaseModel):
 
     # Always "completed" here. Lets the frontend tell a finished result from a future job handle.
     status: Literal["completed"] = "completed"
-    # The platform job id, needed to delete the stored result later (DELETE /api/ocr/jobs/{job_id}).
+    # The platform job id: reopen it later (GET /api/ocr/jobs/{job_id}), or delete it.
     job_id: str
     source: OcrSourceMode
     simulated: bool
@@ -100,6 +100,30 @@ class ProcessDocumentResponse(BaseModel):
     expert_overrides_used: bool = False
     uploaded_file: UploadedFileInfo
     result: OcrResult
+    # The user's saved corrections ("page:element" -> text), so a reopened result keeps them.
+    corrections: dict[str, str] = Field(default_factory=dict)
+    # When the job, its result and the stored file are deleted automatically (UTC, ISO 8601).
+    expires_at: str | None = None
+
+
+class StoredDocument(BaseModel):
+    """One entry of ``GET /api/ocr/jobs`` ("My documents"): no result, just what to list."""
+
+    job_id: str
+    filename: str
+    detected_format: str
+    size_bytes: int
+    goal: ExtractionGoal
+    status: Literal["processing", "done", "failed"]
+    simulated: bool
+    created_at: str
+    expires_at: str
+
+
+class CorrectionsRequest(BaseModel):
+    """Body of ``PUT /api/ocr/jobs/{job_id}/corrections``: the full set, replacing the old one."""
+
+    corrections: dict[str, str] = Field(default_factory=dict, max_length=10_000)
 
 
 class ProcessingJobResponse(BaseModel):

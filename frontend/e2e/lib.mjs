@@ -248,7 +248,7 @@ export async function start(suite) {
         document.querySelector('button.w-full[class*="from-brand-300"]')?.click(),
       )
       const ok = await page
-        .waitForFunction(() => location.pathname === '/review', { timeout: 15000 })
+        .waitForFunction(() => location.pathname.startsWith('/review/'), { timeout: 15000 })
         .then(() => true)
         .catch(() => false)
       await wait(700)
