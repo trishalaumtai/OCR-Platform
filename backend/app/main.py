@@ -52,6 +52,10 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        # A restart ends every synchronous request of the previous run: say so now, not minutes later.
+        interrupted = await app.state.store.fail_interrupted()
+        if interrupted:
+            logging.getLogger(__name__).info("interrupted jobs failed at startup", extra={"count": interrupted})
         tasks = []
         if settings.job_poller_enabled:
             tasks.append(asyncio.create_task(run_job_poller(app.state.ocr_client, app.state.store, settings)))

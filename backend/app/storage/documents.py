@@ -182,6 +182,18 @@ class DocumentStore:
         )
         return [json.loads(row[0]) for row in rows]
 
+    async def fail_interrupted(self) -> int:
+        """At startup: fail jobs a previous run left mid-request. A job without a service job id was a
+        synchronous OCR request inside the old process, which cannot finish any more. (Jobs with a
+        service job id are still checked by the poller: the OCR service may have finished them.)
+        Assumes one backend process per database."""
+        return await self._run(
+            self._write,
+            "UPDATE documents SET body = json_set(body, '$.status', 'failed', '$.error', json(?), '$.updated_at', ?) "
+            "WHERE json_extract(body, '$.status') = 'processing' AND json_extract(body, '$.service_job_id') IS NULL",
+            (json.dumps({"code": "job_not_submitted", "detail": "interrupted by a restart"}), format_time(self._clock())),
+        )
+
     async def set_service_job(self, job_id: str, service_job_id: str) -> None:
         await self._run(
             self._write,

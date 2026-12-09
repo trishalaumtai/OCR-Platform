@@ -64,6 +64,7 @@ carries `"v"`, so a future format can be read next to the old one.
 | Users only see their own documents | Every read, write and delete filters on `json_extract(body,'$.owner') = ?`. Another user's job answers 404, never 403, so ids cannot be probed. |
 | Expired documents are invisible at once | Every read also requires `expires_at > now`, even before the sweeper runs. |
 | A finished job cannot be overwritten | `complete_job` and `fail_job` only change rows whose status is `processing` (the browser's poll and the background poller can safely race). |
+| A document deleted during processing stays deleted | The row is gone, so the late `complete_job` changes nothing; the processing request answers `404 job_not_found` ("deleted while it was being processed"). Tested. |
 | Corrections only on finished jobs | `save_corrections` requires status `done`, the owner, and not expired. |
 | Partial updates are atomic | `UPDATE … SET body = json_set(body, …)` in one statement; writes use `BEGIN IMMEDIATE`. |
 | Values are data, never SQL or JSON paths | All values are bound parameters; JSON paths are constants in the code. Tested with hostile values. |
@@ -81,6 +82,12 @@ carries `"v"`, so a future format can be read next to the old one.
 
 ## Background tasks (started in the app lifespan)
 
+**At startup**, before anything else: every job still `processing` without a service job id is
+marked `failed` (`job_not_submitted`, "interrupted by a restart"). Such a job was a synchronous OCR
+request inside the previous process and can never finish. Jobs with a service job id are left to
+the poller, because the OCR service may still finish them. Processing never "resumes" by itself and
+no result is ever invented.
+
 **Job poller** (`services/job_poller.py`, every `JOB_POLL_INTERVAL_SECONDS` = 15 s, and once at start-up):
 for every `processing` job,
 - older than `OCR_SERVICE_JOB_TTL_SECONDS` (3600, the service forgets jobs after this) → `failed`,
@@ -89,7 +96,7 @@ for every `processing` job,
   `job_not_submitted` (the backend stopped mid-request);
 - otherwise asks the service and stores the result, or the failure.
 
-**Retention sweeper** (`services/retention.py`, every `SWEEPER_INTERVAL_SECONDS` = 300 s):
+**Retention sweeper** (`services/retention.py`, once at startup, then every `SWEEPER_INTERVAL_SECONDS` = 300 s):
 1. takes (selects and deletes in one transaction) every job past `expires_at` that is not still
    processing, and unlinks its file;
 2. deletes stored files no job refers to once older than the retention period (e.g. after a crash
@@ -120,6 +127,31 @@ Logs from both carry counts only, never file names or document text.
 | `JOB_POLL_INTERVAL_SECONDS` / `JOB_POLLER_ENABLED` | 15 / true | Background poller. |
 | `OCR_SERVICE_JOB_TTL_SECONDS` | 3600 | Match the service's `OCR_JOB_TTL_SECONDS`. |
 | `SESSION_DAYS` | 7 | Session cookie lifetime. |
+
+## What the platform does not store
+
+- **Picture crops** stay on the OCR service (`/var/lib/ocr-service/media` there) and are proxied to the
+  owner on request. The platform's 24 h deletion cannot remove them; the OCR service's own retention
+  applies. The same goes for anything else the OCR service keeps about a submitted document.
+- Nothing in the browser except the language choice (`localStorage`).
+
+## Verified (audit, 9 December 2026)
+
+- A real stop and start of `uvicorn` on an isolated `DATA_DIR`: same cookie, same job id, identical
+  result and identical file bytes after the restart; an interrupted background job shows as failed.
+- Another browser: `404` on the job, its file and Delete, and an empty list.
+- Encoded `../` paths on the job, file and picture endpoints: `404`. The database is never served.
+- Delete: the row and the file are gone; a second Delete answers `404`.
+- Every mock result shape (tables, formulas, pictures, captions, warnings, 12 pages) is stored as
+  one nested object and read back unchanged.
+- Server log: no file names or document text.
+
+## Deployment notes
+
+- Outside development the session cookie is `Secure`: serve the platform over **HTTPS**, or no
+  documents can be stored per browser.
+- The cookie is `SameSite=Lax`: the frontend and `/api` must be on the **same site** (e.g. one
+  domain behind a reverse proxy). Different ports on `localhost` count as the same site.
 
 ## Limits and next steps
 

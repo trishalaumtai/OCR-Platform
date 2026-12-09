@@ -17,7 +17,9 @@ from fastapi.testclient import TestClient
 from app.main import create_app
 from app.services.identity import SESSION_COOKIE
 from app.services.job_poller import poll_jobs_once
+from app.schemas.platform import MockScenario
 from app.services.live_ocr import LiveOcrClient
+from app.services.mock_ocr import SCENARIOS, MockOcrClient, load_fixture_json
 from app.services.retention import RetentionSweeper
 from app.storage.documents import DocumentStore, parse_time
 
@@ -382,3 +384,139 @@ def test_the_sweeper_removes_orphans_and_abandoned_uploads(client):
 
 def test_test_data_stays_out_of_the_real_data_folder(client):
     assert TEST_DATA_DIR in client.app.state.store.path.parents
+
+
+# ── Restarts ────────────────────────────────────────────────────────────────
+
+
+def restarted(app, **overrides):
+    """A new app (as after a backend restart) on the same data folder."""
+    settings = app.state.settings
+    return create_app(make_settings(data_dir=settings.data_dir, **overrides))
+
+
+def test_jobs_results_and_files_survive_a_restart():
+    first = create_app(make_settings())
+    with TestClient(first) as browser:
+        job = upload(browser, goal="tables", mock_scenario="table").json()
+        cookies = dict(browser.cookies)
+    with TestClient(restarted(first), cookies=cookies) as browser:
+        again = browser.get(f"/api/ocr/jobs/{job['job_id']}")
+        assert again.status_code == 200 and again.json()["result"] == job["result"]
+        assert browser.get(f"/api/ocr/jobs/{job['job_id']}/file").content == SAMPLE_BYTES["pdf"]
+        assert [d["job_id"] for d in browser.get("/api/ocr/jobs").json()] == [job["job_id"]]
+    # A browser without the cookie still sees nothing after the restart.
+    with TestClient(restarted(first)) as stranger:
+        assert stranger.get(f"/api/ocr/jobs/{job['job_id']}").status_code == 404
+
+
+def test_requests_cut_off_by_a_restart_fail_at_startup():
+    first = create_app(make_settings())
+    store = first.state.store
+    run(store.create_job(store.new_job("sync-job", owner="alice")))  # was mid-request when the backend stopped
+    run(store.create_job(store.new_job("queued-job", owner="alice")))
+    run(store.set_service_job("queued-job", "svc-1"))  # the OCR service may still finish this one
+    with TestClient(restarted(first)) as client:
+        jobs = {job_id: run(client.app.state.store.get_job(job_id)) for job_id in ("sync-job", "queued-job")}
+    assert jobs["sync-job"]["status"] == "failed" and jobs["sync-job"]["error"]["code"] == "job_not_submitted"
+    assert jobs["queued-job"]["status"] == "processing"
+
+
+def test_the_sweeper_runs_once_at_startup():
+    first = create_app(make_settings())
+    with TestClient(first) as client:
+        job = upload(client).json()
+    store = first.state.store
+    stored = run(store.get_job(job["job_id"]))
+    path = first.state.file_store.path_of(stored["file"]["stored_as"])
+    with sqlite3.connect(store.path) as connection:  # make it expire while the backend is "off"
+        connection.execute(
+            "UPDATE documents SET body = json_set(body, '$.expires_at', '2000-01-01T00:00:00.000000Z')"
+        )
+    with TestClient(restarted(first, sweeper_enabled=True, sweeper_interval_seconds=3600)) as client:
+        for _ in range(100):
+            if not path.exists():
+                break
+            time.sleep(0.02)
+        with sqlite3.connect(store.path) as connection:
+            rows = connection.execute("SELECT count(*) FROM documents").fetchone()[0]
+    assert rows == 0 and not path.exists()
+
+
+# ── Deleting while a document is processed ──────────────────────────────────
+
+
+def test_a_document_deleted_while_processing_stays_deleted():
+    settings = make_settings()
+
+    class DeletedMidway(MockOcrClient):
+        async def process(self, *args, **kwargs):
+            (job,) = await self.store.processing_jobs()
+            assert await self.store.delete_job(job["id"], owner=job["owner"]) is not None
+            return await super().process(*args, **kwargs)
+
+    ocr = DeletedMidway(settings)
+    app = create_app(settings, ocr_client=ocr)
+    ocr.store = app.state.store
+    with TestClient(app) as client:
+        response = upload(client)
+        assert response.status_code == 404 and response.json()["error"]["code"] == "job_not_found"
+        assert "deleted while it was being processed" in response.json()["error"]["message"]
+        assert client.get("/api/ocr/jobs").json() == []
+
+
+# ── The OCR result is stored as one nested object, unchanged ────────────────
+
+
+@pytest.mark.parametrize("scenario", [s for s in SCENARIOS if s != MockScenario.failure], ids=lambda s: s.value)
+def test_every_result_shape_round_trips_unchanged(scenario):
+    settings = make_settings(ocr_mock_job_seconds=1)
+    clock = MonotonicClock()
+    app = create_app(settings, ocr_client=MockOcrClient(settings, clock=clock))
+    with TestClient(app) as client:
+        first = upload(client, mock_scenario=scenario.value)
+        job_id = first.json()["job_id"]
+        clock.now += 10  # long documents: let the mock job finish
+        result = client.get(f"/api/ocr/jobs/{job_id}").json()["result"]
+        with sqlite3.connect(app.state.store.path) as connection:
+            (body,) = connection.execute("SELECT body FROM documents WHERE id = ?", (job_id,)).fetchone()
+    expected = load_fixture_json(SCENARIOS[scenario].fixture)
+    stored = json.loads(body)["result"]
+    # Stored as one nested document (pages -> elements -> bbox, tables, formulas, pictures, warnings),
+    # read back exactly as stored. The mock's picture options can drop picture descriptions; nothing else changes.
+    assert stored == result
+    assert result["page_count"] == expected["page_count"] and len(result["pages"]) == len(expected["pages"])
+    for got, want in zip(result["pages"], expected["pages"]):
+        assert [e["type"] for e in got["elements"]] == [e["type"] for e in want["elements"]]
+        assert [e.get("bbox") for e in got["elements"]] == [e.get("bbox") for e in want["elements"]]
+        assert [e.get("text") for e in got["elements"]] == [e.get("text") for e in want["elements"]]
+
+
+class MonotonicClock:
+    def __init__(self):
+        self.now = 1000.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+# ── Paths that try to leave the storage folder ──────────────────────────────
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/api/ocr/jobs/..%2F..%2Fplatform.db/file",
+        "/api/ocr/jobs/{job}%2F..%2F..%2Fplatform.db",
+        "/api/ocr/jobs/..%252F..%252Fplatform.db",
+        "/api/ocr/media/{job}/..%2F..%2Fplatform.db",
+        "/api/ocr/media/..%2F/picture_1.png",
+        "/api/data/platform.db",
+        "/api/files",
+    ],
+)
+def test_paths_cannot_leave_the_storage_folder(client, path):
+    job = upload(client).json()
+    response = client.get(path.format(job=job["job_id"]))
+    assert response.status_code in (404, 405, 422)
+    assert b"SQLite format" not in response.content and SAMPLE_BYTES["pdf"] not in response.content

@@ -6,7 +6,8 @@ with its API key, so the browser cannot fetch it. The platform proxies it:
     browser -> GET /api/ocr/media/{job_id}/{filename} -> (live)  GET {OCR_SERVICE_URL}/media/... with the key
                                                       -> (mock)  a generated placeholder image
 
-Only results this platform actually returned can be read (``JobRegistry.knows_result``), and only
+Only results this platform returned to the same session can be read (the stored job's
+``result_job_id``, checked in routes/ocr.py), and only
 ``picture_N.png`` names are accepted, so the proxy cannot be used to reach anything else on the service.
 """
 

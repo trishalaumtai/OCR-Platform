@@ -69,10 +69,11 @@ class RetentionSweeper:
         )
         try:
             while True:
-                await asyncio.sleep(self._settings.sweeper_interval_seconds)
+                # First sweep at startup (catches up on anything that expired while the backend was off).
                 try:
                     await self.sweep_once()
                 except Exception:  # keep sweeping after a bad run
                     log.exception("retention sweep failed")
+                await asyncio.sleep(self._settings.sweeper_interval_seconds)
         except asyncio.CancelledError:
             log.info("sweeper stopped")

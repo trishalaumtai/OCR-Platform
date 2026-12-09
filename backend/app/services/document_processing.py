@@ -79,6 +79,9 @@ def finished_response(stored: dict) -> ProcessDocumentResponse:
     )
 
 
+DELETED_WHILE_PROCESSING = "This document was deleted while it was being processed, so its result was not kept."
+
+
 def _failure(stored: dict) -> PlatformError:
     error = stored.get("error") or {}
     detail = error.get("detail") or error.get("code") or "unknown error"
@@ -140,7 +143,11 @@ async def process_document(
     await store.complete_job(
         job_id, result=outcome.result.model_dump(mode="json"), result_job_id=outcome.result.job_id
     )
-    response = finished_response(await store.get_job(job_id))
+    stored = await store.get_job(job_id, owner=owner)
+    if stored is None:
+        # The user deleted the document while it was being processed: it stays deleted.
+        raise PlatformError(404, "job_not_found", DELETED_WHILE_PROCESSING)
+    response = finished_response(stored)
     # The mock client may carry its own notice/scenario; keep them.
     return response.model_copy(update={"notice": outcome.notice, "mock_scenario": outcome.mock_scenario})
 

@@ -1057,3 +1057,28 @@ assistant replies. One accessibility issue in the new expiry line (grey too ligh
 - The remote `feature/persistent-storage` branch still needs deleting (from the account with write access).
 - Later: real user accounts instead of the anonymous cookie; a shared database and object storage if
   the backend runs as several processes; encryption at rest is left to the server's disk.
+
+### Audit of the storage (same day)
+
+An audit against the supervisor's requirement, with evidence rather than code reading:
+
+- **Real restart test** (`uvicorn` stopped and started again on an isolated data folder, new process id):
+  the job, its nested result (identical) and the original file (identical bytes) came back for the same
+  browser; another browser got `404` everywhere and an empty list; six encoded `../` paths answered `404`;
+  Delete removed the row and the file, and a second Delete answered `404`.
+- **Round trip:** all mock result shapes are stored as one nested object and read back unchanged.
+- **Found and fixed:**
+  1. Deleting a document while a short document was still processing made that request fail with a
+     server error (`TypeError`, HTTP 500). It now answers `404 job_not_found` ("deleted while it was
+     being processed"); the document stays deleted (it never came back, before or after the fix).
+  2. A short document cut off by a restart showed "processing" for about 3 more minutes. It is now
+     marked failed at startup.
+  3. The first clean-up ran 5 minutes after startup. It now runs at startup (expired documents were
+     already hidden).
+  4. New tests: restart on the same data folder, interrupted requests, startup sweep, delete during
+     processing (fails on the old code), round trip of every mock result, path traversal (19 tests).
+  5. Docs: picture crops are kept by the OCR service, not the platform; HTTPS and same-site
+     deployment for the session cookie; a stale `JobRegistry` comment.
+- Backend `pytest`: **264 passed** (was 245).
+- **To confirm with the supervisor:** "object storage" here means one nested JSON document per job
+  inside SQLite. If S3/MinIO or a document database was meant, only `storage/` would change.
