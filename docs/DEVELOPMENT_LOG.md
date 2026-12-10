@@ -1129,3 +1129,40 @@ Full design, settings and open decisions: [ACCESS_CONTROL.md](ACCESS_CONTROL.md)
 The real numbers for every limit, who provisions accounts, the refund policy after dispatch and on
 cancel, an upstream cancel endpoint, the proxy addresses, and fencing the OCR service off from direct
 access. See ACCESS_CONTROL.md §9.
+
+## Week 2: baseline privacy and security (technical advice item 4)
+
+Audit first, then only the gaps. Full description: [PRIVACY_AND_SECURITY.md](PRIVACY_AND_SECURITY.md).
+
+- **Already in place (verified):**
+  - 24 h retention with a sweeper, and immediate Delete;
+  - per-user ownership on every document route;
+  - upload validation and path safety;
+  - no file names or document text in log calls;
+  - assistant sharing off by default and enforced by the backend, with no fallback provider;
+  - explicit CORS, `Secure`/`HttpOnly`/`SameSite` cookie, origin check, and git-ignored secrets.
+- **Added:**
+  - a privacy notice beside the upload area and a **Privacy** page (EN/BM), worded from the real
+    configuration (`retention_hours` in options; `model_location` in assistant status);
+  - the consent box now says where shared text goes;
+  - `Cache-Control: no-store` on every API answer; picture crops are no longer cached for an hour;
+  - the startup log no longer prints the data folder path;
+  - a production build refuses a public `http://` API address (mixed content).
+- **Found while testing:**
+  1. A test from the access-control work had today's date (9 December) built in and failed on the
+     10th; it now uses the test clock.
+  2. Against a production build, the browser never finished the "who is signed in?" request when
+     the answer was 401, because the body was never read. Pages therefore never reached "network
+     idle", and the walkthroughs timed out. The body is now released. The development build hid
+     this.
+- **Tests:**
+  - backend **331 passed**; 12 new privacy tests: sentinel values never reach any log record (shown
+    to fail if a leak is added), the outgoing model request has no document text without opt-in,
+    no-store headers, assistant location, retention in options;
+  - frontend unit **185 passed**, including that the notice states the hours in EN and BM and
+    promises nothing the prototype can't keep;
+  - walkthroughs, all 6 against a production build: **216/216** in one full run, then 47/47 for
+    language-assistant after adding the consent-location check; they include the notice in both
+    languages, the privacy page and an axe scan of it, and the consent location text.
+- **Left to the supervisor:** real HTTPS (proxy and certificate), network fencing of the OCR service,
+  encryption at rest, and a legal privacy policy (PRIVACY_AND_SECURITY.md §8).

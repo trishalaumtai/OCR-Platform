@@ -287,6 +287,10 @@ image clean-up) and the same original bytes are what gets sent for processing.
     Documents belong to your account; other users cannot see them. Deleting a document does not
     give its pages back to the daily quota (the OCR work was already done).
     Details: [docs/DATABASE.md](docs/DATABASE.md).
+13. **Privacy**: a short notice next to the upload area says how long documents are kept and that
+    the assistant only sees document text when you switch that on; **Privacy** in the sidebar
+    explains what is processed, where, and for how long, in English and Bahasa Melayu. Details and
+    the HTTPS requirement for production: [docs/PRIVACY_AND_SECURITY.md](docs/PRIVACY_AND_SECURITY.md).
 
 From the command line:
 
@@ -326,7 +330,7 @@ ocr-platform/
 │   │   ├── types/ocr.ts         TypeScript mirror of the API contract
 │   │   └── utils/               formatting, file validation, zoom maths (+ *.test.ts)
 │   └── .env.example
-└── docs/                        ARCHITECTURE.md, API_INTEGRATION.md, DATABASE.md, ACCESS_CONTROL.md, DEVELOPMENT_LOG.md
+└── docs/                        ARCHITECTURE.md, API_INTEGRATION.md, DATABASE.md, ACCESS_CONTROL.md, PRIVACY_AND_SECURITY.md, DEVELOPMENT_LOG.md
 ```
 
 ## Known limitations

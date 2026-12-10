@@ -431,11 +431,13 @@ def test_deleting_or_expiring_documents_gives_no_pages_back():
 
 
 def test_quota_and_accounts_survive_a_restart():
-    app, _, _, _ = build(ocr_daily_page_quota=5)
+    app, _, clock, _ = build(ocr_daily_page_quota=5)
     with UserClient(app) as browser:
         submit(browser, make_pdf(3))
         cookies = dict(browser.cookies)
     restarted = create_app(make_settings(data_dir=app.state.settings.data_dir, ocr_daily_page_quota=5))
+    # The same (fixed) time after the restart: otherwise the result would depend on today's date.
+    restarted.state.store._clock = restarted.state.accounts._clock = clock
     with UserClient(restarted, cookies=cookies, base_url="https://testserver") as browser:
         assert usage(browser)["pages_used"] == 3  # same session, same usage
         assert submit(browser, make_pdf(3)).json()["error"]["code"] == "daily_page_quota_exceeded"

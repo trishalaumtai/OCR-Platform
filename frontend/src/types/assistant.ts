@@ -14,6 +14,8 @@ export interface AssistantStatus {
   reason: string | null
   max_message_chars: number
   max_context_chars: number
+  /** Where shared document text goes (never the URL): canned replies, this server, or another one. */
+  model_location: 'mock' | 'platform_server' | 'other_server'
 }
 
 export interface ChatTurn {

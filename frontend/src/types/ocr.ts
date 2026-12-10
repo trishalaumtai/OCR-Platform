@@ -204,6 +204,8 @@ export interface OcrCapabilities {
   mock_scenarios: MockScenarioInfo[]
   /** How long the backend waits for the OCR service (OCR_REQUEST_TIMEOUT). */
   processing_timeout_seconds: number
+  /** RETENTION_HOURS: stored documents are deleted this long after upload. */
+  retention_hours: number
 }
 
 /**

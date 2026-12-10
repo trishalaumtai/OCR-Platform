@@ -312,6 +312,8 @@ export function AssistantPanel() {
                     <span className="font-semibold">{t('assistant.consent.label')}</span>
                     <span className="mt-0.5 block text-stone-500">
                       {t('assistant.consent.hint')}
+                      {typeof status === 'object' &&
+                        ` ${t(`assistant.consent.where.${status.model_location}`)}`}
                     </span>
                   </span>
                 </label>

@@ -187,3 +187,5 @@ class OcrCapabilities(BaseModel):
     # How long the backend waits for the OCR service (OCR_REQUEST_TIMEOUT). The frontend waits a
     # little longer, so the backend's clear 504 message arrives before the browser gives up.
     processing_timeout_seconds: float
+    # RETENTION_HOURS: stored documents are deleted this long after upload (shown in the privacy notice).
+    retention_hours: int

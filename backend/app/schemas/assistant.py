@@ -73,3 +73,7 @@ class AssistantStatus(BaseModel):
     reason: str | None = None
     max_message_chars: int
     max_context_chars: int
+    # Where shared text goes, for the consent wording: "mock" (nowhere: canned replies),
+    # "platform_server" (LLM_BASE_URL is this machine) or "other_server" (another machine set up by
+    # the administrator). Never the URL itself.
+    model_location: Literal["mock", "platform_server", "other_server"]

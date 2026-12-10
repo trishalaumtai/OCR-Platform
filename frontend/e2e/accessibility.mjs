@@ -68,6 +68,9 @@ for (const language of ['en', 'ms']) {
   await page.click('button[aria-controls=assistant-panel]')
   await wait(1500)
   await axe(`${language} assistant open`)
+  await page.goto(`${BASE}/privacy`, { waitUntil: 'networkidle0' })
+  await wait(500)
+  await axe(`${language} privacy page`)
 }
 
 // ── Keyboard only (English) ─────────────────────────────────────────────────

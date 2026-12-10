@@ -5,7 +5,9 @@ it does not use the OCR page quota."""
 
 from __future__ import annotations
 
+import ipaddress
 import logging
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, Request
 
@@ -24,6 +26,18 @@ log = logging.getLogger(__name__)
 
 def get_llm_client(request: Request) -> LlmClient | None:
     return request.app.state.llm_client
+
+
+def model_location(settings: Settings, llm: LlmClient | None) -> str:
+    if llm is None or llm.mock:
+        return "mock"
+    host = (urlsplit(settings.llm_base_url).hostname or "").lower()
+    if host == "localhost":
+        return "platform_server"
+    try:
+        return "platform_server" if ipaddress.ip_address(host).is_loopback else "other_server"
+    except ValueError:
+        return "other_server"
 
 
 @router.get("/status", response_model=AssistantStatus, summary="Is the AI assistant available?")
@@ -48,6 +62,7 @@ async def assistant_status(
         reason=reason,
         max_message_chars=settings.llm_max_message_chars,
         max_context_chars=settings.llm_max_context_chars,
+        model_location=model_location(settings, llm),
     )
 
 

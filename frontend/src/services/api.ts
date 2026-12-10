@@ -131,7 +131,11 @@ export interface ProcessDocumentRequest {
 /** The signed-in user, or null when not signed in (no error event: this is how the app starts). */
 export async function getCurrentUser(signal?: AbortSignal): Promise<CurrentUser | null> {
   const response = await send('/auth/me', { signal })
-  if (response.status === 401) return null
+  if (response.status === 401) {
+    // Release the unread body, or the browser keeps the request open (it never counts as finished).
+    await response.body?.cancel()
+    return null
+  }
   await throwIfFailed(response)
   return (await response.json()) as CurrentUser
 }

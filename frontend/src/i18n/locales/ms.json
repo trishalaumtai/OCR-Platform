@@ -58,7 +58,8 @@
       "documents": "Dokumen saya",
       "settings": "Tetapan",
       "soon": "Akan datang",
-      "planned": "Dirancang untuk fasa seterusnya"
+      "planned": "Dirancang untuk fasa seterusnya",
+      "privacy": "Privasi"
     },
     "tip": {
       "title": "Petua untuk hasil terbaik",
@@ -510,7 +511,12 @@
       "scopeLabel": "Teks untuk dikongsi",
       "page": "Halaman ini ({{page}})",
       "document": "Seluruh dokumen",
-      "noDocument": "Proses dokumen untuk bertanya tentangnya."
+      "noDocument": "Proses dokumen untuk bertanya tentangnya.",
+      "where": {
+        "mock": "Dalam demonstrasi ini pembantu memberi jawapan contoh: tiada apa-apa dihantar kepada model AI.",
+        "platform_server": "Teks dihantar kepada model AI yang berjalan pada pelayan platform ini sendiri, bukan kepada perkhidmatan AI luar.",
+        "other_server": "Teks dihantar kepada model AI pada pelayan berasingan yang disediakan oleh pentadbir platform ini."
+      }
     },
     "simulatedWarning": "Teks dokumen ialah data OCR simulasi.",
     "documentUsed": "Teks dokumen digunakan",
@@ -587,5 +593,47 @@
       "login_rate_limited": "Terlalu banyak percubaan log masuk. Sila tunggu sebentar.",
       "assistant_rate_limited": "Terlalu banyak soalan dalam masa yang singkat. Sila tunggu sebentar."
     }
+  },
+  "privacy": {
+    "notice": "Dokumen anda dan teks yang dibaca daripadanya mungkin mengandungi maklumat peribadi. Ia disimpan selama {{hours}} jam supaya anda boleh menyemaknya, kemudian dipadam secara automatik, dan anda boleh memadamnya lebih awal di Dokumen saya. Pembantu AI hanya melihat teks dokumen jika anda menghidupkan pilihan itu.",
+    "link": "Cara dokumen anda dikendalikan",
+    "title": "Privasi",
+    "description": "Cara prototaip ini mengendalikan dokumen anda. Notis dalam bahasa mudah, bukan dasar undang-undang.",
+    "what": {
+      "title": "Apa yang diproses",
+      "body": "Fail yang anda muat naik, teks, jadual dan gambar yang dibaca daripadanya, pembetulan anda, nama pengguna anda, dan bilangan halaman yang anda gunakan hari ini."
+    },
+    "why": {
+      "title": "Mengapa",
+      "body": "Hanya untuk membaca dokumen anda dan membolehkan anda menyemak, membetulkan dan mengeksport hasilnya."
+    },
+    "ocr": {
+      "title": "Di mana dokumen dibaca",
+      "mock": "Platform ini dalam mod demonstrasi: dokumen tidak dihantar kepada mana-mana perkhidmatan OCR, dan hasilnya ialah data contoh.",
+      "live": "Dokumen dihantar kepada perkhidmatan OCR yang dikendalikan oleh pengendali platform ini, bukan kepada perkhidmatan AI awam."
+    },
+    "keep": {
+      "title": "Berapa lama disimpan",
+      "body": "Setiap dokumen, hasilnya dan pembetulan anda dipadam secara automatik {{hours}} jam selepas dimuat naik. Anda boleh memadam dokumen lebih awal dengan Padam di Dokumen saya atau di halaman semakan; ia dibuang serta-merta dan tidak boleh dipulihkan."
+    },
+    "service": {
+      "title": "Salinan di luar platform ini",
+      "body": "Imej gambar yang dipotong daripada dokumen kekal pada perkhidmatan OCR mengikut peraturannya sendiri, yang tidak dapat dipadam oleh platform ini. Fail yang anda eksport disimpan pada peranti anda sendiri."
+    },
+    "assistant": {
+      "title": "Pembantu AI",
+      "body": "Teks dokumen tidak pernah dihantar kepada pembantu melainkan anda menandakan “Benarkan pembantu menggunakan teks dokumen yang diekstrak”. Pilihan itu bermula dimatikan bagi setiap dokumen. Fail asal tidak pernah dihantar. Perbualan tidak disimpan: ia hilang apabila anda memuat semula atau menutup halaman."
+    },
+    "assistantOff": "Pembantu AI dimatikan pada platform ini.",
+    "logs": {
+      "title": "Rekod pelayan",
+      "body": "Pelayan merekod peristiwa teknikal, seperti masa, jenis ralat dan nombor dokumen rawak. Ia tidak pernah merekod nama fail, teks dokumen atau soalan anda kepada pembantu."
+    },
+    "https": {
+      "title": "Sambungan selamat",
+      "body": "Di internet, platform ini mesti digunakan melalui sambungan selamat (https, ikon mangga di bar alamat). Jangan muat naik dokumen peribadi sebenar ke salinan tanpanya."
+    },
+    "contact": "Soalan atau permintaan: sila hubungi pentadbir anda.",
+    "back": "Kembali ke muat naik"
   }
 }

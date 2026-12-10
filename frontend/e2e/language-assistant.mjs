@@ -135,6 +135,13 @@ check(
   'consent off by default',
   await page.$eval('#assistant-panel input[type=checkbox]', (c) => !c.checked),
 )
+check(
+  'consent says where shared text goes',
+  mode === 'disabled' ||
+    /sample replies: nothing is sent|runs on this platform’s own server|separate server set up/.test(
+      t,
+    ),
+)
 check('simulated OCR warning shown', t.includes('Document text is simulated OCR data.'))
 check(
   'message box labelled',

@@ -91,6 +91,7 @@ async def ocr_options(settings: Settings = Depends(get_settings)) -> OcrCapabili
         engines=list(Engine) if settings.expert_options_enabled else [],
         mock_scenarios=scenario_catalogue() if settings.mock_scenarios_enabled else [],
         processing_timeout_seconds=settings.ocr_request_timeout,
+        retention_hours=settings.retention_hours,
     )
 
 
@@ -376,7 +377,7 @@ async def media(
         content=data,
         media_type="image/png",
         headers={
-            "Cache-Control": "private, max-age=3600",
+            "Cache-Control": "private, no-store",  # a crop of the user's document: never kept on disk
             "X-Content-Type-Options": "nosniff",
             "X-Simulated": "true" if settings.ocr_mock_mode else "false",
         },

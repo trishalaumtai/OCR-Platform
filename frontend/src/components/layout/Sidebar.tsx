@@ -5,6 +5,7 @@ import {
   Lightbulb,
   ScanText,
   Settings,
+  ShieldCheck,
   type LucideIcon,
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -21,6 +22,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: 'newDocument', icon: FilePlus2, to: '/upload' },
   { label: 'review', icon: FileSearch, to: '/review' },
   { label: 'documents', icon: FolderOpen, to: '/documents' },
+  { label: 'privacy', icon: ShieldCheck, to: '/privacy' },
   { label: 'settings', icon: Settings },
 ]
 

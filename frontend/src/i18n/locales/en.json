@@ -58,7 +58,8 @@
       "documents": "My documents",
       "settings": "Settings",
       "soon": "Soon",
-      "planned": "Planned for a later milestone"
+      "planned": "Planned for a later milestone",
+      "privacy": "Privacy"
     },
     "tip": {
       "title": "Tip for best results",
@@ -510,12 +511,59 @@
       "scopeLabel": "Text to share",
       "page": "This page ({{page}})",
       "document": "Whole document",
-      "noDocument": "Process a document to ask questions about it."
+      "noDocument": "Process a document to ask questions about it.",
+      "where": {
+        "mock": "In this demonstration the assistant gives sample replies: nothing is sent to an AI model.",
+        "platform_server": "The text goes to the AI model that runs on this platform’s own server, not to an outside AI service.",
+        "other_server": "The text goes to an AI model on a separate server set up by this platform’s administrator."
+      }
     },
     "simulatedWarning": "Document text is simulated OCR data.",
     "documentUsed": "Used document text",
     "documentTruncated": "Only the first part of the text fitted; the rest was not shared.",
     "mockReply": "Mock reply",
     "disclaimer": "Answers can be wrong. Check important details against the document."
+  },
+  "privacy": {
+    "notice": "Your documents and the text read from them may contain personal information. They are kept for {{hours}} hours so you can review them, then deleted automatically, and you can delete them sooner in My documents. The AI assistant only sees document text if you switch that on.",
+    "link": "How your documents are handled",
+    "title": "Privacy",
+    "description": "How this prototype handles your documents. A plain-language notice, not a legal policy.",
+    "what": {
+      "title": "What is processed",
+      "body": "The files you upload, the text, tables and pictures read from them, your corrections, your username, and how many pages you used today."
+    },
+    "why": {
+      "title": "Why",
+      "body": "Only to read your documents for you and let you review, correct and export the result."
+    },
+    "ocr": {
+      "title": "Where documents are read",
+      "mock": "This platform is in demonstration mode: documents are not sent to any OCR service, and the results are sample data.",
+      "live": "Documents are sent to the OCR service run by this platform’s operators, not to a public AI service."
+    },
+    "keep": {
+      "title": "How long they are kept",
+      "body": "Each document, its result and your corrections are deleted automatically {{hours}} hours after upload. You can delete a document sooner with Delete in My documents or on the review page; it is removed at once and cannot be recovered."
+    },
+    "service": {
+      "title": "Copies outside this platform",
+      "body": "Picture images cut out of a document stay on the OCR service under its own rules, which this platform cannot delete. Files you export are saved on your own device."
+    },
+    "assistant": {
+      "title": "The AI assistant",
+      "body": "Document text is never sent to the assistant unless you tick “Allow assistant to use extracted document text”. That choice starts off for every document. The original file is never sent. Conversations are not saved: they disappear when you reload or close the page."
+    },
+    "assistantOff": "The AI assistant is turned off on this platform.",
+    "logs": {
+      "title": "Server records",
+      "body": "The server records technical events, such as times, error types and random document numbers. It never records file names, document text or your questions to the assistant."
+    },
+    "https": {
+      "title": "Secure connection",
+      "body": "On the internet this platform must be used over a secure connection (https, the padlock in the address bar). Do not upload real personal documents to a copy without it."
+    },
+    "contact": "Questions or requests: please contact your administrator.",
+    "back": "Back to upload"
   }
 }

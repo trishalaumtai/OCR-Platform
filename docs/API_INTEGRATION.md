@@ -176,8 +176,12 @@ Never includes the service URL or key, only whether they are set. Does not conta
 Supported extensions, `max_upload_mb`, the `goals` (id, label, description, `result_view`,
 `export_formats`, and the goal's `describe_pictures`/`include_crops`) and `default_goal`, `expert_mode`,
 the allowed `modes` and `engines` (empty unless Advanced settings are enabled), and the `mock_scenarios`
-(empty unless mock mode and `APP_ENV=development`), and `processing_timeout_seconds` (the backend's
-`OCR_REQUEST_TIMEOUT`; the browser waits this plus 30 s). Used to build the upload form.
+(empty unless mock mode and `APP_ENV=development`), `processing_timeout_seconds` (the backend's
+`OCR_REQUEST_TIMEOUT`; the browser waits this plus 30 s) and `retention_hours` (`RETENTION_HOURS`,
+shown in the privacy notice). Used to build the upload form.
+
+Every `/api` answer carries `Cache-Control: no-store` (the original file and picture crops:
+`private, no-store`): results, corrections, chat and usage are never cached by browsers or proxies.
 
 ### `POST /api/ocr/process`
 
@@ -334,12 +338,15 @@ media_not_found` (or `422` for a malformed name). A non-PNG or oversized reply f
 
 ```json
 {"enabled": true, "available": true, "mode": "live", "provider": "ollama", "model": "qwen3:4b-instruct",
- "mock": false, "reason": null, "max_message_chars": 2000, "max_context_chars": 12000}
+ "mock": false, "reason": null, "max_message_chars": 2000, "max_context_chars": 12000,
+ "model_location": "platform_server"}
 ```
 
 `mode` is `disabled`, `mock` or `live`. When not available, `reason` is one of `assistant_disabled`,
 `assistant_not_configured` (no `LLM_MODEL`), `assistant_unreachable`, `assistant_model_missing`. In live
 mode this calls Ollama's `GET /api/tags`. Never includes `LLM_BASE_URL` or `LLM_API_KEY`.
+`model_location` tells the consent text where shared document text would go: `mock` (nowhere),
+`platform_server` (`LLM_BASE_URL` is this machine: `localhost`/loopback) or `other_server`.
 
 ### `POST /api/assistant/chat`
 

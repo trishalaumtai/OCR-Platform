@@ -118,7 +118,13 @@ def create_app(
                 status_code=exc.status_code,
                 content={"error": {"code": exc.code, "message": exc.message, "simulated": False}},
             )
-        return await call_next(request)
+        response = await call_next(request)
+        # API answers carry private data (results, corrections, chat, usage): never cache them, in
+        # the browser or a proxy. Routes that set their own policy (the original file, picture crops:
+        # also no-store) keep it. Static frontend assets are not served here, so they are unaffected.
+        if request.url.path.startswith(API_PREFIX):
+            response.headers.setdefault("Cache-Control", "no-store")
+        return response
 
     register_error_handlers(app)
     app.include_router(health.router, prefix=API_PREFIX)
@@ -130,7 +136,7 @@ def create_app(
     log.info(
         "platform started",
         extra={"ocr_mode": settings.ocr_mode, "live_configured": settings.live_service_configured,
-               "storage": "sqlite-documents", "data_dir": str(settings.data_dir)},
+               "storage": "sqlite-documents"},  # no file system paths in logs
     )
     if not settings.ocr_mock_mode and not settings.live_service_configured:
         # Start anyway (health and options still work), but make the misconfiguration obvious.

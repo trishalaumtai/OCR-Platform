@@ -6,6 +6,7 @@ import { AuthProvider } from './context/AuthProvider'
 import { OcrSessionProvider } from './context/OcrSessionProvider'
 import { SignInPage } from './pages/SignInPage'
 import { DocumentsPage } from './pages/DocumentsPage'
+import { PrivacyPage } from './pages/PrivacyPage'
 import { UploadPage } from './pages/UploadPage'
 
 const router = createBrowserRouter([
@@ -24,6 +25,7 @@ const router = createBrowserRouter([
         lazy: async () => ({ Component: (await import('./pages/ReviewPage')).ReviewPage }),
       },
       { path: 'documents', element: <DocumentsPage /> },
+      { path: 'privacy', element: <PrivacyPage /> },
       { path: '*', element: <Navigate to="/upload" replace /> },
     ],
   },

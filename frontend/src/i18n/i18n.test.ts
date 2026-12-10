@@ -57,6 +57,32 @@ describe('dictionaries', () => {
     expect(tMs('assistant.status.unavailable')).toBe('Pembantu AI tidak tersedia buat masa ini.')
   })
 
+  it('states the retention period in the privacy notice, in both languages', () => {
+    expect(tEn('privacy.notice', { hours: 24 })).toContain('kept for 24 hours')
+    expect(tMs('privacy.notice', { hours: 24 })).toContain('disimpan selama 24 jam')
+    expect(tEn('privacy.keep.body', { hours: 6 })).toContain('6 hours after upload')
+    expect(tMs('privacy.keep.body', { hours: 6 })).toContain('6 jam selepas dimuat naik')
+  })
+
+  it('says where shared document text goes, for every assistant set-up', () => {
+    for (const location of ['mock', 'platform_server', 'other_server']) {
+      expect(tEn(`assistant.consent.where.${location}`)).not.toContain('assistant.consent')
+      expect(tMs(`assistant.consent.where.${location}`)).not.toContain('assistant.consent')
+    }
+  })
+
+  it('makes no promises the prototype cannot keep (encryption, legal compliance)', () => {
+    const texts = JSON.stringify([
+      en.privacy,
+      ms.privacy,
+      en.assistant.consent,
+      ms.assistant.consent,
+    ])
+    expect(texts).not.toMatch(
+      /encrypt|end-to-end|GDPR|PDPA|HIPAA|ISO|complian|comply|confidential|disulitkan|pematuhan|patuh|sulit/i,
+    )
+  })
+
   it('uses English plurals and a single Malay form', () => {
     expect(tEn('textView.includes', { count: 1 })).toBe('Includes your 1 correction.')
     expect(tEn('textView.includes', { count: 3 })).toBe('Includes your 3 corrections.')

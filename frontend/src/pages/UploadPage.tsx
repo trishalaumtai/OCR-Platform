@@ -9,6 +9,7 @@ import { ExpertOptionsPanel } from '../components/upload/ExpertOptionsPanel'
 import { FileDropzone } from '../components/upload/FileDropzone'
 import { GoalPicker } from '../components/upload/GoalPicker'
 import { MockScenarioSelect } from '../components/upload/MockScenarioSelect'
+import { PrivacyNotice } from '../components/upload/PrivacyNotice'
 import { ProcessingStatus } from '../components/upload/ProcessingStatus'
 import { SelectedFileCard } from '../components/upload/SelectedFileCard'
 import { UploadHero } from '../components/upload/UploadHero'
@@ -133,6 +134,7 @@ export function UploadPage() {
                 {translate(t, selectionError)}
               </Alert>
             )}
+            <PrivacyNotice retentionHours={capabilities.retention_hours} />
             {file && (
               <Panel title={t('upload.preview')} className="overflow-hidden">
                 <DocumentPreview file={file} />

@@ -25,6 +25,34 @@ const pagesUsed = async () => {
 // ── Signed in: usage shown ──────────────────────────────────────────────────
 check('usage: pages-today chip shown', await waitText('pages today', 5000))
 check('usage: line under the Process button', await waitText('pages left today', 5000))
+
+// ── Privacy notice and page (EN and BM) ─────────────────────────────────────
+check(
+  'privacy: notice on the upload page states the retention period',
+  await waitText('They are kept for 24 hours so you can review them', 5000),
+)
+await page.click('[role=group] button[lang=ms]')
+check(
+  'privacy: notice in Bahasa Melayu',
+  await waitText('Ia disimpan selama 24 jam supaya anda boleh menyemaknya', 5000),
+)
+await page.click('[role=group] button[lang=en]')
+await waitText('They are kept for 24 hours', 5000)
+await clickByText('a', 'How your documents are handled')
+check('privacy: the link opens the privacy page', await waitText('Where documents are read', 5000))
+const privacyText = await text()
+check(
+  'privacy: page describes this installation (simulated OCR, 24 h, assistant opt-in or off)',
+  privacyText.includes('demonstration mode') &&
+    privacyText.includes('24 hours after upload') &&
+    // The test backend may run with the assistant on (opt-in wording) or off.
+    (privacyText.includes('unless you tick') || privacyText.includes('assistant is turned off')),
+)
+check(
+  'privacy: page lists the copies it cannot delete',
+  privacyText.includes('stay on the OCR service'),
+)
+await page.goto(`${BASE}/upload`, { waitUntil: 'networkidle0' })
 const usedBefore = await pagesUsed()
 
 // ── Process, correct, reload ────────────────────────────────────────────────
