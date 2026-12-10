@@ -1,5 +1,6 @@
 import { createContext, useContext } from 'react'
 import type {
+  ErrorDetails,
   ExpertOverrides,
   ExtractionGoal,
   GoalInfo,
@@ -32,6 +33,8 @@ export interface ProcessingSettings {
 export interface ProcessingError {
   code: string
   message: string
+  /** Limit errors: remaining pages, reset time, ... (see ErrorDetails). */
+  details?: ErrorDetails
   /** True when mock mode produced the failure on purpose (the "Processing failure" scenario). */
   simulated: boolean
   /** True when trying again might help (network, timeout, server errors); false for problems with the file. */

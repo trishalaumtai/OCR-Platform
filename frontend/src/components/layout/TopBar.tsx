@@ -1,5 +1,7 @@
-import { FlaskConical, RefreshCw, Server } from 'lucide-react'
+import { FlaskConical, LogOut, RefreshCw, Server, UserRound } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { useAuth } from '../../context/authContext'
+import { formatTime } from '../../utils/format'
 import type { BackendStatus } from '../../hooks/useBackendHealth'
 import { errorText } from '../../i18n/i18n'
 import { StatusDot } from '../common/StatusDot'
@@ -50,8 +52,50 @@ export function TopBar({ status, onRetry }: TopBarProps) {
           </>
         )}
       </div>
+      <UsageChip />
       <LanguageSwitch />
+      <AccountMenu />
     </header>
+  )
+}
+
+/** Today's pages, e.g. "23 / 100 pages today"; the tooltip says when the allowance resets. */
+function UsageChip() {
+  const { usage } = useAuth()
+  const { t, i18n } = useTranslation()
+  if (!usage) return null
+  const low = usage.pages_remaining <= Math.max(1, Math.floor(usage.daily_page_limit * 0.1))
+  return (
+    <span
+      className={`hidden items-center rounded-full border px-3 py-1.5 text-sm font-semibold whitespace-nowrap md:flex ${
+        low
+          ? 'border-orange-200 bg-orange-50 text-orange-900'
+          : 'border-stone-200 bg-white text-stone-700'
+      }`}
+      title={t('usage.resetsAt', { time: formatTime(usage.resets_at, i18n.language) })}
+    >
+      {t('usage.chip', { used: usage.pages_used, limit: usage.daily_page_limit })}
+    </span>
+  )
+}
+
+function AccountMenu() {
+  const { user, signOut } = useAuth()
+  const { t } = useTranslation()
+  if (!user) return null
+  return (
+    <div className="flex items-center gap-1 rounded-full border border-stone-200 bg-white py-1 pr-1 pl-3 text-sm font-medium">
+      <UserRound className="size-4 text-stone-500" aria-hidden />
+      <span className="hidden max-w-32 truncate lg:inline">{user.username}</span>
+      <button
+        type="button"
+        onClick={() => void signOut()}
+        className="hover:bg-brand-50 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold text-stone-700"
+        title={t('auth.signOutTitle', { name: user.username })}
+      >
+        <LogOut className="size-3.5" aria-hidden /> {t('auth.signOut')}
+      </button>
+    </div>
   )
 }
 

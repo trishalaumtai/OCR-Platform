@@ -6,7 +6,10 @@ Every ``SWEEPER_INTERVAL_SECONDS`` (5 minutes by default) it:
 2. as a safety net for the retention promise, removes stored files that no job refers to any more
    once they are older than the retention window (e.g. after a crash between deleting a job and
    its file), and abandoned partial uploads older than an hour;
-3. folds the SQLite WAL back into the database file.
+3. prunes accounting records no limit needs any more (expired sessions, old rate-limit events,
+   page charges from before yesterday UTC, long-released job slots). Page charges are never
+   removed together with documents: deleting or expiring a document does not give pages back;
+4. folds the SQLite WAL back into the database file.
 
 Expiry is also enforced on every read (``expires_at``), so an expired job is invisible even
 before the sweeper removes it. Logs carry counts only, never file names or document text; the
@@ -20,6 +23,7 @@ import logging
 import time
 
 from ..config import Settings
+from ..storage.accounts import AccountStore
 from ..storage.documents import DocumentStore
 from ..storage.files import FileStore
 
@@ -29,7 +33,10 @@ PARTIAL_UPLOAD_MAX_AGE = 3600
 
 
 class RetentionSweeper:
-    def __init__(self, store: DocumentStore, files: FileStore, settings: Settings) -> None:
+    def __init__(
+        self, store: DocumentStore, files: FileStore, settings: Settings, accounts: AccountStore | None = None
+    ) -> None:
+        self._accounts = accounts
         self._store = store
         self._files = files
         self._settings = settings
@@ -49,11 +56,13 @@ class RetentionSweeper:
                 incoming_older_than=PARTIAL_UPLOAD_MAX_AGE,
                 now=wall_clock if wall_clock is not None else time.time(),
             )
+            pruned = await self._accounts.prune(rate_window_seconds=60) if self._accounts else {}
             checkpoint = await self._store.checkpoint()
         summary = {
             "expired_jobs_deleted": len(expired),
             "files_unlinked": unlinked,
             "orphans_removed": orphans,
+            "accounting_rows_pruned": sum(pruned.values()),
             "wal_checkpoint": checkpoint,
         }
         log.info("retention sweep", extra=summary)

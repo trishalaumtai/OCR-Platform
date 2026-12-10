@@ -81,6 +81,12 @@ class LiveOcrClient:
                     transport=self._transport,
                 ) as client:
                     response = await client.post("/ocr", params=params, files=files, headers=self._headers())
+            except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
+                # No connection was ever opened: the service provably did not get the document.
+                log.warning("OCR service unreachable", extra={"error": type(exc).__name__})
+                raise PlatformError(
+                    503, "ocr_service_unreachable", "Could not connect to the OCR service.", not_dispatched=True
+                )
             except httpx.TimeoutException:
                 raise PlatformError(
                     504, "ocr_service_timeout", f"The OCR service did not answer within {self._settings.ocr_request_timeout:g} seconds."
@@ -102,6 +108,7 @@ class LiveOcrClient:
                 "live_service_not_configured",
                 "Live OCR mode is enabled but OCR_SERVICE_URL is not set. "
                 "Set OCR_SERVICE_URL in backend/.env or switch back to OCR_MOCK_MODE=true.",
+                not_dispatched=True,
             )
 
     async def _get(self, path: str) -> httpx.Response:

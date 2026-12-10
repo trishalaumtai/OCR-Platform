@@ -270,7 +270,7 @@ override = async (request, url) => {
       body: JSON.stringify(ready),
     })
   }
-  if (url.pathname.endsWith('/chat')) {
+  if (url.pathname.endsWith('/chat') && request.method() === 'POST') {
     await wait(1500)
     return request.respond({
       status: 503,

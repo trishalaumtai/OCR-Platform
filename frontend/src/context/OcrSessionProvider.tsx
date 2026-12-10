@@ -17,6 +17,7 @@ import {
 } from '../services/api'
 import type { OcrCapabilities } from '../types/ocr'
 import type { ElementEdits } from '../utils/edits'
+import { useAuth } from './authContext'
 import {
   OcrSessionContext,
   type CorrectionsSync,
@@ -28,6 +29,10 @@ import { INITIAL_STATE, reducer, toProcessingError } from './sessionReducer'
 
 export function OcrSessionProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(reducer, INITIAL_STATE)
+  const { refreshUsage } = useAuth()
+  // Idempotency-Key of the current submission. Kept only when the last attempt may have reached the
+  // server without an answer (timeout, network), so "Try again" cannot start the same job twice.
+  const submissionKey = useRef<string | null>(null)
 
   // Refs, not state: they must be up to date within the same click (double-click protection).
   const inFlight = useRef<AbortController | null>(null)
@@ -48,6 +53,7 @@ export function OcrSessionProvider({ children }: { children: ReactNode }) {
   const selectFile = useCallback(
     (file: File) => {
       cancel()
+      submissionKey.current = null
       dispatch({ type: 'select', file })
     },
     [cancel],
@@ -55,13 +61,14 @@ export function OcrSessionProvider({ children }: { children: ReactNode }) {
 
   const removeFile = useCallback(() => {
     cancel()
+    submissionKey.current = null
     dispatch({ type: 'remove' })
   }, [cancel])
 
-  const updateSettings = useCallback(
-    (patch: Partial<ProcessingSettings>) => dispatch({ type: 'settings', patch }),
-    [],
-  )
+  const updateSettings = useCallback((patch: Partial<ProcessingSettings>) => {
+    submissionKey.current = null // different settings: a different submission
+    dispatch({ type: 'settings', patch })
+  }, [])
 
   const dismissError = useCallback(() => dispatch({ type: 'dismissError' }), [])
   const editElement = useCallback(
@@ -75,49 +82,60 @@ export function OcrSessionProvider({ children }: { children: ReactNode }) {
     [],
   )
 
-  const process = useCallback(async (capabilities: OcrCapabilities): Promise<ProcessOutcome> => {
-    const file = latestFile.current
-    // A request is already running: ignore the duplicate instead of sending it twice.
-    if (!file || inFlight.current) return 'ignored'
+  const process = useCallback(
+    async (capabilities: OcrCapabilities): Promise<ProcessOutcome> => {
+      const file = latestFile.current
+      // A request is already running: ignore the duplicate instead of sending it twice.
+      if (!file || inFlight.current) return 'ignored'
 
-    const settings = latestSettings.current
-    const goalId = settings.goal ?? capabilities.default_goal
-    const goal = capabilities.goals.find((g) => g.id === goalId)
-    if (!goal) return 'ignored'
+      const settings = latestSettings.current
+      const goalId = settings.goal ?? capabilities.default_goal
+      const goal = capabilities.goals.find((g) => g.id === goalId)
+      if (!goal) return 'ignored'
 
-    const controller = new AbortController()
-    inFlight.current = controller
-    dispatch({ type: 'start' })
-    try {
-      const hasExpertValues = Object.values(settings.expert).some((v) => v !== undefined)
-      const response = await processDocument(
-        file,
-        {
-          goal: goal.id,
-          mockScenario: capabilities.mock_scenarios.length > 0 ? settings.mockScenario : undefined,
-          expert: capabilities.expert_mode && hasExpertValues ? settings.expert : undefined,
-        },
-        {
-          signal: controller.signal,
-          timeoutMs: processTimeoutMs(capabilities.processing_timeout_seconds),
-          onJobStatus: (jobStatus) => {
-            if (inFlight.current === controller)
-              dispatch({ type: 'jobProgress', status: jobStatus })
+      const controller = new AbortController()
+      inFlight.current = controller
+      submissionKey.current ??= newSubmissionKey()
+      dispatch({ type: 'start' })
+      try {
+        const hasExpertValues = Object.values(settings.expert).some((v) => v !== undefined)
+        const response = await processDocument(
+          file,
+          {
+            goal: goal.id,
+            mockScenario:
+              capabilities.mock_scenarios.length > 0 ? settings.mockScenario : undefined,
+            expert: capabilities.expert_mode && hasExpertValues ? settings.expert : undefined,
           },
-        },
-      )
-      // Cancelled (or the file replaced) while waiting: drop the late answer.
-      if (inFlight.current !== controller) return 'cancelled'
-      dispatch({ type: 'succeed', response, goal })
-      return 'completed'
-    } catch (error) {
-      if (inFlight.current !== controller) return 'cancelled'
-      dispatch({ type: 'fail', error: toProcessingError(error) })
-      return 'failed'
-    } finally {
-      if (inFlight.current === controller) inFlight.current = null
-    }
-  }, [])
+          {
+            signal: controller.signal,
+            idempotencyKey: submissionKey.current,
+            timeoutMs: processTimeoutMs(capabilities.processing_timeout_seconds),
+            onJobStatus: (jobStatus) => {
+              if (inFlight.current === controller)
+                dispatch({ type: 'jobProgress', status: jobStatus })
+            },
+          },
+        )
+        // Cancelled (or the file replaced) while waiting: drop the late answer.
+        if (inFlight.current !== controller) return 'cancelled'
+        submissionKey.current = null
+        dispatch({ type: 'succeed', response, goal })
+        return 'completed'
+      } catch (error) {
+        if (inFlight.current !== controller) return 'cancelled'
+        const failure = toProcessingError(error)
+        if (failure.code !== 'timeout' && failure.code !== 'network_error')
+          submissionKey.current = null
+        dispatch({ type: 'fail', error: failure })
+        return 'failed'
+      } finally {
+        if (inFlight.current === controller) inFlight.current = null
+        refreshUsage() // pages used and active jobs changed (or the refusal explains why not)
+      }
+    },
+    [refreshUsage],
+  )
 
   const openDocument = useCallback(
     async (jobId: string, capabilities: OcrCapabilities | null, signal?: AbortSignal) => {
@@ -244,4 +262,12 @@ const CORRECTIONS_SAVE_DELAY_MS = 700
 function sameEdits(a: ElementEdits, b: ElementEdits): boolean {
   const keys = Object.keys(a)
   return keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key])
+}
+
+function newSubmissionKey(): string {
+  return typeof crypto.randomUUID === 'function'
+    ? crypto.randomUUID()
+    : Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
+        b.toString(16).padStart(2, '0'),
+      ).join('')
 }

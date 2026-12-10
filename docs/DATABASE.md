@@ -7,9 +7,10 @@ back to a result, and keep their corrections. This answers item 2 of `TECHNICAL_
 ## Design in one paragraph
 
 One SQLite file (`DATA_DIR/platform.db`, WAL mode) holds **one JSON document per job** in a
-single table: no relational schema, no migrations. The uploaded file is stored next to it
-under `DATA_DIR/files/`. The browser is identified by an anonymous, HttpOnly session cookie; every
-query is scoped to that owner. A background poller fetches results of long documents even if the tab
+single table: no relational schema for OCR content. The uploaded file is stored next to it under
+`DATA_DIR/files/`. Every job belongs to a signed-in account (`owner` = `user:<user id>`); every query
+is scoped to that owner. The same file also holds the small relational tables for accounts,
+sessions, rate limits, page charges and job slots: see [ACCESS_CONTROL.md](ACCESS_CONTROL.md) §7. A background poller fetches results of long documents even if the tab
 is closed. A sweeper deletes everything 24 hours after upload, and **Delete** removes a document at
 once.
 
@@ -32,7 +33,8 @@ carries `"v"`, so a future format can be read next to the old one.
 {
   "v": 1,
   "id": "8a1c…",                       // the platform's job id (also the row id)
-  "owner": "3f9e…",                    // sha256 of the session token (first 32 hex chars), never the token
+  "owner": "user:5b2e…",               // the signed-in account that uploaded it
+  "pages": 3,                           // pages counted by the server and charged to the daily quota
   "status": "processing | done | failed",
   "created_at": "2026-12-09T10:46:12.123456Z",
   "updated_at": "…",
@@ -68,17 +70,22 @@ carries `"v"`, so a future format can be read next to the old one.
 | Corrections only on finished jobs | `save_corrections` requires status `done`, the owner, and not expired. |
 | Partial updates are atomic | `UPDATE … SET body = json_set(body, …)` in one statement; writes use `BEGIN IMMEDIATE`. |
 | Values are data, never SQL or JSON paths | All values are bound parameters; JSON paths are constants in the code. Tested with hostile values. |
-| No event-loop surprises | Plain `sqlite3`, one short connection per call, run through `asyncio.to_thread`. No ORM, no greenlet. |
+| No event-loop surprises | Plain `sqlite3`, one reused connection per worker thread (`storage/connections.py`), run through `asyncio.to_thread`. No ORM, no greenlet. |
 
-## Identity: the session cookie
+## Identity: signed-in accounts
 
-- On the first `/api` request the backend sets `ocr_session` = 32 random bytes (URL-safe base64):
-  `HttpOnly`, `SameSite=Lax`, `Path=/api`, `Secure` outside development, lasting `SESSION_DAYS` (7).
-- The database stores only `sha256(token)[:32]` as `owner`.
-- The frontend sends it with `credentials: 'include'`; CORS therefore lists explicit origins and
-  `allow_credentials=True`. JavaScript cannot read the cookie.
-- It is anonymous: clearing cookies or another browser means a new, empty "My documents". Real
-  accounts (login) would replace this owner value without changing the store.
+- Users sign in (`POST /api/auth/login`); accounts are created by an administrator with
+  `python -m scripts.users`. The session cookie `ocr_session` is `HttpOnly`, `SameSite=Lax`,
+  `Path=/api`, `Secure` outside development, and lasts `AUTH_SESSION_HOURS`. The `sessions` table
+  stores only the token's SHA-256. Full details: [ACCESS_CONTROL.md](ACCESS_CONTROL.md).
+- A job's `owner` is `user:<user id>`, so "My documents" follows the account to any browser.
+- The frontend sends the cookie with `credentials: 'include'`; CORS therefore lists explicit origins
+  and `allow_credentials=True`. JavaScript cannot read the cookie.
+- Jobs created by the earlier anonymous-cookie version keep their old owner value (a hash). No
+  account matches it, so they are unreachable and expire with the normal 24-hour deletion. Nothing
+  was migrated or deleted.
+- Deleting a job does not touch its page charge: the daily quota is counted in `page_charges`,
+  separately from documents, and is never refunded on Delete or expiry.
 
 ## Background tasks (started in the app lifespan)
 
@@ -105,7 +112,7 @@ for every `processing` job,
 
 Logs from both carry counts only, never file names or document text.
 
-## Endpoints (all scoped to the cookie's owner)
+## Endpoints (all need sign-in and are scoped to the signed-in user)
 
 | Method and path | Purpose |
 |---|---|
@@ -126,7 +133,8 @@ Logs from both carry counts only, never file names or document text.
 | `SWEEPER_INTERVAL_SECONDS` / `SWEEPER_ENABLED` | 300 / true | Retention sweeper. |
 | `JOB_POLL_INTERVAL_SECONDS` / `JOB_POLLER_ENABLED` | 15 / true | Background poller. |
 | `OCR_SERVICE_JOB_TTL_SECONDS` | 3600 | Match the service's `OCR_JOB_TTL_SECONDS`. |
-| `SESSION_DAYS` | 7 | Session cookie lifetime. |
+
+Sign-in, rate-limit, quota and job-cap settings: [ACCESS_CONTROL.md](ACCESS_CONTROL.md) §6.
 
 ## What the platform does not store
 
@@ -137,7 +145,7 @@ Logs from both carry counts only, never file names or document text.
 
 ## Verified (audit, 9 December 2026)
 
-- A real stop and start of `uvicorn` on an isolated `DATA_DIR`: same cookie, same job id, identical
+- (Before sign-in existed.) A real stop and start of `uvicorn` on an isolated `DATA_DIR`: same cookie, same job id, identical
   result and identical file bytes after the restart; an interrupted background job shows as failed.
 - Another browser: `404` on the job, its file and Delete, and an empty list.
 - Encoded `../` paths on the job, file and picture endpoints: `404`. The database is never served.
@@ -148,8 +156,8 @@ Logs from both carry counts only, never file names or document text.
 
 ## Deployment notes
 
-- Outside development the session cookie is `Secure`: serve the platform over **HTTPS**, or no
-  documents can be stored per browser.
+- Outside development the session cookie is `Secure`: serve the platform over **HTTPS**, or
+  nobody can stay signed in.
 - The cookie is `SameSite=Lax`: the frontend and `/api` must be on the **same site** (e.g. one
   domain behind a reverse proxy). Different ports on `localhost` count as the same site.
 
@@ -162,4 +170,4 @@ Logs from both carry counts only, never file names or document text.
 - **Not encrypted at rest.** Protect `DATA_DIR` with disk encryption and file permissions on the server.
 - **Backups** of `DATA_DIR` would keep documents past their deletion time; exclude it or keep backups
   shorter than the retention period.
-- **Anonymous identity** until the platform has accounts.
+- **Accounts are local** to this database (no SSO, no e-mail password reset); see ACCESS_CONTROL.md.

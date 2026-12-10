@@ -220,7 +220,35 @@ export interface ProcessingJobResponse {
   poll_url: string
 }
 
-/** Error body returned by every platform endpoint. */
+/** Error body returned by every platform endpoint. Limit errors add `details`. */
 export interface ApiErrorBody {
-  error: { code: string; message: string; simulated: boolean }
+  error: { code: string; message: string; simulated: boolean; details?: ErrorDetails }
+}
+
+/** Extra facts about a limit error (rate limit, daily page quota, active jobs). */
+export interface ErrorDetails {
+  limit?: number
+  used?: number
+  requested?: number
+  remaining?: number
+  active?: number
+  /** ISO 8601 UTC: when the daily page allowance starts again. */
+  resets_at?: string
+  retry_after_seconds?: number
+}
+
+/** GET /api/auth/me and POST /api/auth/login. */
+export interface CurrentUser {
+  username: string
+  session_expires_at?: string | null
+}
+
+/** GET /api/account/usage. The day is a UTC calendar day. */
+export interface AccountUsage {
+  daily_page_limit: number
+  pages_used: number
+  pages_remaining: number
+  resets_at: string
+  active_jobs: number
+  active_job_limit: number
 }

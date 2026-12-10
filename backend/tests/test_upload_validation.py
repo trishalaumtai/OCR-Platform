@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 from app.main import create_app
 from app.services.file_service import CANONICAL_MEDIA_TYPES, structure_problem
 
-from .conftest import SAMPLE_BYTES, make_settings
+from .conftest import UserClient, SAMPLE_BYTES, make_settings
 
 
 def post(client, filename, data, content_type="application/octet-stream", **form):
@@ -91,12 +91,12 @@ def test_mismatched_content_message_is_readable(client):
 def test_file_at_the_limit_is_accepted():
     limit = 1024 * 1024
     data = SAMPLE_BYTES["pdf"] + b"0" * (limit - len(SAMPLE_BYTES["pdf"]))
-    with TestClient(create_app(make_settings(max_upload_mb=1))) as client:
+    with UserClient(create_app(make_settings(max_upload_mb=1))) as client:
         assert post(client, "exact.pdf", data).status_code == 200
 
 
 def test_oversized_message_names_the_limit():
-    with TestClient(create_app(make_settings(max_upload_mb=1))) as client:
+    with UserClient(create_app(make_settings(max_upload_mb=1))) as client:
         response = post(client, "big.pdf", SAMPLE_BYTES["pdf"] + b"0" * (1024 * 1024))
     assert error_of(response) == (413, "file_too_large")
     assert response.json()["error"]["message"] == "The selected file exceeds the maximum allowed size of 1 MB."
@@ -125,7 +125,7 @@ def test_invalid_option_values_are_rejected(client, field, value):
 
 
 def test_expert_options_default_off_outside_development():
-    with TestClient(create_app(make_settings(app_env="production"))) as client:
+    with UserClient(create_app(make_settings(app_env="production"))) as client:
         options = client.get("/api/ocr/options").json()
         response = post(client, "a.pdf", SAMPLE_BYTES["pdf"], mode="force_ocr")
     assert options["expert_mode"] is False and options["modes"] == []
@@ -133,7 +133,7 @@ def test_expert_options_default_off_outside_development():
 
 
 def test_expert_mode_can_be_forced_on_in_production():
-    with TestClient(create_app(make_settings(app_env="production", expert_mode=True))) as client:
+    with UserClient(create_app(make_settings(app_env="production", expert_mode=True))) as client:
         body = post(client, "a.pdf", SAMPLE_BYTES["pdf"], engine="nemoretriever-ocr").json()
     assert body["options"]["engine"] == "nemoretriever-ocr" and body["expert_overrides_used"] is True
 
@@ -159,7 +159,7 @@ def test_options_reach_the_ocr_client_unchanged():
             seen.update(options=options, scenario=mock_scenario, media_type=document.media_type)
             return OcrRun(result=load_result_fixture(MockScenario.standard), source="mock", simulated=True)
 
-    with TestClient(create_app(make_settings(), ocr_client=RecordingClient())) as client:
+    with UserClient(create_app(make_settings(), ocr_client=RecordingClient())) as client:
         post(client, "a.tif", SAMPLE_BYTES["tiff"], goal="accessible", mode="text_layer", include_crops="false",
              mock_scenario="table")
     options = seen["options"]
@@ -179,7 +179,7 @@ def test_unexpected_error_returns_generic_message():
             raise RuntimeError("secret internal detail")
 
     app = create_app(make_settings(), ocr_client=BrokenClient())
-    with TestClient(app, raise_server_exceptions=False) as client:
+    with UserClient(app, raise_server_exceptions=False) as client:
         response = post(client, "a.pdf", SAMPLE_BYTES["pdf"])
     assert error_of(response) == (500, "internal_error")
     assert "secret" not in response.text

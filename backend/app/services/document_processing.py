@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import logging
 import uuid
+from collections.abc import Awaitable, Callable
 
 from ..errors import PlatformError
 from ..schemas.ocr_service import OcrResult
@@ -105,10 +106,19 @@ async def process_document(
     stored_as: str | None,
     overrides: ExpertOverrides | None = None,
     mock_scenario: MockScenario | None = None,
+    reserve: Callable[[dict], Awaitable[None]] | None = None,
+    on_service_job: Callable[[str, str], Awaitable[None]] | None = None,
 ) -> ProcessDocumentResponse | ProcessingJobResponse:
+    """Store the job, then send the document to the OCR client.
+
+    ``reserve`` stores the job document instead of ``store.create_job``: the route passes one that
+    also charges the page quota and takes an active-job slot in the same transaction, and raises if
+    a limit is reached, so nothing reaches the OCR client unless it succeeded. ``on_service_job`` is
+    told the OCR service's job id of a queued (long) document.
+    """
     options = resolve_options(goal, overrides)
     job_id = uuid.uuid4().hex
-    await store.create_job(
+    await (reserve or store.create_job)(
         store.new_job(
             job_id,
             owner=owner,
@@ -139,6 +149,8 @@ async def process_document(
         raise
     if isinstance(outcome, OcrJob):
         await store.set_service_job(job_id, outcome.job_id)
+        if on_service_job:
+            await on_service_job(job_id, outcome.job_id)
         return _job_response(job_id, outcome)
     await store.complete_job(
         job_id, result=outcome.result.model_dump(mode="json"), result_job_id=outcome.result.job_id

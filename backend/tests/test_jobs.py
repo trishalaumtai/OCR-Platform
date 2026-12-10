@@ -13,7 +13,7 @@ from app.schemas.platform import MockScenario
 from app.services.live_ocr import LiveOcrClient
 from app.services.mock_ocr import SCENARIOS, MockOcrClient, load_fixture_json
 
-from .conftest import SAMPLE_BYTES, make_settings
+from .conftest import UserClient, SAMPLE_BYTES, make_settings
 
 
 class Clock:
@@ -34,7 +34,7 @@ def post(client, **form):
 def mock_jobs():
     clock = Clock()
     settings = make_settings(ocr_mock_job_seconds=4)
-    with TestClient(create_app(settings, ocr_client=MockOcrClient(settings, clock=clock))) as client:
+    with UserClient(create_app(settings, ocr_client=MockOcrClient(settings, clock=clock))) as client:
         yield client, clock
 
 
@@ -117,7 +117,7 @@ class FakeService:
 
 def live(fake: FakeService) -> TestClient:
     settings = make_settings(ocr_mock_mode=False, ocr_service_url="http://ocr.test:8088", ocr_service_api_key="k")
-    return TestClient(create_app(settings, ocr_client=LiveOcrClient(settings, transport=httpx.MockTransport(fake.handler))))
+    return UserClient(create_app(settings, ocr_client=LiveOcrClient(settings, transport=httpx.MockTransport(fake.handler))))
 
 
 def test_live_202_is_followed_until_done():

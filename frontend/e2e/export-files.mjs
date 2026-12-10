@@ -132,7 +132,11 @@ await wait(300)
 
 // ── TIFF: PDF unavailable, with the reason ──────────────────────────────────
 const tiff = s.file('scan.tiff')
-fs.writeFileSync(tiff, Buffer.concat([Buffer.from([0x49, 0x49, 0x2a, 0x00]), Buffer.alloc(64)]))
+// Little-endian header pointing at one (empty) image directory: one page for the server's page count.
+fs.writeFileSync(
+  tiff,
+  Buffer.concat([Buffer.from([0x49, 0x49, 0x2a, 0x00, 0x08, 0x00, 0x00, 0x00]), Buffer.alloc(64)]),
+)
 await processScenario('standard', { file: 'scan.tiff' })
 const tiffItems = await page.evaluate(async () => {
   document.querySelector('button[aria-haspopup=menu]').click()

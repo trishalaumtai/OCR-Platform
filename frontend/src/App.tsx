@@ -1,7 +1,10 @@
 import { LoaderCircle } from 'lucide-react'
 import { createBrowserRouter, Navigate, RouterProvider } from 'react-router'
 import { AppShell } from './components/layout/AppShell'
+import { useAuth } from './context/authContext'
+import { AuthProvider } from './context/AuthProvider'
 import { OcrSessionProvider } from './context/OcrSessionProvider'
+import { SignInPage } from './pages/SignInPage'
 import { DocumentsPage } from './pages/DocumentsPage'
 import { UploadPage } from './pages/UploadPage'
 
@@ -28,7 +31,22 @@ const router = createBrowserRouter([
 
 export default function App() {
   return (
-    <OcrSessionProvider>
+    <AuthProvider>
+      <SignedInOnly />
+    </AuthProvider>
+  )
+}
+
+/**
+ * Nothing but the sign-in page until there is a session. The document session is keyed by the
+ * user, so signing out (or signing in as someone else) starts from a clean slate; the address bar
+ * keeps the page, so signing in again after an expired session returns to it.
+ */
+function SignedInOnly() {
+  const { status, user } = useAuth()
+  if (status !== 'signedIn' || !user) return <SignInPage />
+  return (
+    <OcrSessionProvider key={user.username}>
       <RouterProvider router={router} />
     </OcrSessionProvider>
   )

@@ -14,8 +14,8 @@ Writes that change one part of a job use ``json_set`` in a single UPDATE, and st
 conditional (only a job still ``processing`` can complete or fail). Two writers therefore never
 overwrite each other's changes, and no read-modify-write cycle is needed.
 
-Plain ``sqlite3`` from the standard library, one short connection per call, run in a worker thread
-(``asyncio.to_thread``): nothing is tied to an event loop, so request handlers, the background
+Plain ``sqlite3`` from the standard library, one reused connection per worker thread
+(``storage/connections.py``), calls run in a worker thread (``asyncio.to_thread``): nothing is tied to an event loop, so request handlers, the background
 tasks and the tests can all use the same store. WAL mode lets readers work while one writer writes.
 Uploaded files are not stored here: they stay on disk (``storage/files.py``) and the job records
 where (``file.stored_as``).
@@ -30,6 +30,8 @@ from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
+
+from .connections import ThreadConnections
 
 SCHEMA_VERSION = 1
 TIME_FORMAT = "%Y-%m-%dT%H:%M:%S.%fZ"  # fixed width, so text order = time order
@@ -76,6 +78,11 @@ class DocumentStore:
         self.path = Path(path)
         self.retention_seconds = retention_seconds
         self._clock = clock
+        self._connections = ThreadConnections(self._open_connection)
+
+    def close(self) -> None:
+        """Close every connection the store has opened (at shutdown)."""
+        self._connections.close()
 
     # ── set-up ────────────────────────────────────────────────────────────────
 
@@ -87,12 +94,15 @@ class DocumentStore:
             connection.executescript(_SCHEMA)
             connection.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
 
-    def _connect(self) -> sqlite3.Connection:
+    def _open_connection(self) -> sqlite3.Connection:
         # isolation_level=None: no hidden transactions; writes open BEGIN IMMEDIATE themselves.
-        connection = sqlite3.connect(self.path, timeout=5.0, isolation_level=None)
+        connection = sqlite3.connect(self.path, timeout=5.0, isolation_level=None, check_same_thread=False)
         connection.execute("PRAGMA busy_timeout=5000")
         connection.execute("PRAGMA synchronous=NORMAL")
-        return _Closing(connection)
+        return connection
+
+    def _connect(self) -> _Using:
+        return _Using(self._connections.get())
 
     def now(self) -> datetime:
         return self._clock()
@@ -291,8 +301,8 @@ class DocumentStore:
             return "busy"
 
 
-class _Closing:
-    """``with`` support that also closes the connection (sqlite3's own only ends transactions)."""
+class _Using:
+    """``with`` support for this thread's connection: it stays open, but never inside a transaction."""
 
     def __init__(self, connection: sqlite3.Connection) -> None:
         self._connection = connection
@@ -304,4 +314,5 @@ class _Closing:
         return self._connection
 
     def __exit__(self, *exc: object) -> None:
-        self._connection.close()
+        if self._connection.in_transaction:
+            self._connection.rollback()

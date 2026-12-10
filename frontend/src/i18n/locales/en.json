@@ -31,6 +31,21 @@
       "ms": "BM"
     }
   },
+  "auth": {
+    "title": "Sign in",
+    "subtitle": "Sign in to process and review your documents.",
+    "username": "Username",
+    "password": "Password",
+    "submit": "Sign in",
+    "noAccount": "Accounts are created by your administrator. Ask them if you need one or forgot your password.",
+    "expired": "Your session has ended. Please sign in again.",
+    "disabled": "This account has been disabled. Please contact the administrator.",
+    "unreachableTitle": "The platform cannot be reached",
+    "unreachableBody": "Check that the platform backend is running, then try again.",
+    "failed": "Signing in did not work. Please try again.",
+    "signOut": "Sign out",
+    "signOutTitle": "Signed in as {{name}}. Sign out"
+  },
   "shell": {
     "brand": {
       "first": "OCR",
@@ -312,6 +327,23 @@
       "done": "Ready",
       "failed": "Failed"
     }
+  },
+  "usage": {
+    "chip": "{{used}} / {{limit}} pages today",
+    "resetsAt": "Your daily page allowance resets at {{time}}.",
+    "line": "{{remaining}} of {{limit}} pages left today (resets at {{time}}).",
+    "active_one": "{{count}} of your {{limit}} documents at a time is being processed.",
+    "active_other": "{{count}} of your {{limit}} documents at a time are being processed."
+  },
+  "limits": {
+    "daily_page_quota_exceeded_one": "This document has {{requested}} page, but only {{remaining}} of today's {{limit}} pages are left. Your allowance resets at {{time}}.",
+    "daily_page_quota_exceeded_other": "This document has {{requested}} pages, but only {{remaining}} of today's {{limit}} pages are left. Your allowance resets at {{time}}.",
+    "active_job_limit_exceeded": "You already have {{active}} documents being processed, the most you can have at once. Please wait until one finishes.",
+    "user_rate_limited": "You have sent a lot of documents in a short time. Please wait about {{seconds}} seconds and try again.",
+    "ip_rate_limited": "Many documents were sent from your network in a short time. Please wait about {{seconds}} seconds and try again.",
+    "service_busy": "The platform is busy with other documents right now. Please try again in a minute.",
+    "login_rate_limited": "Too many sign-in attempts. Please wait about {{seconds}} seconds and try again.",
+    "assistant_rate_limited": "You have asked a lot of questions in a short time. Please wait about {{seconds}} seconds."
   },
   "quality": {
     "ok": {

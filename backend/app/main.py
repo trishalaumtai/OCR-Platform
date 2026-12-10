@@ -6,9 +6,13 @@ Run in development (from the backend/ directory):
 
 Swagger UI: http://localhost:8000/docs
 
+Run uvicorn with ``--no-proxy-headers``: the app decides itself which forwarding headers to trust
+(TRUSTED_PROXY_IPS, services/identity.py), so a client cannot fake its address for rate limits.
+
 Startup (see docs/DATABASE.md) prepares DATA_DIR and the SQLite document store, then runs two
-background tasks: the job poller (stores results of long documents, also after a restart) and the
-retention sweeper (deletes every job and its file after RETENTION_HOURS).
+background tasks: the job poller (stores results of long documents, also after a restart, and frees
+active-job slots) and the retention sweeper (deletes every job and its file after RETENTION_HOURS).
+Sign-in, rate limits and quotas: docs/ACCESS_CONTROL.md.
 """
 
 from __future__ import annotations
@@ -17,18 +21,21 @@ import asyncio
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from . import __version__
 from .config import Settings
-from .errors import register_error_handlers
-from .routes import assistant, health, ocr
+from .errors import PlatformError, register_error_handlers
+from .routes import assistant, auth, health, ocr
+from .services.identity import check_origin
 from .services.llm import build_llm_client
 from .services.llm.base import LlmClient
 from .services.ocr_client import OcrClient, build_ocr_client
 from .services.job_poller import run_job_poller
 from .services.retention import RetentionSweeper
+from .storage.accounts import AccountStore
 from .storage.documents import DocumentStore
 from .storage.files import FileStore
 
@@ -49,6 +56,8 @@ def create_app(
     file_store.prepare()
     store = DocumentStore(settings.resolved_database_path, retention_seconds=settings.retention_hours * 3600)
     store.prepare()
+    accounts = AccountStore(settings.resolved_database_path)  # same file: reservations store the job in one transaction
+    accounts.prepare()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -58,9 +67,11 @@ def create_app(
             logging.getLogger(__name__).info("interrupted jobs failed at startup", extra={"count": interrupted})
         tasks = []
         if settings.job_poller_enabled:
-            tasks.append(asyncio.create_task(run_job_poller(app.state.ocr_client, app.state.store, settings)))
+            tasks.append(
+                asyncio.create_task(run_job_poller(app.state.ocr_client, app.state.store, settings, app.state.accounts))
+            )
         if settings.sweeper_enabled:
-            sweeper = RetentionSweeper(app.state.store, app.state.file_store, settings)
+            sweeper = RetentionSweeper(app.state.store, app.state.file_store, settings, app.state.accounts)
             tasks.append(asyncio.create_task(sweeper.run_forever()))
         try:
             yield
@@ -68,6 +79,8 @@ def create_app(
             for task in tasks:
                 task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
+            app.state.store.close()
+            app.state.accounts.close()
 
     app = FastAPI(
         title=f"{settings.app_name} API",
@@ -81,6 +94,7 @@ def create_app(
     app.state.settings = settings
     app.state.file_store = file_store
     app.state.store = store
+    app.state.accounts = accounts
     app.state.ocr_client = ocr_client or build_ocr_client(settings)
     app.state.llm_client = build_llm_client(settings) if llm_client is _UNSET else llm_client
 
@@ -93,8 +107,22 @@ def create_app(
         allow_methods=["GET", "POST", "PUT", "DELETE"],
         allow_headers=["*"],
     )
+    @app.middleware("http")
+    async def refuse_cross_site_writes(request: Request, call_next):
+        # Runs inside CORS handling. A page on another site cannot make the browser sign in, upload,
+        # correct or delete with this user's cookie (services/identity.py: check_origin).
+        try:
+            check_origin(request, settings)
+        except PlatformError as exc:
+            return JSONResponse(
+                status_code=exc.status_code,
+                content={"error": {"code": exc.code, "message": exc.message, "simulated": False}},
+            )
+        return await call_next(request)
+
     register_error_handlers(app)
     app.include_router(health.router, prefix=API_PREFIX)
+    app.include_router(auth.router, prefix=API_PREFIX)
     app.include_router(ocr.router, prefix=API_PREFIX)
     app.include_router(assistant.router, prefix=API_PREFIX)
 

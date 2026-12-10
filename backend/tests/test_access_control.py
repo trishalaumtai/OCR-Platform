@@ -1,0 +1,623 @@
+"""Sign-in, rate limits, the daily page quota and active-job caps (docs/ACCESS_CONTROL.md).
+
+The most important property: a request refused for any of these reasons never reaches the OCR
+client. ``CountingOcr`` counts every call that would go to the OCR service (mock or live).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import io
+import json
+import sqlite3
+import struct
+import threading
+import uuid
+from datetime import datetime, timedelta, timezone
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+from app.main import create_app
+from app.services.identity import SESSION_COOKIE
+from app.services.job_poller import poll_jobs_once
+from app.services.live_ocr import LiveOcrClient
+from app.services.mock_ocr import MockOcrClient
+from app.services.retention import RetentionSweeper
+from app.storage.accounts import Limits
+
+from .conftest import SAMPLE_BYTES, TEST_PASSWORD, UserClient, create_user, make_pdf, make_settings
+
+
+def run(coroutine):
+    return asyncio.run(coroutine)
+
+
+class Clock:
+    """Settable UTC time shared by the document and account stores."""
+
+    def __init__(self, start: datetime | None = None):
+        self.now = start or datetime(2026, 12, 9, 10, 0, tzinfo=timezone.utc)
+
+    def __call__(self) -> datetime:
+        return self.now
+
+    def advance(self, **delta) -> None:
+        self.now += timedelta(**delta)
+
+
+class MockJobClock:
+    """Monotonic seconds for the mock OCR client's background jobs."""
+
+    def __init__(self):
+        self.now = 1000.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+class CountingOcr(MockOcrClient):
+    """The mock OCR client, counting every document that would be sent to the OCR service."""
+
+    def __init__(self, settings, **kwargs):
+        super().__init__(settings, **kwargs)
+        self.calls = 0
+
+    async def process(self, *args, **kwargs):
+        self.calls += 1
+        return await super().process(*args, **kwargs)
+
+
+def build(**overrides):
+    """An app with a counting mock OCR client and one clock for both stores."""
+    settings = make_settings(**overrides)
+    jobs_clock = MockJobClock()
+    ocr = CountingOcr(settings, clock=jobs_clock)
+    app = create_app(settings, ocr_client=ocr)
+    clock = Clock()
+    app.state.store._clock = clock
+    app.state.accounts._clock = clock
+    return app, ocr, clock, jobs_clock
+
+
+def submit(client, data=None, name="doc.pdf", media="application/pdf", headers=None, **form):
+    return client.post(
+        "/api/ocr/process",
+        files={"document": (name, data if data is not None else SAMPLE_BYTES["pdf"], media)},
+        data=form,
+        headers=headers or {},
+    )
+
+
+def usage(client) -> dict:
+    return client.get("/api/account/usage").json()
+
+
+def tiff_with_frames(frames: int) -> bytes:
+    """A little-endian TIFF with ``frames`` empty image directories chained together."""
+    data = bytearray(b"II*\x00" + struct.pack("<I", 8))
+    for index in range(frames):
+        offset = len(data)
+        next_offset = offset + 6 if index < frames - 1 else 0
+        data += struct.pack("<H", 0) + struct.pack("<I", next_offset)
+    return bytes(data) + b"\x00" * 32
+
+
+# ── Sign-in ─────────────────────────────────────────────────────────────────
+
+PROTECTED = [
+    ("POST", "/api/ocr/process"),
+    ("GET", "/api/ocr/jobs"),
+    ("GET", "/api/ocr/jobs/abc123"),
+    ("GET", "/api/ocr/jobs/abc123/file"),
+    ("PUT", "/api/ocr/jobs/abc123/corrections"),
+    ("DELETE", "/api/ocr/jobs/abc123"),
+    ("GET", "/api/ocr/media/abc123/picture_1.png"),
+    ("GET", "/api/assistant/status"),
+    ("POST", "/api/assistant/chat"),
+    ("GET", "/api/account/usage"),
+    ("GET", "/api/auth/me"),
+]
+
+
+@pytest.mark.parametrize("method, path", PROTECTED)
+def test_every_private_route_needs_a_signed_in_user(method, path):
+    app, ocr, _, _ = build()
+    with TestClient(app) as anonymous:
+        kwargs = {}
+        if path == "/api/ocr/process":
+            kwargs["files"] = {"document": ("a.pdf", SAMPLE_BYTES["pdf"], "application/pdf")}
+        elif method in ("POST", "PUT"):
+            kwargs["json"] = {}
+        response = anonymous.request(method, path, **kwargs)
+    assert response.status_code == 401 and response.json()["error"]["code"] == "auth_required"
+    assert ocr.calls == 0
+
+
+def test_public_routes_stay_public():
+    app, _, _, _ = build()
+    with TestClient(app) as anonymous:
+        assert anonymous.get("/api/health").status_code == 200
+        assert anonymous.get("/api/ocr/options").status_code == 200
+
+
+def test_there_is_no_public_sign_up():
+    app, _, _, _ = build()
+    with TestClient(app) as anonymous:
+        for path in ("/api/auth/register", "/api/auth/signup", "/api/users"):
+            assert anonymous.post(path, json={"username": "x", "password": "y"}).status_code in (404, 405)
+
+
+def test_sign_in_sets_an_http_only_session_cookie_and_stores_only_hashes():
+    app, _, _, _ = build()
+    username = create_user(app)
+    with TestClient(app, base_url="https://testserver") as browser:
+        response = browser.post("/api/auth/login", json={"username": username, "password": TEST_PASSWORD})
+        assert response.status_code == 200 and response.json()["username"] == username
+        cookie = response.headers["set-cookie"]
+        assert cookie.startswith(f"{SESSION_COOKIE}=") and "HttpOnly" in cookie and "Path=/api" in cookie
+        assert "samesite=lax" in cookie.lower()
+        assert browser.get("/api/auth/me").json()["username"] == username
+        token = browser.cookies[SESSION_COOKIE]
+    with sqlite3.connect(app.state.accounts.path) as db:
+        (password_hash,) = db.execute("SELECT password_hash FROM users").fetchone()
+        stored_tokens = [row[0] for row in db.execute("SELECT token_hash FROM sessions")]
+    assert password_hash.startswith("$argon2id$") and TEST_PASSWORD not in password_hash
+    assert token not in stored_tokens and len(stored_tokens) == 1
+
+
+def test_wrong_password_and_unknown_user_get_the_same_answer():
+    app, _, _, _ = build()
+    username = create_user(app)
+    with TestClient(app) as browser:
+        wrong = browser.post("/api/auth/login", json={"username": username, "password": "nope nope nope"})
+        unknown = browser.post("/api/auth/login", json={"username": "nobody-here", "password": "nope nope nope"})
+    assert wrong.status_code == unknown.status_code == 401
+    assert wrong.json() == unknown.json()
+    assert "set-cookie" not in wrong.headers
+
+
+def test_sign_out_ends_the_session_on_the_server():
+    app, _, _, _ = build()
+    with UserClient(app) as browser:
+        token = browser.cookies[SESSION_COOKIE]
+        assert browser.post("/api/auth/logout").status_code == 204
+    with TestClient(app, base_url="https://testserver", cookies={SESSION_COOKIE: token}) as replay:
+        assert replay.get("/api/auth/me").status_code == 401  # the old cookie is worthless now
+
+
+def test_signing_in_again_replaces_the_previous_session():
+    app, _, _, _ = build()
+    with UserClient(app) as browser:
+        first = browser.cookies[SESSION_COOKIE]
+        browser.post("/api/auth/login", json={"username": browser.username, "password": TEST_PASSWORD})
+        assert browser.cookies[SESSION_COOKIE] != first
+    with TestClient(app, base_url="https://testserver", cookies={SESSION_COOKIE: first}) as replay:
+        assert replay.get("/api/auth/me").status_code == 401
+
+
+def test_sessions_expire():
+    app, _, clock, _ = build(auth_session_hours=1)
+    with UserClient(app) as browser:
+        clock.advance(minutes=59)
+        assert browser.get("/api/auth/me").status_code == 200
+        clock.advance(minutes=2)
+        assert browser.get("/api/auth/me").json()["error"]["code"] == "auth_required"
+
+
+def test_a_disabled_user_is_signed_out_and_cannot_sign_in_or_process():
+    app, ocr, _, _ = build()
+    with UserClient(app) as browser:
+        assert app.state.accounts.set_active(browser.username, False)
+        assert submit(browser).status_code == 401  # all sessions ended
+        again = browser.post("/api/auth/login", json={"username": browser.username, "password": TEST_PASSWORD})
+        assert again.status_code == 403 and again.json()["error"]["code"] == "account_disabled"
+    assert ocr.calls == 0
+
+
+def test_a_new_password_ends_existing_sessions():
+    from app.services.identity import hash_password
+
+    app, _, _, _ = build()
+    with UserClient(app) as browser:
+        app.state.accounts.set_password(browser.username, hash_password("a brand new password"))
+        assert browser.get("/api/auth/me").status_code == 401
+
+
+def test_sign_in_attempts_are_rate_limited():
+    app, _, clock, _ = build(login_rate_limit_per_minute=3)
+    username = create_user(app)
+    with TestClient(app) as browser:
+        answers = [
+            browser.post("/api/auth/login", json={"username": username, "password": "wrong wrong"}).status_code
+            for _ in range(3)
+        ]
+        blocked = browser.post("/api/auth/login", json={"username": username, "password": TEST_PASSWORD})
+        assert answers == [401, 401, 401]
+        assert blocked.status_code == 429 and blocked.json()["error"]["code"] == "login_rate_limited"
+        assert int(blocked.headers["retry-after"]) >= 1
+        clock.advance(seconds=61)
+        assert browser.post("/api/auth/login", json={"username": username, "password": TEST_PASSWORD}).status_code == 200
+
+
+def test_guessing_one_account_from_many_addresses_is_still_limited():
+    app, _, _, _ = build(login_rate_limit_per_minute=2)
+    username = create_user(app)
+    codes = []
+    for n in range(3):
+        with TestClient(app, client=(f"198.51.100.{n}", 1000)) as browser:
+            codes.append(browser.post("/api/auth/login", json={"username": username, "password": "wrong wrong"}).status_code)
+    assert codes == [401, 401, 429]
+
+
+def test_writes_from_other_sites_are_refused():
+    app, ocr, _, _ = build(cors_origins="http://localhost:5173")
+    with UserClient(app) as browser:
+        evil = submit(browser, headers={"Origin": "https://evil.example"})
+        assert evil.status_code == 403 and evil.json()["error"]["code"] == "origin_not_allowed"
+        login = browser.post(
+            "/api/auth/login", json={"username": "x", "password": "y"}, headers={"Origin": "https://evil.example"}
+        )
+        assert login.status_code == 403
+        assert ocr.calls == 0
+        assert submit(browser, headers={"Origin": "http://localhost:5173"}).status_code == 200
+    assert ocr.calls == 1
+
+
+def test_documents_from_the_anonymous_period_belong_to_nobody():
+    app, _, _, _ = build()
+    store = app.state.store
+    run(store.create_job(store.new_job("legacy-job", owner="3f9e" * 8, status="done", result={})))
+    with UserClient(app) as browser:
+        assert browser.get("/api/ocr/jobs").json() == []
+        assert browser.get("/api/ocr/jobs/legacy-job").status_code == 404
+    assert run(store.get_job("legacy-job"))["owner"] == "3f9e" * 8  # left untouched, expires normally
+
+
+# ── Rate limits ─────────────────────────────────────────────────────────────
+
+
+def test_per_user_limit_boundary_and_window():
+    app, ocr, clock, _ = build(ocr_user_rate_limit_per_minute=3)
+    with UserClient(app) as browser:
+        assert [submit(browser).status_code for _ in range(3)] == [200, 200, 200]
+        blocked = submit(browser)
+        assert blocked.status_code == 429
+        body = blocked.json()["error"]
+        assert body["code"] == "user_rate_limited" and body["details"]["limit"] == 3
+        assert 1 <= int(blocked.headers["retry-after"]) <= 60
+        assert ocr.calls == 3
+        clock.advance(seconds=61)
+        assert submit(browser).status_code == 200
+    assert ocr.calls == 4
+
+
+def test_the_user_limit_follows_the_user_across_addresses():
+    app, ocr, _, _ = build(ocr_user_rate_limit_per_minute=2)
+    username = create_user(app)
+    codes = []
+    for n in range(3):
+        with UserClient(app, username=username, client=(f"192.0.2.{n}", 1000)) as browser:
+            codes.append(submit(browser).status_code)
+    assert codes == [200, 200, 429] and ocr.calls == 2
+
+
+def test_the_ip_limit_counts_every_user_behind_one_address():
+    app, ocr, _, _ = build(ocr_ip_rate_limit_per_minute=3)
+    with UserClient(app) as alice, UserClient(app) as bob:
+        codes = [submit(alice).status_code, submit(bob).status_code, submit(alice).status_code, submit(bob).status_code]
+        blocked = submit(bob)
+    assert codes == [200, 200, 200, 429] and blocked.json()["error"]["code"] == "ip_rate_limited"
+    assert ocr.calls == 3
+
+
+def test_a_forged_forwarding_header_does_not_dodge_the_ip_limit():
+    app, ocr, _, _ = build(ocr_ip_rate_limit_per_minute=2)  # no trusted proxy configured
+    with UserClient(app, client=("203.0.113.50", 1000)) as browser:
+        codes = [
+            submit(browser, headers={"X-Forwarded-For": f"10.9.9.{n}", "X-Real-IP": f"10.8.8.{n}", "Forwarded": f"for=10.7.7.{n}"}).status_code
+            for n in range(3)
+        ]
+    assert codes == [200, 200, 429] and ocr.calls == 2
+
+
+def test_a_trusted_proxy_passes_on_the_real_client_address():
+    app, ocr, _, _ = build(ocr_ip_rate_limit_per_minute=1, trusted_proxy_ips="10.0.0.0/24")
+    with UserClient(app, client=("10.0.0.5", 1000)) as via_proxy:
+        # Two different clients behind the proxy: separate buckets.
+        assert submit(via_proxy, headers={"X-Forwarded-For": "203.0.113.1"}).status_code == 200
+        assert submit(via_proxy, headers={"X-Forwarded-For": "203.0.113.2"}).status_code == 200
+        # A client prepending a fake address: the proxy appends the real one, which is what counts.
+        assert submit(via_proxy, headers={"X-Forwarded-For": "1.1.1.1, 203.0.113.1"}).status_code == 429
+    assert ocr.calls == 2
+
+
+# ── Daily page quota ────────────────────────────────────────────────────────
+
+
+def test_quota_is_counted_in_pages_read_by_the_server():
+    app, ocr, _, _ = build(ocr_daily_page_quota=10)
+    with UserClient(app) as browser:
+        assert submit(browser, make_pdf(3)).status_code == 200
+        # A page count sent by the browser is ignored.
+        assert submit(browser, make_pdf(4), page_count="1", pages="1").status_code == 200
+        assert usage(browser) | {"resets_at": None} == {
+            "daily_page_limit": 10, "pages_used": 7, "pages_remaining": 3, "resets_at": None,
+            "active_jobs": 0, "active_job_limit": 1000,
+        }
+        refused = submit(browser, make_pdf(4))
+        assert refused.status_code == 429 and int(refused.headers["retry-after"]) > 0
+        error = refused.json()["error"]
+        assert error["code"] == "daily_page_quota_exceeded"
+        assert error["details"] | {"resets_at": None, "retry_after_seconds": None} == {
+            "limit": 10, "used": 7, "requested": 4, "remaining": 3, "resets_at": None, "retry_after_seconds": None,
+        }
+        assert error["details"]["resets_at"] == "2026-12-10T00:00:00Z"
+        assert ocr.calls == 2
+        assert submit(browser, make_pdf(3)).status_code == 200
+        assert usage(browser)["pages_remaining"] == 0
+    assert ocr.calls == 3
+
+
+def test_refused_uploads_leave_no_file_behind():
+    app, _, _, _ = build(ocr_daily_page_quota=2)
+    with UserClient(app) as browser:
+        assert submit(browser, make_pdf(3)).status_code == 429
+    assert list(app.state.file_store.files.glob("*/*")) == []
+
+
+def test_images_cost_one_page_and_tiffs_one_per_frame():
+    app, _, _, _ = build()
+    with UserClient(app) as browser:
+        assert submit(browser, SAMPLE_BYTES["png"], name="a.png", media="image/png").status_code == 200
+        assert usage(browser)["pages_used"] == 1
+        assert submit(browser, tiff_with_frames(3), name="a.tif", media="image/tiff").status_code == 200
+        assert usage(browser)["pages_used"] == 4
+
+
+@pytest.mark.parametrize(
+    "data, name",
+    [
+        (b"%PDF-1.7\n1 0 obj\n<< >>\nendobj\n%%EOF\n", "broken.pdf"),  # looks like a PDF, has no readable pages
+        ("encrypted", "locked.pdf"),
+        (b"II*\x00" + b"\x00" * 32, "noframes.tif"),
+        (b"II*\x00\x08\x00\x00\x00\x00\x00\x08\x00\x00\x00" + b"\x00" * 32, "loop.tif"),  # an IFD pointing to itself
+    ],
+)
+def test_unknown_page_counts_are_refused_not_guessed(data, name):
+    if data == "encrypted":
+        from pypdf import PdfWriter
+
+        writer = PdfWriter()
+        writer.add_blank_page(100, 100)
+        writer.encrypt("secret", algorithm="RC4-128")
+        buffer = io.BytesIO()
+        writer.write(buffer)
+        data = buffer.getvalue()
+    app, ocr, _, _ = build()
+    media = "application/pdf" if name.endswith(".pdf") else "image/tiff"
+    with UserClient(app) as browser:
+        response = submit(browser, data, name=name, media=media)
+        assert response.status_code == 422 and response.json()["error"]["code"] == "page_count_unknown"
+        assert usage(browser)["pages_used"] == 0
+    assert ocr.calls == 0
+
+
+def test_the_quota_resets_at_midnight_utc():
+    app, _, clock, _ = build(ocr_daily_page_quota=3)
+    clock.now = datetime(2026, 12, 9, 23, 59, tzinfo=timezone.utc)
+    with UserClient(app) as browser:
+        assert submit(browser, make_pdf(3)).status_code == 200
+        assert submit(browser).status_code == 429
+        clock.advance(minutes=2)
+        assert usage(browser)["pages_used"] == 0 and usage(browser)["resets_at"] == "2026-12-11T00:00:00Z"
+        assert submit(browser).status_code == 200
+
+
+def test_deleting_or_expiring_documents_gives_no_pages_back():
+    app, _, clock, _ = build(ocr_daily_page_quota=5, retention_hours=1)
+    with UserClient(app) as browser:
+        first = submit(browser, make_pdf(2)).json()
+        submit(browser, make_pdf(2))
+        assert browser.delete(f"/api/ocr/jobs/{first['job_id']}").status_code == 200
+        assert usage(browser)["pages_used"] == 4
+        clock.advance(hours=2)  # the other document expires and the sweeper removes it
+        summary = run(RetentionSweeper(app.state.store, app.state.file_store, app.state.settings, app.state.accounts).sweep_once())
+        assert summary["expired_jobs_deleted"] == 1
+        assert browser.get("/api/ocr/jobs").json() == []
+        assert usage(browser)["pages_used"] == 4
+        assert submit(browser, make_pdf(2)).status_code == 429
+
+
+def test_quota_and_accounts_survive_a_restart():
+    app, _, _, _ = build(ocr_daily_page_quota=5)
+    with UserClient(app) as browser:
+        submit(browser, make_pdf(3))
+        cookies = dict(browser.cookies)
+    restarted = create_app(make_settings(data_dir=app.state.settings.data_dir, ocr_daily_page_quota=5))
+    with UserClient(restarted, cookies=cookies, base_url="https://testserver") as browser:
+        assert usage(browser)["pages_used"] == 3  # same session, same usage
+        assert submit(browser, make_pdf(3)).json()["error"]["code"] == "daily_page_quota_exceeded"
+
+
+# ── Active jobs ─────────────────────────────────────────────────────────────
+
+
+def test_active_job_cap_and_release_when_a_job_finishes():
+    app, ocr, _, jobs_clock = build(ocr_max_active_jobs_per_user=2, ocr_mock_job_seconds=4)
+    with UserClient(app) as browser:
+        first = submit(browser, mock_scenario="long_document")
+        second = submit(browser, mock_scenario="long_document")
+        assert first.status_code == second.status_code == 202
+        refused = submit(browser, mock_scenario="long_document")
+        assert refused.status_code == 429 and refused.json()["error"]["code"] == "active_job_limit_exceeded"
+        assert refused.json()["error"]["details"] == {"limit": 2, "active": 2, "retry_after_seconds": 15}
+        assert ocr.calls == 2 and usage(browser)["active_jobs"] == 2
+        jobs_clock.now += 10  # the first job finishes; reading it frees its slot
+        assert browser.get(first.json()["poll_url"]).status_code == 200
+        assert usage(browser)["active_jobs"] == 1
+        assert submit(browser, mock_scenario="long_document").status_code == 202
+    assert ocr.calls == 3
+
+
+def test_short_documents_hold_a_slot_only_while_processing():
+    app, _, _, _ = build(ocr_max_active_jobs_per_user=1)
+    with UserClient(app) as browser:
+        assert [submit(browser).status_code for _ in range(3)] == [200, 200, 200]
+        assert usage(browser)["active_jobs"] == 0
+
+
+def test_deleting_a_running_job_does_not_free_its_slot():
+    app, _, _, jobs_clock = build(ocr_max_active_jobs_per_user=1, ocr_mock_job_seconds=4)
+    with UserClient(app) as browser:
+        job = submit(browser, mock_scenario="long_document").json()
+        assert browser.delete(f"/api/ocr/jobs/{job['job_id']}").status_code == 200
+        # The OCR service is still working on it (there is no cancel), so the slot stays taken.
+        assert submit(browser, mock_scenario="long_document").json()["error"]["code"] == "active_job_limit_exceeded"
+        settings = app.state.settings
+        assert run(poll_jobs_once(app.state.ocr_client, app.state.store, settings, app.state.accounts))["slots_freed"] == 0
+        jobs_clock.now += 10  # the service finishes it
+        assert run(poll_jobs_once(app.state.ocr_client, app.state.store, settings, app.state.accounts))["slots_freed"] == 1
+        assert submit(browser, mock_scenario="long_document").status_code == 202
+
+
+def test_a_global_cap_limits_everyone_together():
+    app, ocr, _, _ = build(ocr_max_active_jobs_global=1, ocr_mock_job_seconds=4)
+    with UserClient(app) as alice, UserClient(app) as bob:
+        assert submit(alice, mock_scenario="long_document").status_code == 202
+        busy = submit(bob, mock_scenario="long_document")
+    assert busy.status_code == 429 and busy.json()["error"]["code"] == "service_busy"
+    assert ocr.calls == 1
+
+
+def test_slots_of_requests_cut_off_by_a_restart_are_freed_after_the_request_limit():
+    app, _, clock, _ = build(ocr_request_timeout=30)
+    accounts = app.state.accounts
+    job = app.state.store.new_job("sync-1", owner="user:u1")
+    reservation = run(accounts.reserve(user_id="u1", owner="user:u1", pages=1, limits=Limits(10, 1, None), job_document=job, idem_key=None))
+    assert reservation.status == "reserved"
+    poll = lambda: run(poll_jobs_once(app.state.ocr_client, app.state.store, app.state.settings, accounts))  # noqa: E731
+    assert poll()["slots_freed"] == 0  # might still be running
+    clock.advance(seconds=91)
+    assert poll()["slots_freed"] == 1
+
+
+# ── What a failure costs ────────────────────────────────────────────────────
+
+
+def live_app(handler, **overrides):
+    settings = make_settings(ocr_mock_mode=False, ocr_service_url="http://ocr.test:8088", **overrides)
+    app = create_app(settings, ocr_client=LiveOcrClient(settings, transport=httpx.MockTransport(handler)))
+    return app
+
+
+def test_nothing_is_charged_when_the_service_was_never_reached():
+    def refuse_connection(request):
+        raise httpx.ConnectError("connection refused", request=request)
+
+    with UserClient(live_app(refuse_connection)) as browser:
+        assert submit(browser, make_pdf(2)).json()["error"]["code"] == "ocr_service_unreachable"
+        assert usage(browser) | {"resets_at": None} == usage(browser) | {"resets_at": None, "pages_used": 0, "active_jobs": 0}
+
+
+def test_pages_stay_charged_when_the_service_got_the_document():
+    with UserClient(live_app(lambda request: httpx.Response(500, text="boom"))) as browser:
+        assert submit(browser, make_pdf(2)).status_code == 502
+        assert usage(browser)["pages_used"] == 2 and usage(browser)["active_jobs"] == 0
+
+
+def test_after_a_timeout_the_slot_stays_taken_because_the_service_may_still_be_working():
+    def too_slow(request):
+        raise httpx.ReadTimeout("slow", request=request)
+
+    with UserClient(live_app(too_slow)) as browser:
+        assert submit(browser).status_code == 504
+        assert usage(browser)["pages_used"] == 1 and usage(browser)["active_jobs"] == 1
+
+
+# ── Repeated submissions ────────────────────────────────────────────────────
+
+
+def test_a_retried_submission_returns_the_first_job_instead_of_running_again():
+    app, ocr, _, _ = build()
+    key = {"Idempotency-Key": "retry-key-12345"}
+    with UserClient(app) as browser:
+        first = submit(browser, make_pdf(2), headers=key).json()
+        again = submit(browser, make_pdf(2), headers=key)
+        assert again.status_code == 200 and again.json()["job_id"] == first["job_id"]
+        assert ocr.calls == 1 and usage(browser)["pages_used"] == 2
+        assert len(browser.get("/api/ocr/jobs").json()) == 1
+        other = submit(browser, make_pdf(2), headers={"Idempotency-Key": "another-key-123"}).json()
+        assert other["job_id"] != first["job_id"] and ocr.calls == 2
+
+
+def test_another_user_cannot_reuse_someone_elses_key():
+    app, ocr, _, _ = build()
+    key = {"Idempotency-Key": "shared-key-12345"}
+    with UserClient(app) as alice, UserClient(app) as bob:
+        first = submit(alice, headers=key).json()
+        second = submit(bob, headers=key).json()
+    assert first["job_id"] != second["job_id"] and ocr.calls == 2
+
+
+# ── Races (two requests at the same moment) ─────────────────────────────────
+
+
+def _race(accounts, store, attempts):
+    barrier = threading.Barrier(len(attempts))
+    outcomes = []
+
+    def one(user_id, pages, limits):
+        barrier.wait()
+        job = store.new_job(uuid.uuid4().hex, owner=f"user:{user_id}")
+        outcomes.append(
+            asyncio.run(accounts.reserve(user_id=user_id, owner=f"user:{user_id}", pages=pages, limits=limits, job_document=job, idem_key=None)).status
+        )
+
+    threads = [threading.Thread(target=one, args=attempt) for attempt in attempts]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    return sorted(outcomes)
+
+
+def test_two_requests_cannot_both_take_the_last_pages():
+    app, _, _, _ = build()
+    for _ in range(5):  # repeat: a race that only loses sometimes still fails the test
+        user = f"racer-{_}"
+        outcomes = _race(app.state.accounts, app.state.store, [(user, 6, Limits(10, 10, None))] * 2)
+        assert outcomes == ["quota", "reserved"]
+        with sqlite3.connect(app.state.accounts.path) as db:
+            assert db.execute("SELECT SUM(pages) FROM page_charges WHERE user_id = ?", (user,)).fetchone()[0] == 6
+
+
+def test_two_requests_cannot_both_take_the_last_slot():
+    app, _, _, _ = build()
+    for _ in range(5):
+        user = f"slot-racer-{_}"
+        outcomes = _race(app.state.accounts, app.state.store, [(user, 1, Limits(100, 1, None))] * 3)
+        assert outcomes == ["active", "active", "reserved"]
+
+
+# ── The assistant has its own limit ─────────────────────────────────────────
+
+
+def test_the_assistant_is_rate_limited_separately_from_the_page_quota():
+    app, _, _, _ = build(llm_enabled=True, llm_mock_mode=True, assistant_rate_limit_per_minute=2, ocr_daily_page_quota=1)
+    body = {"message": "What is OCR?", "language": "en", "history": []}
+    with UserClient(app) as browser:
+        codes = [browser.post("/api/assistant/chat", json=body).status_code for _ in range(3)]
+        assert usage(browser)["pages_used"] == 0
+        assert submit(browser).status_code == 200  # chatting used none of the page quota
+    assert codes == [200, 200, 429]
+
+
+def test_job_documents_record_their_page_cost():
+    app, _, _, _ = build()
+    with UserClient(app) as browser:
+        job = submit(browser, make_pdf(3)).json()
+    with sqlite3.connect(app.state.store.path) as db:
+        (body,) = db.execute("SELECT body FROM documents WHERE id = ?", (job["job_id"],)).fetchone()
+    assert json.loads(body)["pages"] == 3

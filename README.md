@@ -110,8 +110,15 @@ cd backend
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt     # Windows: .venv\Scripts\pip install -r requirements.txt
 cp .env.example .env                          # optional: every setting has a safe default
-.venv/bin/uvicorn app.main:app --reload --port 8000
+.venv/bin/python -m scripts.users create yourname   # an account to sign in with (asks for a password)
+.venv/bin/uvicorn app.main:app --reload --port 8000 --no-proxy-headers
 ```
+
+Everything except the health check and the upload options needs a signed-in account, and each
+account has rate limits, a daily page quota and a cap on simultaneous jobs. There is no public
+sign-up: accounts are created with `scripts.users` (also `set-password`, `disable`, `enable`, `list`).
+`--no-proxy-headers` keeps uvicorn from trusting forged `X-Forwarded-For` headers. Details and the
+settings: [docs/ACCESS_CONTROL.md](docs/ACCESS_CONTROL.md).
 
 - API base: <http://localhost:8000/api>
 - Swagger UI: <http://localhost:8000/docs>
@@ -139,13 +146,16 @@ walkthroughs, below).
 
 ### Browser walkthroughs (`npm run e2e`)
 
-Five scripted walkthroughs drive the real app in headless Chrome: `workflow` (upload → review →
+Six scripted walkthroughs drive the real app in headless Chrome: `workflow` (upload → review →
 correct → export → failure/retry, every mock scenario, phone layout), `language-assistant` (EN/BM and
 the AI assistant; adapts to live, mock or disabled assistant), `jobs-and-pictures`, `export-files`
-(downloads Word and PDF files and opens them) and `accessibility` (axe-core in both languages plus
-keyboard-only use). They need both servers running with `OCR_MOCK_MODE=true` and
-`APP_ENV=development`, and Google Chrome installed (or `CHROME_PATH`). Test documents are generated on
-the fly. Run one with `npm run e2e -- workflow`.
+(downloads Word and PDF files and opens them), `documents` (sign-in, page usage, stored documents,
+privacy between two users, delete, sign-out) and `accessibility` (axe-core in both languages, sign-in
+page included, plus keyboard-only use). They need both servers running with `OCR_MOCK_MODE=true` and
+`APP_ENV=development`, Google Chrome installed (or `CHROME_PATH`), the two test accounts `e2e-user` and
+`e2e-user-2` (password `e2e test password`, or set `E2E_PASSWORD`), and limits high enough for many
+documents a minute; the exact commands are at the top of `frontend/e2e/lib.mjs`. Best run against a
+separate `DATA_DIR`. Test documents are generated on the fly. Run one with `npm run e2e -- workflow`.
 
 Safari: `npm run e2e:safari` (a separate WebDriver script, since puppeteer cannot drive Safari). Turn
 on Safari → Settings → Advanced → *Show features for web developers*, then Developer → *Allow remote
@@ -218,8 +228,9 @@ image clean-up) and the same original bytes are what gets sent for processing.
 
 ## Trying mock OCR processing
 
-1. Start the backend and the frontend.
-2. Open <http://localhost:5173>. The header should show **Backend connected** and **Mock mode · simulated OCR**.
+1. Start the backend and the frontend, and create an account (see above).
+2. Open <http://localhost:5173> and sign in. The header shows how many pages you have used today
+   (for example **3 / 100 pages today**) and a **Sign out** button. The header should show **Backend connected** and **Mock mode · simulated OCR**.
 3. Drag in (or browse for) a document. Use a synthetic or non-sensitive file. The file card shows its
    name, type and size, with **Replace** and **Remove** (you can also drop a new file on the card).
 4. Check the **preview**: page through a PDF, zoom in and out, or press **Fit**.
@@ -254,7 +265,8 @@ image clean-up) and the same original bytes are what gets sent for processing.
 12. **My documents** (sidebar) lists everything processed in this browser, with when each will be
     deleted. **Open** returns to a result; **Delete** (also on the review page) removes the document,
     its result and corrections at once. Everything is deleted automatically **24 hours after upload**.
-    Documents belong to this browser (an anonymous session cookie); another browser cannot see them.
+    Documents belong to your account; other users cannot see them. Deleting a document does not
+    give its pages back to the daily quota (the OCR work was already done).
     Details: [docs/DATABASE.md](docs/DATABASE.md).
 
 From the command line:
@@ -295,15 +307,17 @@ ocr-platform/
 │   │   ├── types/ocr.ts         TypeScript mirror of the API contract
 │   │   └── utils/               formatting, file validation, zoom maths (+ *.test.ts)
 │   └── .env.example
-└── docs/                        ARCHITECTURE.md, API_INTEGRATION.md, DATABASE.md, DEVELOPMENT_LOG.md
+└── docs/                        ARCHITECTURE.md, API_INTEGRATION.md, DATABASE.md, ACCESS_CONTROL.md, DEVELOPMENT_LOG.md
 ```
 
 ## Known limitations
 
 - Mock mode only: the real OCR service has not been connected (by design, until the supervisor provides it).
 - Stored documents use one SQLite file and a local folder (`backend/data`), for one backend process;
-  they are not encrypted at rest, and the owner is an anonymous browser session, not an account
-  (see docs/DATABASE.md).
+  they are not encrypted at rest (see docs/DATABASE.md).
+- Accounts are created by an administrator on the server; there is no password reset by e-mail.
+  All limits (rate, daily pages, simultaneous jobs) are illustrative defaults awaiting the
+  supervisor's numbers (see docs/ACCESS_CONTROL.md).
 - Review page: formulas are shown in a readable plain-text form, not typeset; regions are read-only.
   In mock mode every picture is the same striped placeholder (the sample results have no real images).
 - TIFF previews work only in Safari; other browsers show a file card instead.

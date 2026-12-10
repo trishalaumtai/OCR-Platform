@@ -5,6 +5,8 @@ pydantic>=2.7,<3
 pydantic-settings>=2.3,<3
 httpx>=0.28,<1          # HTTP client for the live OCR service adapter
 python-multipart>=0.0.9 # required by FastAPI to parse multipart file uploads
+argon2-cffi>=25.1       # sign-in: Argon2id password hashing (docs/ACCESS_CONTROL.md)
+pypdf>=6.0,<8           # page counting for the daily page quota (services/page_count.py)
 
 # tests only
 pytest>=8,<10

@@ -5,6 +5,14 @@
  *   - backend on :8000 with OCR_MOCK_MODE=true and APP_ENV=development (mock scenario picker)
  *   - frontend dev server on :5173
  *   - Google Chrome installed (or CHROME_PATH pointing at a Chrome/Chromium binary)
+ *   - two test accounts (there is no sign-up), created once in the backend's database:
+ *       cd backend && echo "$E2E_PASSWORD" | .venv/bin/python -m scripts.users create e2e-user --password-stdin
+ *       cd backend && echo "$E2E_PASSWORD" | .venv/bin/python -m scripts.users create e2e-user-2 --password-stdin
+ *     (names and password from E2E_USERNAME, E2E_USERNAME_2, E2E_PASSWORD; defaults below), and
+ *     limits high enough for the walkthroughs, e.g. OCR_USER_RATE_LIMIT_PER_MINUTE=1000,
+ *     OCR_IP_RATE_LIMIT_PER_MINUTE=1000, OCR_DAILY_PAGE_QUOTA=100000, LOGIN_RATE_LIMIT_PER_MINUTE=100,
+ *     OCR_MAX_ACTIVE_JOBS_PER_USER=50, ASSISTANT_RATE_LIMIT_PER_MINUTE=1000 (all suites share e2e-user).
+ *     Start uvicorn with --no-proxy-headers, and preferably DATA_DIR pointing at a throwaway folder.
  * Test documents are generated here, so no binary files are kept in the repository.
  */
 import fs from 'node:fs'
@@ -32,6 +40,26 @@ function findFirefox() {
 const EXECUTABLE = BROWSER === 'firefox' ? findFirefox() : CHROME
 
 export const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+export const E2E_USER = process.env.E2E_USERNAME ?? 'e2e-user'
+export const E2E_USER_2 = process.env.E2E_USERNAME_2 ?? 'e2e-user-2'
+export const E2E_PASSWORD = process.env.E2E_PASSWORD ?? 'e2e test password'
+
+/** Signs `page` in through the sign-in form; resolves true once the app shell is showing. */
+export async function signIn(page, username = E2E_USER, password = E2E_PASSWORD) {
+  await page.goto(`${BASE}/upload`, { waitUntil: 'networkidle0' })
+  const form = await page
+    .waitForSelector('input[name=username]', { timeout: 8000 })
+    .catch(() => null)
+  if (!form) return false
+  await page.type('input[name=username]', username)
+  await page.type('input[name=password]', password)
+  await page.click('button[type=submit]')
+  return page
+    .waitForSelector('nav[aria-label]', { timeout: 8000 })
+    .then(() => true)
+    .catch(() => false)
+}
 
 // ── Test documents ──────────────────────────────────────────────────────────
 
@@ -176,6 +204,17 @@ export async function start(suite) {
     console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  -- ${detail}` : ''}`)
   }
 
+  if (!(await signIn(page))) {
+    console.error(
+      `Could not sign in as ${E2E_USER}. Create the test accounts first (see e2e/lib.mjs).`,
+    )
+    await browser.close()
+    process.exit(2)
+  }
+  // The 401 from "who is signed in?" on the first visit is expected; start counting afterwards.
+  consoleErrors.length = 0
+  sessionCookie = (await page.cookies(`${API}/`)).map((c) => `${c.name}=${c.value}`).join('; ')
+
   const helpers = {
     page,
     browser,
@@ -315,7 +354,16 @@ export async function start(suite) {
 }
 
 /** GET a backend endpoint as JSON (for checks that do not need the browser). */
+let sessionCookie = ''
+
+/** fetch() against the backend from Node, signed in as the walkthrough's user. */
+export function apiFetch(pathname, init = {}) {
+  return fetch(`${API}${pathname}`, {
+    ...init,
+    headers: { ...init.headers, Cookie: sessionCookie },
+  })
+}
+
 export async function api(pathname) {
-  const response = await fetch(`${API}${pathname}`)
-  return response.json()
+  return (await apiFetch(pathname)).json()
 }

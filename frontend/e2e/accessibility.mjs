@@ -10,11 +10,11 @@ const require = createRequire(import.meta.url)
 const axeSource = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8')
 
 const s = await start('accessibility')
-const { page, check, waitText, clickByText } = s
+const { page, browser, check, waitText, clickByText } = s
 
-async function axe(label) {
-  await page.evaluate(axeSource)
-  const violations = await page.evaluate(async () => {
+async function axe(label, target = page) {
+  await target.evaluate(axeSource)
+  const violations = await target.evaluate(async () => {
     const result = await window.axe.run(document, {
       runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'best-practice'],
     })
@@ -195,4 +195,27 @@ check(
 
 await clickByText('a', 'Back to upload')
 await waitText('Process again')
+
+// ── Sign-in page (a browser that is not signed in) ──────────────────────────
+const visitor = await (await browser.createBrowserContext()).newPage()
+for (const language of ['en', 'ms']) {
+  await visitor.goto(`${BASE}/upload`, { waitUntil: 'networkidle0' })
+  await visitor.evaluate((l) => localStorage.setItem('ocr-platform.language', l), language)
+  await visitor.reload({ waitUntil: 'networkidle0' })
+  await visitor.waitForSelector('input[name=username]')
+  await axe(`${language} sign-in page`, visitor)
+  await visitor.type('input[name=username]', 'nobody-here')
+  await visitor.type('input[name=password]', 'not a password')
+  await visitor.click('button[type=submit]')
+  await visitor.waitForSelector('[role=alert]', { timeout: 5000 }).catch(() => null)
+  await axe(`${language} sign-in page with an error`, visitor)
+}
+await visitor.focus('input[name=username]')
+check(
+  'sign-in: fields have labels',
+  await visitor.evaluate(() =>
+    [...document.querySelectorAll('input')].every((i) => i.labels?.length > 0),
+  ),
+)
+
 await s.finish()

@@ -124,10 +124,43 @@ A failed picture caption never fails the request: `description` is `""` and a wa
 
 Base URL: `http://localhost:8000/api`. Interactive docs: `http://localhost:8000/docs`.
 
-**Session cookie.** The first request gets an anonymous `ocr_session` cookie (HttpOnly, SameSite=Lax,
-path `/api`). Every stored job belongs to it, and every job endpoint below only sees the caller's own
-jobs (others answer `404`). Browsers must send it (`fetch(..., { credentials: 'include' })`); CORS
-allows credentials for the origins in `CORS_ORIGINS`. Storage details: [DATABASE.md](DATABASE.md).
+**Sign-in.** Every endpoint except `GET /api/health` and `GET /api/ocr/options` needs a signed-in
+session (cookie `ocr_session`: HttpOnly, SameSite=Lax, path `/api`, Secure outside development).
+Every stored job belongs to the signed-in account, and every job endpoint below only sees the
+caller's own jobs (others answer `404`). Browsers must send the cookie
+(`fetch(..., { credentials: 'include' })`); CORS allows credentials for the origins in
+`CORS_ORIGINS`. POST/PUT/DELETE from any other `Origin` get `403 origin_not_allowed`. Limits,
+settings and policies: [ACCESS_CONTROL.md](ACCESS_CONTROL.md); storage: [DATABASE.md](DATABASE.md).
+
+Errors may now carry `details` (machine-readable numbers for the UI) and, for `429`, a `Retry-After`
+header: `{"error": {"code", "message", "simulated", "details"?}}`.
+
+| Status | `code` | Where | Cause |
+|---|---|---|---|
+| 401 | `auth_required` | every protected route | No valid session (never signed in, signed out, expired) |
+| 401 | `login_failed` | `POST /api/auth/login` | Wrong username or password (same answer for both) |
+| 403 | `account_disabled` | every protected route | The account was disabled by an administrator |
+| 403 | `origin_not_allowed` | POST/PUT/DELETE | Sent by a page on another site |
+| 429 | `login_rate_limited` | `POST /api/auth/login` | Too many attempts from this IP or for this username |
+| 429 | `ip_rate_limited` / `user_rate_limited` | `POST /api/ocr/process` | Too many documents in the last minute (`details.limit`, `window_seconds`) |
+| 429 | `daily_page_quota_exceeded` | `POST /api/ocr/process` | `details`: `limit`, `used`, `requested`, `remaining`, `resets_at` (next 00:00 UTC) |
+| 429 | `active_job_limit_exceeded` | `POST /api/ocr/process` | `details`: `limit`, `active`; `Retry-After: 15` |
+| 429 | `service_busy` | `POST /api/ocr/process` | The optional global cap is full; `Retry-After: 30` |
+| 429 | `assistant_rate_limited` | `POST /api/assistant/chat` | Too many assistant messages in the last minute |
+| 422 | `page_count_unknown` | `POST /api/ocr/process` | The server could not count the pages (damaged/encrypted PDF, TIFF without images, over 10,000 pages) |
+
+Every `429` has `details.retry_after_seconds` equal to `Retry-After`.
+
+### `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`
+
+Login takes JSON `{"username", "password"}` and answers `{"username", "session_expires_at"}` with the
+cookie. Logout answers `204` and deletes the session. `me` answers `{"username"}` or `401`. There is no
+sign-up endpoint: accounts are created on the server (`python -m scripts.users create NAME`).
+
+### `GET /api/account/usage`
+
+`{"daily_page_limit", "pages_used", "pages_remaining", "resets_at", "active_jobs", "active_job_limit"}`
+for the signed-in user. Pages are counted by the server; deleting a document never gives them back.
 
 ### `GET /api/health`
 
@@ -157,7 +190,12 @@ the allowed `modes` and `engines` (empty unless Advanced settings are enabled), 
 | `mock_scenario` | `standard` | Mock mode with `APP_ENV=development` only: `standard`, `multi_page`, `table`, `formula`, `pictures`, `quality_warnings`, `empty`, `failure`, `long_document`. Otherwise `422 mock_scenario_unavailable` (since Day 3; it used to be ignored) |
 | `mode`, `engine`, `describe_pictures`, `include_crops` | — | **Advanced settings.** Accepted when enabled (`APP_ENV=development` by default, or `EXPERT_MODE=true`); otherwise `422 expert_options_disabled`. Override the goal's choice. Values exactly as the service's: `mode` ∈ `auto`, `force_ocr`, `text_layer`; `engine` ∈ `auto`, `nemotron-parse`, `nemoretriever-ocr` |
 
-Options are validated **before** the file is read and before the OCR client is called. The browser
+Optional header `Idempotency-Key` (8–100 of `A–Z a–z 0–9 _ -`): a repeat from the same user with
+the same key returns the existing job (still processing or done) without charging again.
+
+Order: sign-in → IP and user rate limits → options → upload checks → page count → one transaction
+(idempotency, daily page quota, active-job caps, charge, slot, job) → OCR client. Options are
+validated **before** the file is read and before the OCR client is called. The browser
 only sends the advanced fields the user changed. Fields the platform never sends to the
 service: `async` (always `false`: the service still queues PDFs over 10 pages, and the platform
 follows those jobs) and `webhook_url`.

@@ -169,9 +169,15 @@ export function toProcessingError(error: unknown): ProcessingError {
     return {
       code: error.code,
       message: error.message,
+      details: error.details,
       simulated: error.simulated,
-      // No response, a timeout, or a server-side failure: worth another try. 4xx: the file or options need changing.
-      retryable: error.status === 0 || error.status >= 500 || error.code === 'invalid_response',
+      // No response, a timeout, a server-side failure, or a short-lived limit (try again in a
+      // moment): worth another try. Other 4xx, and today's page limit: something must change first.
+      retryable:
+        error.status === 0 ||
+        error.status >= 500 ||
+        error.code === 'invalid_response' ||
+        (error.status === 429 && error.code !== 'daily_page_quota_exceeded'),
     }
   }
   return {

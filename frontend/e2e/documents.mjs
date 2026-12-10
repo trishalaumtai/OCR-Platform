@@ -1,10 +1,10 @@
 /**
- * Stored documents: a result survives a page reload, corrections are saved with it, My documents
- * lists it, Delete removes it at once, and another browser (another session cookie) cannot see it.
- * Run with `npm run e2e` (see e2e/lib.mjs).
+ * Sign-in and stored documents: today's page usage, a result that survives a page reload,
+ * corrections saved with it, My documents, Delete, another user who cannot see it, a wrong
+ * password, and signing out. Run with `npm run e2e` (see e2e/lib.mjs for the test accounts).
  */
 import path from 'node:path'
-import { BASE, start, wait } from './lib.mjs'
+import { BASE, E2E_PASSWORD, E2E_USER_2, signIn, start, wait } from './lib.mjs'
 
 const s = await start('documents')
 const { page, browser, check, text, waitText, clickByText, setValue, processScenario, out } = s
@@ -16,6 +16,16 @@ page.on('dialog', async (dialog) => {
 
 await page.goto(`${BASE}/upload`, { waitUntil: 'networkidle0' })
 await page.evaluate(() => localStorage.clear())
+await page.reload({ waitUntil: 'networkidle0' })
+
+const pagesUsed = async () => {
+  const match = /(\d+) \/ (\d+) pages today/.exec(await text())
+  return match ? Number(match[1]) : null
+}
+// ── Signed in: usage shown ──────────────────────────────────────────────────
+check('usage: pages-today chip shown', await waitText('pages today', 5000))
+check('usage: line under the Process button', await waitText('pages left today', 5000))
+const usedBefore = await pagesUsed()
 
 // ── Process, correct, reload ────────────────────────────────────────────────
 check('process: review opened', await processScenario('multi_page', { goal: 'Just the text' }))
@@ -23,6 +33,13 @@ const reviewUrl = page.url()
 const jobId = new URL(reviewUrl).pathname.split('/').pop()
 check('process: the URL names the document', /^[A-Za-z0-9_-]{8,}$/.test(jobId ?? ''), reviewUrl)
 check('process: expiry shown', (await text()).includes('Deleted automatically on'))
+await wait(500)
+const usedAfter = await pagesUsed()
+check(
+  'usage: the 3-page PDF cost 3 pages',
+  usedBefore !== null && usedAfter === usedBefore + 3,
+  `${usedBefore} -> ${usedAfter}`,
+)
 
 await clickByText('[role=tab]', 'Document')
 await wait(200)
@@ -59,15 +76,32 @@ check(
     .catch(() => false),
 )
 
-// ── Another browser cannot see it ───────────────────────────────────────────
+// ── Another user cannot see it ──────────────────────────────────────────────
 const other = await browser.createBrowserContext()
 const stranger = await other.newPage()
 await stranger.goto(`${BASE}/documents`, { waitUntil: 'networkidle0' })
-await wait(500)
-const strangerText = await stranger.evaluate(() => document.body.innerText)
 check(
-  'privacy: another browser sees no documents',
-  strangerText.includes('No documents yet') && !strangerText.includes('three-pages.pdf'),
+  'sign-in: a new browser sees the sign-in page, not documents',
+  (await stranger.evaluate(() => document.body.innerText)).includes(
+    'Accounts are created by your administrator',
+  ),
+)
+await stranger.type('input[name=username]', E2E_USER_2)
+await stranger.type('input[name=password]', 'not the password')
+await stranger.click('button[type=submit]')
+await wait(800)
+check(
+  'sign-in: wrong password is refused with a clear message',
+  (await stranger.evaluate(() => document.body.innerText)).includes(
+    'The username or password is not correct',
+  ),
+)
+check('sign-in: as the second user', await signIn(stranger, E2E_USER_2, E2E_PASSWORD))
+await stranger.goto(`${BASE}/documents`, { waitUntil: 'networkidle0' })
+await wait(500)
+check(
+  'privacy: the other user does not see this document',
+  (await stranger.$(`a[href="/review/${jobId}"]`)) === null,
 )
 await stranger.goto(reviewUrl, { waitUntil: 'networkidle0' })
 await wait(800)
@@ -88,9 +122,24 @@ check(
     .then(() => true)
     .catch(() => false),
 )
-check('delete: the list is empty', await waitText('No documents yet', 5000))
+await wait(500)
+check('delete: gone from the list', (await page.$(`a[href="/review/${jobId}"]`)) === null)
 await page.goto(reviewUrl, { waitUntil: 'networkidle0' })
 check('delete: the old link says it is gone', await waitText('no longer available', 5000))
+await wait(300)
+check('delete: deleting gave no pages back', (await pagesUsed()) === usedAfter)
 
-// The deleted document's link answers 404 on purpose.
-await s.finish({ ignoreConsole: [/status of 404/] })
+// ── Sign out ────────────────────────────────────────────────────────────────
+await clickByText('button', 'Sign out')
+check(
+  'sign-out: back to the sign-in page',
+  await waitText('Accounts are created by your administrator', 5000),
+)
+await page.goto(`${BASE}/documents`, { waitUntil: 'networkidle0' })
+check(
+  'sign-out: documents are not shown any more',
+  (await text()).includes('Sign in') && (await page.$('nav[aria-label]')) === null,
+)
+
+// On purpose: the deleted document's link answers 404, the wrong password 401.
+await s.finish({ ignoreConsole: [/status of 404/, /status of 401/] })

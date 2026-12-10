@@ -15,7 +15,6 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.main import create_app
-from app.services.identity import SESSION_COOKIE
 from app.services.job_poller import poll_jobs_once
 from app.schemas.platform import MockScenario
 from app.services.live_ocr import LiveOcrClient
@@ -23,7 +22,7 @@ from app.services.mock_ocr import SCENARIOS, MockOcrClient, load_fixture_json
 from app.services.retention import RetentionSweeper
 from app.storage.documents import DocumentStore, parse_time
 
-from .conftest import SAMPLE_BYTES, TEST_DATA_DIR, make_settings
+from .conftest import UserClient, SAMPLE_BYTES, TEST_DATA_DIR, make_settings
 from .test_jobs import FakeService
 
 
@@ -59,7 +58,7 @@ def app_with_clock(**overrides):
 @pytest.fixture
 def app_clock():
     app, clock = app_with_clock()
-    with TestClient(app) as client:
+    with UserClient(app) as client:
         yield client, clock
 
 
@@ -156,22 +155,12 @@ def test_values_are_data_not_sql_or_json_paths(store):
     assert job["corrections"]["1:0"].startswith("');")
 
 
-# ── Cookie identity ─────────────────────────────────────────────────────────
-
-
-def test_first_request_sets_an_http_only_session_cookie(client):
-    response = client.get("/api/ocr/jobs")
-    assert response.status_code == 200 and response.json() == []
-    header = response.headers["set-cookie"]
-    assert header.startswith(f"{SESSION_COOKIE}=") and "HttpOnly" in header and "Path=/api" in header
-    assert "samesite=lax" in header.lower()
-    # Known session: no new cookie.
-    assert "set-cookie" not in client.get("/api/ocr/jobs").headers
+# ── Ownership (signed-in users) ─────────────────────────────────────────────────────────
 
 
 def test_each_browser_sees_only_its_own_documents():
     app = create_app(make_settings())
-    with TestClient(app) as alice, TestClient(app) as bob:
+    with UserClient(app) as alice, UserClient(app) as bob:
         job = upload(alice).json()
         assert [d["job_id"] for d in alice.get("/api/ocr/jobs").json()] == [job["job_id"]]
         assert bob.get("/api/ocr/jobs").json() == []
@@ -184,16 +173,9 @@ def test_each_browser_sees_only_its_own_documents():
 
 def test_a_header_cannot_claim_someone_elses_documents():
     app = create_app(make_settings())
-    with TestClient(app) as alice, TestClient(app) as mallory:
+    with UserClient(app) as alice, UserClient(app) as mallory:
         upload(alice)
         assert mallory.get("/api/ocr/jobs", headers={"X-User-Id": "anything"}).json() == []
-
-
-def test_a_malformed_cookie_is_replaced():
-    with TestClient(create_app(make_settings())) as client:
-        client.cookies.set(SESSION_COOKIE, "short", path="/api")
-        response = client.get("/api/ocr/jobs")
-    assert f"{SESSION_COOKIE}=" in response.headers["set-cookie"]
 
 
 # ── Endpoints ───────────────────────────────────────────────────────────────
@@ -265,7 +247,7 @@ def test_expired_documents_disappear_from_every_endpoint(app_clock):
 
 def test_pictures_only_for_the_owner_of_the_result():
     app = create_app(make_settings())
-    with TestClient(app) as alice, TestClient(app) as bob:
+    with UserClient(app) as alice, UserClient(app) as bob:
         job = upload(alice).json()
         stored = run(app.state.store.get_job(job["job_id"]))
         result_job = stored["result_job_id"]
@@ -294,7 +276,7 @@ def poll(app):
 def test_the_poller_stores_a_result_nobody_is_waiting_for():
     fake = FakeService(["running", "done"])
     app, _ = live_app(fake)
-    with TestClient(app) as client:
+    with UserClient(app) as client:
         job = upload(client).json()
         assert poll(app)["waiting"] == 1
         assert poll(app)["done"] == 1
@@ -308,7 +290,7 @@ def test_the_poller_stores_a_result_nobody_is_waiting_for():
 
 def test_the_poller_records_a_service_failure():
     app, _ = live_app(FakeService(["error"]))
-    with TestClient(app) as client:
+    with UserClient(app) as client:
         job = upload(client).json()
         assert poll(app)["failed"] == 1
         response = client.get(f"/api/ocr/jobs/{job['job_id']}")
@@ -318,7 +300,7 @@ def test_the_poller_records_a_service_failure():
 def test_the_poller_gives_up_after_the_service_ttl():
     fake = FakeService([])
     app, clock = live_app(fake)
-    with TestClient(app) as client:
+    with UserClient(app) as client:
         job = upload(client).json()
         clock.advance(seconds=app.state.settings.ocr_service_job_ttl_seconds + 1)
         assert poll(app)["failed"] == 1
@@ -397,16 +379,16 @@ def restarted(app, **overrides):
 
 def test_jobs_results_and_files_survive_a_restart():
     first = create_app(make_settings())
-    with TestClient(first) as browser:
+    with UserClient(first) as browser:
         job = upload(browser, goal="tables", mock_scenario="table").json()
         cookies = dict(browser.cookies)
-    with TestClient(restarted(first), cookies=cookies) as browser:
+    with UserClient(restarted(first), cookies=cookies) as browser:
         again = browser.get(f"/api/ocr/jobs/{job['job_id']}")
         assert again.status_code == 200 and again.json()["result"] == job["result"]
         assert browser.get(f"/api/ocr/jobs/{job['job_id']}/file").content == SAMPLE_BYTES["pdf"]
         assert [d["job_id"] for d in browser.get("/api/ocr/jobs").json()] == [job["job_id"]]
     # A browser without the cookie still sees nothing after the restart.
-    with TestClient(restarted(first)) as stranger:
+    with UserClient(restarted(first)) as stranger:
         assert stranger.get(f"/api/ocr/jobs/{job['job_id']}").status_code == 404
 
 
@@ -416,7 +398,7 @@ def test_requests_cut_off_by_a_restart_fail_at_startup():
     run(store.create_job(store.new_job("sync-job", owner="alice")))  # was mid-request when the backend stopped
     run(store.create_job(store.new_job("queued-job", owner="alice")))
     run(store.set_service_job("queued-job", "svc-1"))  # the OCR service may still finish this one
-    with TestClient(restarted(first)) as client:
+    with UserClient(restarted(first)) as client:
         jobs = {job_id: run(client.app.state.store.get_job(job_id)) for job_id in ("sync-job", "queued-job")}
     assert jobs["sync-job"]["status"] == "failed" and jobs["sync-job"]["error"]["code"] == "job_not_submitted"
     assert jobs["queued-job"]["status"] == "processing"
@@ -424,7 +406,7 @@ def test_requests_cut_off_by_a_restart_fail_at_startup():
 
 def test_the_sweeper_runs_once_at_startup():
     first = create_app(make_settings())
-    with TestClient(first) as client:
+    with UserClient(first) as client:
         job = upload(client).json()
     store = first.state.store
     stored = run(store.get_job(job["job_id"]))
@@ -433,7 +415,7 @@ def test_the_sweeper_runs_once_at_startup():
         connection.execute(
             "UPDATE documents SET body = json_set(body, '$.expires_at', '2000-01-01T00:00:00.000000Z')"
         )
-    with TestClient(restarted(first, sweeper_enabled=True, sweeper_interval_seconds=3600)) as client:
+    with UserClient(restarted(first, sweeper_enabled=True, sweeper_interval_seconds=3600)) as client:
         for _ in range(100):
             if not path.exists():
                 break
@@ -458,7 +440,7 @@ def test_a_document_deleted_while_processing_stays_deleted():
     ocr = DeletedMidway(settings)
     app = create_app(settings, ocr_client=ocr)
     ocr.store = app.state.store
-    with TestClient(app) as client:
+    with UserClient(app) as client:
         response = upload(client)
         assert response.status_code == 404 and response.json()["error"]["code"] == "job_not_found"
         assert "deleted while it was being processed" in response.json()["error"]["message"]
@@ -473,7 +455,7 @@ def test_every_result_shape_round_trips_unchanged(scenario):
     settings = make_settings(ocr_mock_job_seconds=1)
     clock = MonotonicClock()
     app = create_app(settings, ocr_client=MockOcrClient(settings, clock=clock))
-    with TestClient(app) as client:
+    with UserClient(app) as client:
         first = upload(client, mock_scenario=scenario.value)
         job_id = first.json()["job_id"]
         clock.now += 10  # long documents: let the mock job finish

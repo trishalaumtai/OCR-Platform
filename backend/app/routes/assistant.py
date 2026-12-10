@@ -1,4 +1,7 @@
-"""AI assistant endpoints. The browser talks only to these; it never reaches the model server."""
+"""AI assistant endpoints. The browser talks only to these; it never reaches the model server.
+
+Both need a signed-in user. Chat has its own per-user rate limit (ASSISTANT_RATE_LIMIT_PER_MINUTE);
+it does not use the OCR page quota."""
 
 from __future__ import annotations
 
@@ -7,11 +10,13 @@ import logging
 from fastapi import APIRouter, Depends, Request
 
 from ..config import Settings
-from ..dependencies import get_settings
+from ..dependencies import get_accounts, get_settings, get_user
 from ..errors import PlatformError
 from ..schemas.assistant import AssistantChatRequest, AssistantChatResponse, AssistantStatus
 from ..services.llm.base import LlmClient, LlmError
+from ..services.limits import admit_assistant
 from ..services.llm.prompt import build_prompt
+from ..storage.accounts import AccountStore
 
 router = APIRouter(prefix="/assistant", tags=["assistant"])
 log = logging.getLogger(__name__)
@@ -23,7 +28,9 @@ def get_llm_client(request: Request) -> LlmClient | None:
 
 @router.get("/status", response_model=AssistantStatus, summary="Is the AI assistant available?")
 async def assistant_status(
-    settings: Settings = Depends(get_settings), llm: LlmClient | None = Depends(get_llm_client)
+    settings: Settings = Depends(get_settings),
+    llm: LlmClient | None = Depends(get_llm_client),
+    _user: dict = Depends(get_user),
 ) -> AssistantStatus:
     """Safe to show in the UI: never includes the model server URL or any key."""
     if llm is None:
@@ -49,7 +56,9 @@ async def assistant_status(
     response_model=AssistantChatResponse,
     summary="Ask the AI assistant",
     responses={
+        401: {"description": "Not signed in"},
         422: {"description": "Empty or too long message, unsupported language, too much history"},
+        429: {"description": "assistant_rate_limited"},
         502: {"description": "The model server failed or answered with something unreadable"},
         503: {"description": "Assistant disabled, model server unreachable, or model not installed"},
         504: {"description": "The model took longer than LLM_TIMEOUT_SECONDS"},
@@ -59,6 +68,8 @@ async def assistant_chat(
     body: AssistantChatRequest,
     settings: Settings = Depends(get_settings),
     llm: LlmClient | None = Depends(get_llm_client),
+    user: dict = Depends(get_user),
+    accounts: AccountStore = Depends(get_accounts),
 ) -> AssistantChatResponse:
     if llm is None:
         raise PlatformError(503, "assistant_disabled", "The AI assistant is turned off on this platform.")
@@ -66,6 +77,7 @@ async def assistant_chat(
         raise PlatformError(
             422, "message_too_long", f"Please keep your message under {settings.llm_max_message_chars} characters."
         )
+    await admit_assistant(user, accounts, settings)
 
     prompt = build_prompt(body, settings)
     try:

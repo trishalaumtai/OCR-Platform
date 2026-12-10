@@ -13,6 +13,8 @@
  */
 import i18n, { type TFunction } from 'i18next'
 import { initReactI18next } from 'react-i18next'
+import type { ErrorDetails } from '../types/ocr'
+import { formatTime } from '../utils/format'
 import en from './locales/en.json'
 
 export const SUPPORTED_LANGUAGES = ['en', 'ms'] as const
@@ -125,12 +127,37 @@ export function backendText(t: TFunction, language: string, key: string, english
   return t(`backend.${key}`, { defaultValue: english })
 }
 
+/** Error codes whose message the frontend writes itself (in both languages), from `details`. */
+const LIMIT_CODES = new Set([
+  'daily_page_quota_exceeded',
+  'active_job_limit_exceeded',
+  'user_rate_limited',
+  'ip_rate_limited',
+  'service_busy',
+  'login_rate_limited',
+  'assistant_rate_limited',
+])
+
 /** A user-facing error with a stable code, e.g. a ProcessingError or an ApiError. */
 export function errorText(
   t: TFunction,
   language: string,
-  error: { code: string; message: string; simulated?: boolean },
+  error: { code: string; message: string; simulated?: boolean; details?: ErrorDetails },
 ): string {
+  // Limits: worded by the frontend with the numbers from the backend, the reset time in local time.
+  if (LIMIT_CODES.has(error.code) && error.details) {
+    const d = error.details
+    return t(`limits.${error.code}`, {
+      limit: d.limit,
+      used: d.used,
+      requested: d.requested,
+      remaining: d.remaining,
+      active: d.active,
+      count: d.requested ?? d.limit ?? 0,
+      time: d.resets_at ? formatTime(d.resets_at, language) : '',
+      seconds: d.retry_after_seconds ?? 60,
+    })
+  }
   const key = error.simulated ? `errors.${error.code}_simulated` : `errors.${error.code}`
   return backendText(t, language, key, error.message)
 }

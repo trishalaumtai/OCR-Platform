@@ -6,7 +6,7 @@ from app.schemas.platform import MockScenario
 from app.services.file_service import sanitize_filename
 from app.services.mock_ocr import MOCK_NOTICE
 
-from .conftest import SAMPLE_BYTES, make_settings
+from .conftest import UserClient, SAMPLE_BYTES, make_settings
 
 
 def post(client, filename, data, content_type="application/octet-stream", **form):
@@ -77,13 +77,13 @@ def test_no_caption_warning_when_pictures_not_described(client):
     "field, value", [("mode", "force_ocr"), ("engine", "nemotron-parse"), ("describe_pictures", "true"), ("include_crops", "false")]
 )
 def test_expert_options_rejected_when_disabled(field, value):
-    with TestClient(create_app(make_settings(expert_mode=False))) as client:
+    with UserClient(create_app(make_settings(expert_mode=False))) as client:
         response = post(client, "a.pdf", SAMPLE_BYTES["pdf"], **{field: value})
     assert response.status_code == 422 and response.json()["error"]["code"] == "expert_options_disabled"
 
 
 def test_expert_options_override_goal_when_enabled():
-    with TestClient(create_app(make_settings(expert_mode=True))) as client:
+    with UserClient(create_app(make_settings(expert_mode=True))) as client:
         body = post(client, "a.pdf", SAMPLE_BYTES["pdf"], goal="text_only", mode="force_ocr",
                     engine="nemoretriever-ocr", describe_pictures="true").json()
         options = client.get("/api/ocr/options").json()
@@ -95,14 +95,14 @@ def test_expert_options_override_goal_when_enabled():
 
 def test_mock_scenario_rejected_outside_development():
     # Day 3: rejected (it used to be silently ignored) so a misconfigured client finds out.
-    with TestClient(create_app(make_settings(app_env="production"))) as client:
+    with UserClient(create_app(make_settings(app_env="production"))) as client:
         response = post(client, "a.png", SAMPLE_BYTES["png"], mock_scenario="failure")
         options = client.get("/api/ocr/options").json()
     assert response.status_code == 422
     assert response.json()["error"]["code"] == "mock_scenario_unavailable"
     assert options["mock_scenarios"] == []
     # Without a scenario the same server still processes normally.
-    with TestClient(create_app(make_settings(app_env="production"))) as client:
+    with UserClient(create_app(make_settings(app_env="production"))) as client:
         assert post(client, "a.png", SAMPLE_BYTES["png"]).json()["mock_scenario"] == "standard"
 
 
@@ -156,7 +156,7 @@ def test_invalid_option_is_rejected(client):
 
 
 def test_oversized_file_is_rejected():
-    with TestClient(create_app(make_settings(max_upload_mb=1))) as client:
+    with UserClient(create_app(make_settings(max_upload_mb=1))) as client:
         response = post(client, "big.pdf", SAMPLE_BYTES["pdf"] + b"0" * (1024 * 1024))
     assert response.status_code == 413 and response.json()["error"]["code"] == "file_too_large"
 
@@ -188,7 +188,7 @@ def test_options_endpoint(client):
 
 
 def test_live_mode_without_url_gives_configuration_error():
-    with TestClient(create_app(make_settings(ocr_mock_mode=False))) as client:
+    with UserClient(create_app(make_settings(ocr_mock_mode=False))) as client:
         assert client.get("/api/health").json()["live_service_configured"] is False
         response = post(client, "a.pdf", SAMPLE_BYTES["pdf"])
     assert response.status_code == 503

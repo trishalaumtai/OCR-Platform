@@ -5,13 +5,13 @@
  * in WebKit, background jobs, pictures, the assistant, language switching and an axe-core scan.
  *
  * Needs: Safari → Settings → Developer → "Allow remote automation", both servers running in mock
- * mode with APP_ENV=development. Safari opens its own automation window. Downloads are captured in
+ * mode with APP_ENV=development, and the test account from e2e/lib.mjs. Safari opens its own automation window. Downloads are captured in
  * the page (never written to ~/Downloads).
  */
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
-import { BASE, makePdf, makePng, wait } from './lib.mjs'
+import { BASE, E2E_PASSWORD, E2E_USER, makePdf, makePng, wait } from './lib.mjs'
 
 const PORT = Number(process.env.SAFARIDRIVER_PORT ?? 4445)
 const WD = `http://localhost:${PORT}`
@@ -180,6 +180,18 @@ try {
   session = created.sessionId
   await wd('POST', `/session/${session}/window/rect`, { width: 1440, height: 900 })
   console.log(`Safari ${created.capabilities.browserVersion}`)
+
+  // ── Sign in ───────────────────────────────────────────────────────────────
+  await wd('POST', `/session/${session}/url`, { url: `${BASE}/upload` })
+  await waitFor(`document.querySelector('input[name=username]')`)
+  await setValue('input[name=username]', E2E_USER)
+  await setValue('input[name=password]', E2E_PASSWORD)
+  await exec(`document.querySelector('button[type=submit]').click()`)
+  if (!(await waitFor(`document.querySelector('nav[aria-label]')`, 10000))) {
+    throw new Error(
+      `Could not sign in as ${E2E_USER}. Create the test accounts first (see e2e/lib.mjs).`,
+    )
+  }
 
   const pdf = ['three-pages.pdf', makePdf(3), 'application/pdf']
   const png = ['photo.png', makePng(640, 480), 'image/png']

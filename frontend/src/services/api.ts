@@ -6,7 +6,10 @@
  * the backend knows which stored documents belong to this browser. The page never reads it.
  */
 import type {
+  AccountUsage,
   ApiErrorBody,
+  CurrentUser,
+  ErrorDetails,
   ExpertOverrides,
   ExtractionGoal,
   HealthResponse,
@@ -31,13 +34,22 @@ export class ApiError extends Error {
   readonly status: number
   readonly code: string
   readonly simulated: boolean
+  /** Limit errors: the numbers behind the message (remaining pages, reset time, ...). */
+  readonly details?: ErrorDetails
 
-  constructor(status: number, code: string, message: string, simulated = false) {
+  constructor(
+    status: number,
+    code: string,
+    message: string,
+    simulated = false,
+    details?: ErrorDetails,
+  ) {
     super(message)
     this.name = 'ApiError'
     this.status = status
     this.code = code
     this.simulated = simulated
+    this.details = details
   }
 
   /** True when the backend could not be reached at all (no HTTP response). */
@@ -68,12 +80,18 @@ async function send(path: string, init?: RequestInit): Promise<Response> {
   }
 }
 
+/** Fired when the backend says the session is gone (expired, signed out elsewhere, disabled). */
+export const SIGNED_OUT_EVENT = 'ocr:signed-out'
+
 async function throwIfFailed(response: Response): Promise<void> {
   if (response.ok) return
   const body: unknown = await response.json().catch(() => null)
   if (isApiErrorBody(body)) {
-    const { code, message, simulated } = body.error
-    throw new ApiError(response.status, code, message, simulated)
+    const { code, message, simulated, details } = body.error
+    if (code === 'auth_required' || code === 'account_disabled') {
+      window.dispatchEvent(new CustomEvent(SIGNED_OUT_EVENT, { detail: code }))
+    }
+    throw new ApiError(response.status, code, message, simulated, details)
   }
   throw new ApiError(response.status, 'http_error', `Request failed (HTTP ${response.status}).`)
 }
@@ -108,7 +126,38 @@ export interface ProcessDocumentRequest {
   expert?: ExpertOverrides
 }
 
+// ── Sign-in and usage ─────────────────────────────────────────────────────
+
+/** The signed-in user, or null when not signed in (no error event: this is how the app starts). */
+export async function getCurrentUser(signal?: AbortSignal): Promise<CurrentUser | null> {
+  const response = await send('/auth/me', { signal })
+  if (response.status === 401) return null
+  await throwIfFailed(response)
+  return (await response.json()) as CurrentUser
+}
+
+export function signIn(username: string, password: string): Promise<CurrentUser> {
+  return request<CurrentUser>('/auth/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username, password }),
+  })
+}
+
+export async function signOut(): Promise<void> {
+  await throwIfFailed(await send('/auth/logout', { method: 'POST' }))
+}
+
+export function getUsage(signal?: AbortSignal): Promise<AccountUsage> {
+  return request<AccountUsage>('/account/usage', { signal })
+}
+
 export interface ProcessDocumentOptions {
+  /**
+   * Sent as Idempotency-Key. Reuse it when retrying the same submission (e.g. after a timeout):
+   * if the first attempt reached the server, its job is returned instead of starting another.
+   */
+  idempotencyKey?: string
   /** Abort from outside, e.g. the user pressed Cancel. Rejects with an AbortError. */
   signal?: AbortSignal
   /** Give up after this many milliseconds. Rejects with ApiError code 'timeout'. */
@@ -192,6 +241,7 @@ export async function processDocument(
     timeoutMs,
     onJobStatus,
     pollIntervalMs = JOB_POLL_INTERVAL_MS,
+    idempotencyKey,
   }: ProcessDocumentOptions = {},
 ): Promise<ProcessDocumentResponse> {
   const form = new FormData()
@@ -222,6 +272,7 @@ export async function processDocument(
       method: 'POST',
       body: form,
       signal: controller.signal,
+      headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
     })
     if (isProcessingJobResponse(body)) {
       // Long document: the upload is done, so the upload timeout no longer applies. Poll the job.

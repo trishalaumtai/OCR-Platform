@@ -131,6 +131,36 @@ describe('text from the backend', () => {
     ).toMatch(/^Kegagalan simulasi/)
   })
 
+  it('words limit errors itself, with the numbers and a local reset time', () => {
+    const quota = {
+      code: 'daily_page_quota_exceeded',
+      message: 'English from the backend',
+      details: {
+        limit: 100,
+        used: 96,
+        requested: 8,
+        remaining: 4,
+        resets_at: '2026-12-10T00:00:00Z',
+      },
+    }
+    const en = errorText(tEn, 'en', quota)
+    const ms = errorText(tMs, 'ms', quota)
+    expect(en).toMatch(
+      /^This document has 8 pages, but only 4 of today's 100 pages are left\. Your allowance resets at .+\.$/,
+    )
+    expect(ms).toMatch(/^Dokumen ini mempunyai 8 halaman, tetapi hanya 4 daripada 100 halaman/)
+    expect(en).not.toContain('English from the backend')
+    expect(
+      errorText(tEn, 'en', {
+        code: 'user_rate_limited',
+        message: 'x',
+        details: { retry_after_seconds: 42 },
+      }),
+    ).toContain('about 42 seconds')
+    // Without details (an older backend), the backend's own text is used.
+    expect(errorText(tEn, 'en', { code: 'service_busy', message: 'Busy.' })).toBe('Busy.')
+  })
+
   it('falls back to the backend text for unknown ids and codes', () => {
     expect(goalLabel(tMs, 'ms', { id: 'new_goal', label: 'New goal' })).toBe('New goal')
     expect(errorText(tMs, 'ms', { code: 'brand_new_error', message: 'Raw' })).toBe('Raw')
@@ -165,6 +195,19 @@ describe('text from the backend', () => {
       'assistant_failed',
       'assistant_invalid_response',
       'message_too_long',
+      // sign-in and limits (backend/app/services/identity.py, limits.py, page_count.py)
+      'auth_required',
+      'account_disabled',
+      'login_failed',
+      'origin_not_allowed',
+      'page_count_unknown',
+      'daily_page_quota_exceeded',
+      'active_job_limit_exceeded',
+      'user_rate_limited',
+      'ip_rate_limited',
+      'service_busy',
+      'login_rate_limited',
+      'assistant_rate_limited',
       // frontend (services/api.ts, sessionReducer.ts)
       'network_error',
       'timeout',

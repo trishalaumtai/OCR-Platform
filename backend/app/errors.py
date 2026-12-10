@@ -5,7 +5,9 @@ Every error the frontend receives looks like:
     {"error": {"code": "unsupported_file_type", "message": "...", "simulated": false}}
 
 ``code`` is stable and machine-readable; ``message`` is written for a person.
-``simulated`` is true only for failures produced by mock mode.
+``simulated`` is true only for failures produced by mock mode. Limit errors add a ``details`` object
+(e.g. ``{"limit": 100, "used": 96, "requested": 8, "remaining": 4, "resets_at": "..."}``) and, for
+HTTP 429, a ``Retry-After`` header.
 """
 
 from __future__ import annotations
@@ -22,16 +24,34 @@ log = logging.getLogger(__name__)
 
 
 class PlatformError(Exception):
-    def __init__(self, status_code: int, code: str, message: str, *, simulated: bool = False):
+    def __init__(
+        self,
+        status_code: int,
+        code: str,
+        message: str,
+        *,
+        simulated: bool = False,
+        details: dict | None = None,
+        headers: dict[str, str] | None = None,
+        not_dispatched: bool = False,
+    ):
         super().__init__(message)
         self.status_code = status_code
         self.code = code
         self.message = message
         self.simulated = simulated
+        self.details = details
+        self.headers = headers
+        # True only when the OCR service provably never received the request (nothing was sent,
+        # or the connection could not be opened). Used to refund the page quota.
+        self.not_dispatched = not_dispatched
 
 
-def _error_body(code: str, message: str, simulated: bool = False) -> dict:
-    return {"error": {"code": code, "message": message, "simulated": simulated}}
+def _error_body(code: str, message: str, simulated: bool = False, details: dict | None = None) -> dict:
+    body: dict = {"code": code, "message": message, "simulated": simulated}
+    if details:
+        body["details"] = details
+    return {"error": body}
 
 
 def register_error_handlers(app: FastAPI) -> None:
@@ -42,7 +62,11 @@ def register_error_handlers(app: FastAPI) -> None:
             "request failed",
             extra={"path": request.url.path, "status": exc.status_code, "code": exc.code, "simulated": exc.simulated},
         )
-        return JSONResponse(status_code=exc.status_code, content=_error_body(exc.code, exc.message, exc.simulated))
+        return JSONResponse(
+            status_code=exc.status_code,
+            content=_error_body(exc.code, exc.message, exc.simulated, exc.details),
+            headers=exc.headers,
+        )
 
     @app.exception_handler(RequestValidationError)
     async def _validation_error(_: Request, exc: RequestValidationError) -> JSONResponse:

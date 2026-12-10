@@ -16,13 +16,13 @@ from app.services.llm.ollama_llm import OllamaLlmClient
 from app.services.llm.prompt import DOC_END, DOC_START, build_prompt
 from app.schemas.assistant import AssistantChatRequest
 
-from .conftest import make_settings
+from .conftest import UserClient, make_settings
 
 MODEL = "qwen3:1.7b"
 
 
 def mock_app(**overrides) -> TestClient:
-    return TestClient(create_app(make_settings(llm_enabled=True, llm_mock_mode=True, **overrides)))
+    return UserClient(create_app(make_settings(llm_enabled=True, llm_mock_mode=True, **overrides)))
 
 
 class FakeOllama:
@@ -48,7 +48,7 @@ class FakeOllama:
 def live_app(fake: FakeOllama, **overrides) -> TestClient:
     settings = make_settings(llm_enabled=True, llm_mock_mode=False, llm_model=MODEL, **overrides)
     client = OllamaLlmClient(settings, transport=httpx.MockTransport(fake.handler))
-    return TestClient(create_app(settings, llm_client=client))
+    return UserClient(create_app(settings, llm_client=client))
 
 
 def ask(client: TestClient, **body):
@@ -59,7 +59,7 @@ def ask(client: TestClient, **body):
 
 
 def test_disabled_by_default():
-    with TestClient(create_app(make_settings())) as client:
+    with UserClient(create_app(make_settings())) as client:
         status = client.get("/api/assistant/status").json()
         assert status["enabled"] is False and status["available"] is False
         assert status["reason"] == "assistant_disabled"
@@ -86,7 +86,7 @@ def test_mock_reply_in_bahasa_melayu():
 
 def test_llm_mode_is_independent_of_ocr_mode():
     # OCR live (unconfigured) + LLM mock: the assistant still answers in mock mode.
-    with TestClient(create_app(make_settings(ocr_mock_mode=False, llm_enabled=True, llm_mock_mode=True))) as client:
+    with UserClient(create_app(make_settings(ocr_mock_mode=False, llm_enabled=True, llm_mock_mode=True))) as client:
         assert client.get("/api/health").json()["ocr_mode"] == "live"
         assert ask(client).json()["mode"] == "mock"
     # OCR mock + LLM live: the assistant uses the model server.
@@ -279,7 +279,7 @@ def test_status_when_server_unreachable():
 
 def test_status_without_model_configured():
     settings = make_settings(llm_enabled=True, llm_mock_mode=False, llm_model="")
-    with TestClient(create_app(settings)) as client:
+    with UserClient(create_app(settings)) as client:
         status = client.get("/api/assistant/status").json()
         response = ask(client)
     assert status["reason"] == "assistant_not_configured"
@@ -304,6 +304,6 @@ def test_api_key_sent_as_bearer_only_when_set():
     for key, expected in (("", None), ("k1", "Bearer k1")):
         settings = make_settings(llm_enabled=True, llm_mock_mode=False, llm_model=MODEL, llm_api_key=key)
         llm = OllamaLlmClient(settings, transport=httpx.MockTransport(handler))
-        with TestClient(create_app(settings, llm_client=llm)) as client:
+        with UserClient(create_app(settings, llm_client=llm)) as client:
             ask(client)
         assert seen[-1] == expected

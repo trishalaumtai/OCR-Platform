@@ -13,6 +13,8 @@ import { ProcessingStatus } from '../components/upload/ProcessingStatus'
 import { SelectedFileCard } from '../components/upload/SelectedFileCard'
 import { UploadHero } from '../components/upload/UploadHero'
 import { DocumentPreview } from '../components/viewer/DocumentPreview'
+import { useAuth } from '../context/authContext'
+import { formatTime } from '../utils/format'
 import { useOcrSession } from '../context/ocrSessionContext'
 import { useOcrCapabilities } from '../hooks/useOcrCapabilities'
 import { errorText, translate, type Message } from '../i18n/i18n'
@@ -173,6 +175,7 @@ export function UploadPage() {
                 {!file && (
                   <p className="text-center text-xs text-stone-500">{t('upload.selectFirst')}</p>
                 )}
+                <UsageLine />
                 {capabilities.ocr_mode === 'mock' && (
                   <p className="flex items-start gap-1.5 text-xs text-violet-800">
                     <FlaskConical className="mt-0.5 size-3.5 shrink-0" aria-hidden />
@@ -213,5 +216,23 @@ export function UploadPage() {
         </div>
       )}
     </div>
+  )
+}
+
+/** Today's allowance under the Process button: pages left, active documents, reset time. */
+function UsageLine() {
+  const { usage } = useAuth()
+  const { t, i18n } = useTranslation()
+  if (!usage) return null
+  return (
+    <p className="text-center text-xs text-stone-600" data-testid="usage-line">
+      {t('usage.line', {
+        remaining: usage.pages_remaining,
+        limit: usage.daily_page_limit,
+        time: formatTime(usage.resets_at, i18n.language),
+      })}
+      {usage.active_jobs > 0 &&
+        ` ${t('usage.active', { count: usage.active_jobs, limit: usage.active_job_limit })}`}
+    </p>
   )
 }

@@ -3,7 +3,7 @@
  * the backend proxy. Run with `npm run e2e`. Uses the "long_document" and "pictures" mock scenarios.
  */
 import path from 'node:path'
-import { API, BASE, start, wait } from './lib.mjs'
+import { apiFetch, BASE, start, wait } from './lib.mjs'
 
 const s = await start('jobs-and-pictures')
 const { page, check, text, waitText, clickByText, setScenario, upload, out } = s
@@ -71,7 +71,25 @@ check(
   requests.filter((r) => r.startsWith('GET /api/ocr/jobs/')).length === pollsAtCancel,
 )
 
+// Cancel only stops waiting: the service keeps reading, and the pages are already counted. Pressing
+// Process again with the same file and settings picks that job up instead of paying twice.
+const usage = async () => (await (await apiFetch('/account/usage')).json()).pages_used
+const usedAfterCancel = await usage()
+await clickByText('button', 'Process document')
+const reattached = await page
+  .waitForFunction(() => location.pathname.startsWith('/review/'), { timeout: 15000 })
+  .then(() => true)
+  .catch(() => false)
+check(
+  'cancel then Process again: same job, no second charge',
+  reattached && (await usage()) === usedAfterCancel,
+  `pages used ${usedAfterCancel} -> ${await usage()}`,
+)
+
 // ── Job messages in Bahasa Melayu ───────────────────────────────────────────
+await page.goto(`${BASE}/upload`, { waitUntil: 'networkidle0' })
+await upload('twelve-pages.pdf') // chosen again: a new submission
+await setScenario('long_document')
 await page.click('[role=group] button[lang=ms]')
 await waitText('Proses dokumen', 5000)
 await page.evaluate(() => document.querySelector('button.w-full[class*="from-brand-300"]')?.click())
@@ -83,7 +101,7 @@ await page.click('[role=group] button[lang=en]')
 await wait(300)
 
 // ── Unknown job id ──────────────────────────────────────────────────────────
-const missing = await fetch(`${API}/ocr/jobs/not-a-real-job`)
+const missing = await apiFetch('/ocr/jobs/not-a-real-job')
 check(
   'unknown job: 404 job_not_found',
   missing.status === 404 && (await missing.json()).error.code === 'job_not_found',

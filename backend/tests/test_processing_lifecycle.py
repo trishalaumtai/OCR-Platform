@@ -19,7 +19,7 @@ from app.schemas.ocr_service import JobAccepted, SingleJobStatus
 from app.schemas.platform import MockScenario, ProcessDocumentResponse
 from app.services.mock_ocr import MOCK_NOTICE, MockOcrClient, SCENARIOS, load_fixture_json
 
-from .conftest import SAMPLE_BYTES, make_settings
+from .conftest import UserClient, SAMPLE_BYTES, make_settings
 
 
 def post(client, filename="a.pdf", data=SAMPLE_BYTES["pdf"], **form):
@@ -88,7 +88,7 @@ def test_server_recovers_after_a_failure(client):
 )
 def test_invalid_options_never_reach_the_ocr_client(settings, form, expected_code):
     recorder = RecordingClient()
-    with TestClient(create_app(make_settings(**settings), ocr_client=recorder)) as client:
+    with UserClient(create_app(make_settings(**settings), ocr_client=recorder)) as client:
         response = post(client, **form)
     assert response.status_code == 422
     assert response.json()["error"]["code"] == expected_code
@@ -97,13 +97,13 @@ def test_invalid_options_never_reach_the_ocr_client(settings, form, expected_cod
 
 def test_options_are_checked_before_the_file():
     # An empty file AND disabled expert options: the cheap option check answers first.
-    with TestClient(create_app(make_settings(expert_mode=False))) as client:
+    with UserClient(create_app(make_settings(expert_mode=False))) as client:
         response = post(client, data=b"", mode="auto")
     assert response.json()["error"]["code"] == "expert_options_disabled"
 
 
 def test_options_report_the_processing_timeout():
-    with TestClient(create_app(make_settings(ocr_request_timeout=45))) as client:
+    with UserClient(create_app(make_settings(ocr_request_timeout=45))) as client:
         assert client.get("/api/ocr/options").json()["processing_timeout_seconds"] == 45
 
 
@@ -134,7 +134,7 @@ def test_mock_mode_makes_zero_external_requests(network_attempts):
     settings = make_settings(ocr_service_url="http://ocr.test:8088", ocr_service_api_key="secret-key")
     app = create_app(settings)
     assert isinstance(app.state.ocr_client, MockOcrClient)
-    with TestClient(app) as client:
+    with UserClient(app) as client:
         for scenario in MockScenario:
             response = post(client, mock_scenario=scenario.value)
             expected = {MockScenario.failure: 502, MockScenario.long_document: 202}.get(scenario, 200)
@@ -145,7 +145,7 @@ def test_mock_mode_makes_zero_external_requests(network_attempts):
 def test_the_network_detector_does_catch_live_requests(network_attempts):
     """Control for the test above: the same detector sees live mode's request."""
     settings = make_settings(ocr_mock_mode=False, ocr_service_url="http://ocr.test:8088")
-    with TestClient(create_app(settings)) as client:
+    with UserClient(create_app(settings)) as client:
         response = post(client)
     assert network_attempts == ["httpx http://ocr.test:8088/ocr?describe_pictures=false&include_crops=true&async=false"]
     # Unreachable service: a clear 503, never a fallback to mock data.
@@ -161,7 +161,7 @@ def test_live_mode_without_url_warns_at_startup_and_fails_each_request(caplog):
         app = create_app(make_settings(ocr_mock_mode=False))
     assert any("OCR_SERVICE_URL is not set" in r.getMessage() for r in caplog.records)
 
-    with TestClient(app) as client:
+    with UserClient(app) as client:
         assert client.get("/api/health").json()["ocr_mode"] == "live"
         response = post(client)
     assert response.status_code == 503
@@ -171,7 +171,7 @@ def test_live_mode_without_url_warns_at_startup_and_fails_each_request(caplog):
 
 
 def test_live_mode_never_falls_back_to_a_mock_result():
-    with TestClient(create_app(make_settings(ocr_mock_mode=False))) as client:
+    with UserClient(create_app(make_settings(ocr_mock_mode=False))) as client:
         body = post(client, mock_scenario="standard").json()
     # Scenarios are mock-only: rejected, not quietly served from fixtures.
     assert body["error"]["code"] == "mock_scenario_unavailable"

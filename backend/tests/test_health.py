@@ -1,4 +1,4 @@
-from .conftest import make_settings
+from .conftest import UserClient, make_settings
 from app.main import create_app
 from fastapi.testclient import TestClient
 
@@ -21,7 +21,7 @@ def test_health_never_exposes_url_or_key(monkeypatch):
     settings = make_settings(
         ocr_mock_mode=False, ocr_service_url="http://ocr.internal:8088", ocr_service_api_key="super-secret-key"
     )
-    with TestClient(create_app(settings)) as client:
+    with UserClient(create_app(settings)) as client:
         response = client.get("/api/health")
     assert response.json()["ocr_mode"] == "live"
     assert response.json()["live_service_configured"] is True

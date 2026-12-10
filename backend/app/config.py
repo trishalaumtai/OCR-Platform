@@ -63,7 +63,21 @@ class Settings(BaseSettings):
     ocr_service_job_ttl_seconds: float = Field(default=3600, gt=0)
     # Days a browser keeps its anonymous session cookie (its documents still expire after
     # RETENTION_HOURS). Replaced by real sign-in later.
-    session_days: int = Field(default=7, ge=1)
+
+    # ── Sign-in, rate limits and quotas (see docs/ACCESS_CONTROL.md). Users are created by an
+    # administrator (python -m scripts.users); there is no public sign-up. The numeric defaults are
+    # ILLUSTRATIVE prototype values: production values still need the supervisor's approval.
+    auth_session_hours: float = Field(default=12, gt=0)
+    login_rate_limit_per_minute: int = Field(default=5, ge=1)  # per client IP, and per username
+    ocr_user_rate_limit_per_minute: int = Field(default=10, ge=1)
+    ocr_ip_rate_limit_per_minute: int = Field(default=30, ge=1)
+    ocr_daily_page_quota: int = Field(default=100, ge=1)  # pages per user per UTC day
+    ocr_max_active_jobs_per_user: int = Field(default=2, ge=1)
+    ocr_max_active_jobs_global: int | None = Field(default=None, ge=1)  # blank = no global cap
+    assistant_rate_limit_per_minute: int = Field(default=20, ge=1)  # per user; not part of the page quota
+    # Reverse proxies whose X-Forwarded-For is believed (IPs or CIDR ranges, comma-separated).
+    # Blank = the direct peer address is the client's address and forwarding headers are ignored.
+    trusted_proxy_ips: str = ""
 
     # Show low-level OCR options (mode, engine, picture flags) in the UI's "Advanced settings"
     # and accept them in the API. Unset = on in development, off otherwise, so clients never see
@@ -108,6 +122,11 @@ class Settings(BaseSettings):
                 raise ValueError("LLM_BASE_URL must be an http(s) URL such as http://localhost:11434")
         return value
 
+    @field_validator("ocr_max_active_jobs_global", mode="before")
+    @classmethod
+    def _blank_is_none(cls, value: object) -> object:
+        return None if isinstance(value, str) and not value.strip() else value
+
     @field_validator("llm_model")
     @classmethod
     def _strip_model(cls, value: str) -> str:
@@ -118,6 +137,12 @@ class Settings(BaseSettings):
         if not self.llm_enabled:
             return "disabled"
         return "mock" if self.llm_mock_mode else "live"
+
+    @cached_property
+    def trusted_proxy_networks(self) -> list:
+        import ipaddress
+
+        return [ipaddress.ip_network(part.strip(), strict=False) for part in self.trusted_proxy_ips.split(",") if part.strip()]
 
     @cached_property
     def cors_origin_list(self) -> list[str]:

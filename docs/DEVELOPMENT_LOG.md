@@ -1082,3 +1082,50 @@ An audit against the supervisor's requirement, with evidence rather than code re
 - Backend `pytest`: **264 passed** (was 245).
 - **To confirm with the supervisor:** "object storage" here means one nested JSON document per job
   inside SQLite. If S3/MinIO or a document database was meant, only `storage/` would change.
+
+## Week 2: sign-in, rate limits, daily page quota, active-job caps
+
+The supervisor's finding: "No sign-in, rate limit or quota. Anyone can use the GPUs without limit."
+Full design, settings and open decisions: [ACCESS_CONTROL.md](ACCESS_CONTROL.md).
+
+### What changed
+
+- **Sign-in.** Accounts are created by an administrator (`python -m scripts.users`); there is no
+  sign-up. Passwords are stored as Argon2id hashes. Sessions are server-side, in an HttpOnly cookie
+  that is rotated on sign-in; disabling a user or changing a password ends their sessions. Every route
+  except health and options needs a session. Cross-site POST/PUT/DELETE are refused by `Origin`.
+  Jobs now belong to `user:<id>`; old anonymous jobs are left alone and expire as usual.
+- **Rate limits.** Per IP and per user on `POST /api/ocr/process`, per IP and per username on sign-in,
+  and per user on the assistant (separate from the page quota). Events are kept in SQLite, so the
+  limits survive restarts. The client IP is the TCP peer unless the peer is listed in
+  `TRUSTED_PROXY_IPS`; uvicorn must run with `--no-proxy-headers`.
+- **Daily page quota.** Pages are counted by the server (pypdf, TIFF image directories, 1 per image),
+  per UTC day. The check and the charge are one transaction. Pages are never refunded on Delete or
+  expiry, only when the request never reached the service.
+- **Active-job caps.** Per user, plus an optional global cap. A slot is kept until the upstream job
+  has really ended (the poller checks); a closed browser or Cancel does not free it.
+- **Idempotency-Key** on process. The frontend keeps the key after a timeout, a network error or
+  Cancel, so pressing Process again picks up the running job instead of paying twice.
+- **Frontend.** A sign-in page (EN/BM), Sign out, a "N / M pages today" chip, a pages-left line under
+  Process, and limit messages in EN/BM with the local reset time. Any `401` returns to sign-in.
+- **SQLite connections.** The first e2e run hung the backend. Every database thread was stuck
+  inside SQLite 3.51.0 (the anaconda build used in development), on its own file mutex, while WAL
+  connections were opened and closed in parallel. Both stores now keep one connection per worker
+  thread (`storage/connections.py`); the hang has not come back in the four full e2e runs since.
+
+### Tests
+
+- Backend `pytest`: **319 passed**. This includes 53 new access-control tests: every refusal is
+  checked to never reach the OCR client, concurrent requests are raced for the last pages and the
+  last slot, and limits are checked to survive a restart. 4 tests cover the connection helper.
+- Frontend unit tests (182), typecheck, lint and format: clean.
+- Browser walkthroughs: all 6 Chrome suites (209 checks, including the new sign-in, privacy between
+  two users, delete-without-refund and sign-in-page accessibility checks) and Safari (22/22). Once,
+  in a full run, the keyboard check "Enter on Browse files opens the file picker" timed out and the
+  following keyboard checks failed with it; it passed in the next full run and in three runs alone.
+
+### Open (supervisor)
+
+The real numbers for every limit, who provisions accounts, the refund policy after dispatch and on
+cancel, an upstream cancel endpoint, the proxy addresses, and fencing the OCR service off from direct
+access. See ACCESS_CONTROL.md §9.

@@ -199,12 +199,19 @@ DocumentPreview(file)                      keyed per file: zoom/page reset on a 
    *different specific* type is not) → size (from the declared size if known, otherwise while reading
    in 1 MB chunks) → non-empty → magic bytes → cheap structure checks (PNG `IHDR`, BMP header size,
    WebP chunk, a PDF object, ...). The filename is reduced to a safe base name.
-4. `processing_policy` turns the goal plus any advanced overrides into `ServiceOptions`.
-5. Mock: waits `OCR_MOCK_DELAY_SECONDS`, loads and validates the chosen fixture, applies the picture
+4. Access control (full description: [ACCESS_CONTROL.md](ACCESS_CONTROL.md)): the request already
+   needed a signed-in user; before the options it passed the per-IP and per-user rate limits. Now
+   `page_count` counts the pages of the validated file (pypdf, TIFF image directories, 1 for other
+   images) and one SQLite transaction checks the idempotency key, the daily page quota, the user's
+   and the global active-job caps, then charges the pages, takes a slot and stores the job. A refusal
+   is a `429` with `Retry-After` and `details`, and nothing reaches the OCR client.
+5. `processing_policy` turns the goal plus any advanced overrides into `ServiceOptions`.
+6. Mock: waits `OCR_MOCK_DELAY_SECONDS`, loads and validates the chosen fixture, applies the picture
    options. Live: `POST {OCR_SERVICE_URL}/ocr` with the original bytes, the canonical MIME type for the
    detected format, and the options as query parameters.
-6. `document_processing` wraps the result in the response envelope (`source`, `simulated`, ...).
-7. The frontend stores the result in the session and opens the review page.
+7. `document_processing` wraps the result in the response envelope (`source`, `simulated`, ...).
+   A finished request frees its job slot; a request that never reached the service is refunded.
+8. The frontend stores the result in the session, refreshes the usage chip and opens the review page.
 
 Errors from any step use one JSON shape:
 `{"error": {"code": "...", "message": "...", "simulated": false}}`. Unexpected server errors return a
@@ -422,8 +429,12 @@ Full description: [DATABASE.md](DATABASE.md). In short:
   (`documents(id, body)`, expression indexes on owner, status, expiry and result job id). Plain
   `sqlite3` through `asyncio.to_thread`; conditional `json_set` updates, so the browser's poll and the
   background poller can race safely. `storage/files.py`: the upload, streamed to `DATA_DIR/files/`.
-- `services/identity.py`: an anonymous HttpOnly session cookie; the owner is a hash of it. Every query
-  is scoped to the owner; another user's job is a `404`.
+- `services/identity.py`: sign-in with administrator-created accounts (Argon2id), server-side
+  sessions in an HttpOnly cookie; the owner is `user:<id>`. Every query is scoped to the owner;
+  another user's job is a `404`. See §5.12.
+- Both stores keep one SQLite connection per worker thread (`storage/connections.py`) instead of
+  opening one per call: under e2e load, opening and closing WAL connections in parallel hung the
+  backend inside SQLite 3.51.0.
 - `services/job_poller.py` (15 s) finishes or fails processing jobs; `services/retention.py` (5 min)
   deletes jobs and files 24 h after upload, orphaned files and partial uploads, then checkpoints the WAL.
 - Endpoints: `GET /ocr/jobs`, `GET /ocr/jobs/{id}`, `GET /ocr/jobs/{id}/file`,
@@ -431,6 +442,23 @@ Full description: [DATABASE.md](DATABASE.md). In short:
 - Frontend: `/review/{job_id}` opens a stored document (`openDocument` in the session provider);
   **My documents** (`/documents`) lists, opens and deletes them, refreshing every 5 s while one is
   processing; the review page has **Delete** and shows the deletion time.
+
+### 5.12 Sign-in, rate limits, daily page quota, active-job caps
+
+Full description, settings and open decisions: [ACCESS_CONTROL.md](ACCESS_CONTROL.md). In short:
+
+- Backend: `routes/auth.py` (`/auth/login`, `/auth/logout`, `/auth/me`, `/account/usage`),
+  `services/identity.py` (password hashing, sessions, trusted-proxy client IP, origin check),
+  `services/limits.py` (rate limits and refusals), `services/page_count.py`, `storage/accounts.py`
+  (users, sessions, rate events, page charges, job slots; atomic `reserve`). Accounts come from
+  `scripts/users.py`; there is no sign-up route.
+- The job poller also frees the slots of jobs that have really ended; the sweeper prunes old
+  accounting rows. Pages are never refunded on Delete or expiry.
+- Frontend: `AuthProvider` gates the app with `SignInPage`; a `401`/`403 account_disabled` from any
+  call signs the user out (`SIGNED_OUT_EVENT`). The top bar shows today's pages and **Sign out**; the
+  upload page shows the pages left and when they reset. Limit errors are worded in EN/BM from the
+  error's `details` (`limits.*` keys). The session provider sends an `Idempotency-Key`, kept after a
+  timeout, network error or Cancel so a retry never pays twice.
 
 ### 5.8 Interface language (English / Bahasa Melayu)
 
@@ -562,8 +590,11 @@ panel on open and back to the launcher on close.
 | `GET /api/ocr/options` endpoint | The UI reads supported formats, size limit and mock scenarios from the backend instead of duplicating them |
 | Uploads stored for 24 h, then deleted (or at once with Delete) | Supervisor's request (technical advice item 2): results survive a reload and a closed tab. Retention is counted from upload; an orphan sweep and WAL checkpoint keep the promise after crashes |
 | SQLite with one JSON document per job, no ORM or migrations | The supervisor asked for object-style ("not tabular") storage; a job is read and written as a whole, so a document fits. Stdlib `sqlite3` avoids async-driver and greenlet problems; `CHECK(json_valid)` and expression indexes keep it safe and fast |
-| Anonymous HttpOnly session cookie as the owner | No login yet; the browser cannot read or forge another owner (a client-sent header could be). Replaceable by real accounts later |
-| Magic-byte sniffing and cheap structure checks, no imaging/PDF libraries | Catches renamed, truncated and fake files cheaply; full decoding is the OCR service's job |
+| Administrator-created accounts, server-side sessions in an HttpOnly cookie | The supervisor required sign-in and per-user limits; no public sign-up, so nobody can mint accounts to escape the quota. Server-side sessions can be revoked at once (disable, password change) |
+| Limits and accounting in relational SQLite tables, OCR results still JSON documents | Quotas need uniqueness, sums and one atomic check-and-charge; results stay object-style as the supervisor asked |
+| Pages counted by the server, charged before dispatch, refunded only if the service was never reached | The client cannot lie about size; deleting a document cannot buy back GPU time |
+| Client IP from the TCP peer unless the peer is a configured proxy (`--no-proxy-headers`) | A forged `X-Forwarded-For` must not reset the per-IP limit |
+| Magic-byte sniffing and cheap structure checks; pypdf only to count pages | Catches renamed, truncated and fake files cheaply; full decoding is the OCR service's job. The page count must come from the server, so PDFs are opened just far enough to count pages |
 | Lenient MIME check | Browsers often send `application/octet-stream` or nothing for BMP/TIFF/WebP; only a contradicting type is rejected. The backend forwards the canonical type for the detected content |
 | PDF.js (`pdfjs-dist`) directly, not React-PDF | One dependency instead of two; full control over rendering one page at a time; the worker is bundled locally |
 | Preview never blocks processing | Browser decoders differ from the OCR service's (e.g. TIFF); the backend and service have the final word |
@@ -595,4 +626,4 @@ panel on open and back to the launcher on close.
 | Export | **TXT, Markdown, CSV, JSON, Word and searchable PDF built (§5.7).** Later: XLSX; a Unicode font for non-Latin scripts in the PDF; word-level boxes for exact PDF selection (needs the service); TIFF via the backend |
 | Forms, checkboxes, language selection | Only once the OCR service supports them; then as new goals or options in `processing_policy` |
 | Manual correction | **Text correction built (Day 5, §5.7).** Later: move/resize regions, change an element's type, add or delete elements, add table rows/columns. Corrections are now saved with the document (§5.11) |
-| History | **My documents built (§5.11)**, 24 h. Later: user accounts, shared database and object storage for several backend processes |
+| History | **My documents built (§5.11)**, 24 h, per account (§5.12). Later: shared database and object storage for several backend processes |

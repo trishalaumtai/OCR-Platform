@@ -31,6 +31,21 @@
       "ms": "BM"
     }
   },
+  "auth": {
+    "title": "Log masuk",
+    "subtitle": "Log masuk untuk memproses dan menyemak dokumen anda.",
+    "username": "Nama pengguna",
+    "password": "Kata laluan",
+    "submit": "Log masuk",
+    "noAccount": "Akaun dicipta oleh pentadbir anda. Hubungi mereka jika anda memerlukan akaun atau terlupa kata laluan.",
+    "expired": "Sesi anda telah tamat. Sila log masuk semula.",
+    "disabled": "Akaun ini telah dinyahaktifkan. Sila hubungi pentadbir.",
+    "unreachableTitle": "Platform tidak dapat dihubungi",
+    "unreachableBody": "Pastikan pelayan platform sedang berjalan, kemudian cuba lagi.",
+    "failed": "Log masuk tidak berjaya. Sila cuba lagi.",
+    "signOut": "Log keluar",
+    "signOutTitle": "Log masuk sebagai {{name}}. Log keluar"
+  },
   "shell": {
     "brand": {
       "first": "Platform",
@@ -313,6 +328,23 @@
       "failed": "Gagal"
     }
   },
+  "usage": {
+    "chip": "{{used}} / {{limit}} halaman hari ini",
+    "resetsAt": "Had halaman harian anda ditetapkan semula pada {{time}}.",
+    "line": "{{remaining}} daripada {{limit}} halaman tinggal hari ini (ditetapkan semula pada {{time}}).",
+    "active_one": "{{count}} daripada {{limit}} dokumen serentak anda sedang diproses.",
+    "active_other": "{{count}} daripada {{limit}} dokumen serentak anda sedang diproses."
+  },
+  "limits": {
+    "daily_page_quota_exceeded_one": "Dokumen ini mempunyai {{requested}} halaman, tetapi hanya {{remaining}} daripada {{limit}} halaman hari ini yang tinggal. Had anda akan ditetapkan semula pada {{time}}.",
+    "daily_page_quota_exceeded_other": "Dokumen ini mempunyai {{requested}} halaman, tetapi hanya {{remaining}} daripada {{limit}} halaman hari ini yang tinggal. Had anda akan ditetapkan semula pada {{time}}.",
+    "active_job_limit_exceeded": "Anda sudah mempunyai {{active}} dokumen yang sedang diproses, iaitu had maksimum serentak. Sila tunggu sehingga satu selesai.",
+    "user_rate_limited": "Anda telah menghantar banyak dokumen dalam masa yang singkat. Sila tunggu kira-kira {{seconds}} saat dan cuba lagi.",
+    "ip_rate_limited": "Banyak dokumen telah dihantar dari rangkaian anda dalam masa yang singkat. Sila tunggu kira-kira {{seconds}} saat dan cuba lagi.",
+    "service_busy": "Platform sedang sibuk memproses dokumen lain. Sila cuba lagi sebentar lagi.",
+    "login_rate_limited": "Terlalu banyak percubaan log masuk. Sila tunggu kira-kira {{seconds}} saat dan cuba lagi.",
+    "assistant_rate_limited": "Anda telah bertanya banyak soalan dalam masa yang singkat. Sila tunggu kira-kira {{seconds}} saat."
+  },
   "quality": {
     "ok": {
       "label": "Kelihatan baik",
@@ -541,7 +573,19 @@
       "assistant_invalid_response": "Pembantu AI memberikan jawapan yang tidak dapat dibaca. Sila cuba lagi.",
       "message_too_long": "Mesej anda terlalu panjang.",
       "job_not_found": "Tugasan pemprosesan ini sudah tiada. Sila proses dokumen sekali lagi.",
-      "ocr_job_failed": "Perkhidmatan OCR tidak dapat menyiapkan dokumen ini."
+      "ocr_job_failed": "Perkhidmatan OCR tidak dapat menyiapkan dokumen ini.",
+      "auth_required": "Sila log masuk untuk meneruskan.",
+      "account_disabled": "Akaun ini telah dinyahaktifkan. Sila hubungi pentadbir.",
+      "login_failed": "Nama pengguna atau kata laluan tidak betul.",
+      "origin_not_allowed": "Permintaan ini datang dari halaman yang tidak dibenarkan menggunakan platform.",
+      "page_count_unknown": "Bilangan halaman dalam dokumen ini tidak dapat dibaca, jadi ia tidak dapat diproses. Jika ia dilindungi kata laluan, buang kata laluan dan cuba lagi.",
+      "daily_page_quota_exceeded": "Anda telah mencapai had halaman hari ini.",
+      "active_job_limit_exceeded": "Anda sudah mempunyai jumlah maksimum dokumen yang sedang diproses.",
+      "user_rate_limited": "Terlalu banyak dokumen dihantar dalam masa yang singkat. Sila tunggu sebentar.",
+      "ip_rate_limited": "Terlalu banyak dokumen dihantar dari rangkaian anda. Sila tunggu sebentar.",
+      "service_busy": "Platform sedang sibuk. Sila cuba lagi sebentar lagi.",
+      "login_rate_limited": "Terlalu banyak percubaan log masuk. Sila tunggu sebentar.",
+      "assistant_rate_limited": "Terlalu banyak soalan dalam masa yang singkat. Sila tunggu sebentar."
     }
   }
 }

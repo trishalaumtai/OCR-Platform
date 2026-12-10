@@ -18,3 +18,13 @@ export function formatDateTime(iso: string, language: string): string {
     timeStyle: 'short',
   }).format(date)
 }
+
+/** A time of day in the reader's language and time zone, e.g. "8:00 AM" / "8:00 PG". */
+export function formatTime(iso: string, language: string): string {
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return iso
+  return new Intl.DateTimeFormat(language === 'ms' ? 'ms-MY' : 'en-GB', {
+    hour: 'numeric',
+    minute: '2-digit',
+  }).format(date)
+}

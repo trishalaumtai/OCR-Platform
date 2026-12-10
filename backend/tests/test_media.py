@@ -10,7 +10,7 @@ from app.main import create_app
 from app.services.live_ocr import LiveOcrClient
 from app.services.media import parse_image_url, placeholder_png
 
-from .conftest import SAMPLE_BYTES, make_settings
+from .conftest import UserClient, SAMPLE_BYTES, make_settings
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 40
 
@@ -75,7 +75,7 @@ def test_parse_image_url(url, expected):
 
 def live_app(handler):
     settings = make_settings(ocr_mock_mode=False, ocr_service_url="http://ocr.test:8088", ocr_service_api_key="k")
-    return TestClient(create_app(settings, ocr_client=LiveOcrClient(settings, transport=httpx.MockTransport(handler))))
+    return UserClient(create_app(settings, ocr_client=LiveOcrClient(settings, transport=httpx.MockTransport(handler))))
 
 
 def live_handler(media_response):

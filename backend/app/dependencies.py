@@ -1,13 +1,14 @@
-"""FastAPI dependencies. Settings, the OCR client, the document store and the file store are
-created once in ``create_app`` and shared; the current owner is resolved per request."""
+"""FastAPI dependencies. Settings, the OCR client and the stores are created once in ``create_app``
+and shared; the signed-in user is resolved per request from the session cookie."""
 
 from __future__ import annotations
 
-from fastapi import Request, Response
+from fastapi import Depends, Request
 
 from .config import Settings
-from .services.identity import resolve_owner
+from .services.identity import current_user, owner_of
 from .services.ocr_client import OcrClient
+from .storage.accounts import AccountStore
 from .storage.documents import DocumentStore
 from .storage.files import FileStore
 
@@ -28,6 +29,15 @@ def get_file_store(request: Request) -> FileStore:
     return request.app.state.file_store
 
 
-def get_owner(request: Request, response: Response) -> str:
-    """The owner id this request acts as (an anonymous session cookie, issued if missing)."""
-    return resolve_owner(request, response, request.app.state.settings)
+def get_accounts(request: Request) -> AccountStore:
+    return request.app.state.accounts
+
+
+async def get_user(request: Request) -> dict:
+    """The signed-in, active user: 401 ``auth_required`` or 403 ``account_disabled`` otherwise."""
+    return await current_user(request, request.app.state.accounts)
+
+
+async def get_owner(user: dict = Depends(get_user)) -> str:
+    """The owner id of everything this request may see, derived from the session on the server."""
+    return owner_of(user)
