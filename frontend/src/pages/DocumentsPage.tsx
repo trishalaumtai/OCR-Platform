@@ -1,4 +1,13 @@
-import { FilePlus2, FileText, FolderOpen, LoaderCircle, RefreshCw, Trash2 } from 'lucide-react'
+import {
+  FilePlus2,
+  FileText,
+  FolderOpen,
+  Layers,
+  LoaderCircle,
+  RefreshCw,
+  RotateCcw,
+  Trash2,
+} from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
@@ -8,11 +17,11 @@ import { PageHeader } from '../components/common/PageHeader'
 import { Panel } from '../components/common/Panel'
 import { useOcrSession } from '../context/ocrSessionContext'
 import { errorText } from '../i18n/i18n'
-import { ApiError, listDocuments } from '../services/api'
-import type { StoredDocument } from '../types/ocr'
+import { ApiError, listBatches, listDocuments, retryDocument } from '../services/api'
+import type { BatchSummary, StoredDocument } from '../types/ocr'
 import { formatBytes, formatDateTime } from '../utils/format'
 
-/** While a document is still processing, the list refreshes this often. */
+/** While a document is waiting or processing, the list refreshes this often. */
 const REFRESH_WHILE_PROCESSING_MS = 5000
 
 /**
@@ -24,6 +33,8 @@ export function DocumentsPage() {
   const { deleteDocument } = useOcrSession()
   const { t, i18n } = useTranslation()
   const [documents, setDocuments] = useState<StoredDocument[] | null>(null)
+  const [batches, setBatches] = useState<BatchSummary[]>([])
+  const [retryError, setRetryError] = useState<ApiError | null>(null)
   const [loadError, setLoadError] = useState<ApiError | 'unknown' | null>(null)
   const [deleting, setDeleting] = useState<string | null>(null)
   const [deleteFailed, setDeleteFailed] = useState(false)
@@ -31,9 +42,10 @@ export function DocumentsPage() {
 
   useEffect(() => {
     const controller = new AbortController()
-    listDocuments(controller.signal).then(
-      (list) => {
+    Promise.all([listDocuments(controller.signal), listBatches(controller.signal)]).then(
+      ([list, batchList]) => {
         setDocuments(list)
+        setBatches(batchList)
         setLoadError(null)
       },
       (err: unknown) => {
@@ -44,7 +56,8 @@ export function DocumentsPage() {
   }, [attempt])
 
   const reload = useCallback(() => setAttempt((n) => n + 1), [])
-  const anyProcessing = documents?.some((d) => d.status === 'processing') ?? false
+  const anyProcessing =
+    documents?.some((d) => d.status === 'processing' || d.status === 'queued') ?? false
   useEffect(() => {
     if (!anyProcessing) return
     const timer = setInterval(reload, REFRESH_WHILE_PROCESSING_MS)
@@ -64,6 +77,17 @@ export function DocumentsPage() {
       else setDeleteFailed(true)
     } finally {
       setDeleting(null)
+    }
+  }
+
+  async function handleRetry(document: StoredDocument) {
+    setRetryError(null)
+    try {
+      await retryDocument(document.job_id)
+    } catch (err) {
+      setRetryError(err instanceof ApiError ? err : new ApiError(0, 'unexpected', String(err)))
+    } finally {
+      reload()
     }
   }
 
@@ -94,6 +118,43 @@ export function DocumentsPage() {
             <RefreshCw className="size-3.5" aria-hidden /> {t('common.tryAgain')}
           </button>
         </Alert>
+      )}
+      {retryError && (
+        <Alert variant="error" title={t('documents.retryFailed')}>
+          {errorText(t, i18n.language, retryError)}
+        </Alert>
+      )}
+      {batches.length > 0 && (
+        <Panel title={t('documents.batchesTitle')}>
+          <ul className="divide-y divide-stone-100" data-testid="batch-list">
+            {batches.map((batch) => (
+              <li
+                key={batch.batch_id}
+                className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3"
+              >
+                <Layers className="text-brand-600 size-5 shrink-0" aria-hidden />
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold text-stone-800">
+                    {t('documents.batchName', {
+                      date: formatDateTime(batch.created_at, i18n.language),
+                    })}
+                  </p>
+                  <p className="text-xs text-stone-500">
+                    {t('documents.batchMeta', {
+                      done: batch.counts.done,
+                      total: Math.max(batch.planned_documents, batch.documents),
+                      failed: batch.counts.failed,
+                      pages: batch.pages,
+                    })}
+                  </p>
+                </div>
+                <Link to={`/batches/${batch.batch_id}`} className={SECONDARY_BUTTON}>
+                  {t('documents.openBatch')}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </Panel>
       )}
       {deleteFailed && (
         <Alert variant="error" title={t('documents.deleteFailed')}>
@@ -145,6 +206,16 @@ export function DocumentsPage() {
                       {t('documents.open')}
                     </Link>
                   )}
+                  {document.status === 'failed' && document.retryable && (
+                    <button
+                      type="button"
+                      onClick={() => void handleRetry(document)}
+                      aria-label={t('batchPage.retryNamed', { name: document.filename })}
+                      className={SECONDARY_BUTTON}
+                    >
+                      <RotateCcw className="size-4" aria-hidden /> {t('common.tryAgain')}
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => void handleDelete(document)}
@@ -167,6 +238,7 @@ export function DocumentsPage() {
 function StatusBadge({ document }: { document: StoredDocument }) {
   const { t } = useTranslation()
   const style = {
+    queued: 'bg-stone-100 text-stone-700',
     processing: 'bg-brand-100 text-brand-900',
     done: 'bg-emerald-50 text-emerald-800',
     failed: 'bg-red-50 text-red-800',

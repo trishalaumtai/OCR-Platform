@@ -13,7 +13,7 @@ from urllib.parse import urlparse
 
 from typing import Literal
 
-from pydantic import Field, SecretStr, field_validator
+from pydantic import AliasChoices, Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Resolve backend/.env relative to this file so it is found no matter which
@@ -26,6 +26,7 @@ class Settings(BaseSettings):
         env_file=BACKEND_DIR / ".env",
         env_file_encoding="utf-8",
         extra="ignore",
+        populate_by_name=True,  # Settings(max_upload_mb=...) in tests, MAX_FILE_SIZE_MB in .env
     )
 
     app_name: str = "OCR Platform"
@@ -42,7 +43,24 @@ class Settings(BaseSettings):
     # Mock "long document" scenario: total seconds from queued to done (the first quarter is "queued").
     ocr_mock_job_seconds: float = Field(default=4, ge=0)
 
-    max_upload_mb: int = Field(default=100, gt=0)
+    # ── Upload limits (docs/ARCHITECTURE.md §5.13). ILLUSTRATIVE prototype defaults: larger values
+    # only change these numbers, but must fit the hardware, storage, the OCR service and the quotas.
+    max_upload_mb: int = Field(default=50, gt=0, validation_alias=AliasChoices("MAX_FILE_SIZE_MB", "MAX_UPLOAD_MB"))
+    max_pages_per_document: int = Field(default=50, ge=1)
+    # Images larger than this (width x height, in millions of pixels) are refused before OCR:
+    # protects against "decompression bombs". 90 MP is Pillow's own warning threshold.
+    max_image_megapixels: float = Field(default=90, gt=0)
+    max_files_per_batch: int = Field(default=10, ge=1)
+    max_batch_size_mb: int = Field(default=500, ge=1)
+    max_batch_pages: int = Field(default=500, ge=1)
+    # Uploads one user may send at the same time (the browser sends a batch this many at a time).
+    max_concurrent_uploads: int = Field(default=2, ge=1)
+    # Documents one user may have waiting or running at once (bounds the queue).
+    max_queued_jobs_per_user: int = Field(default=20, ge=1)
+    # How often a failed document may be tried in total (the first try plus retries).
+    max_job_attempts: int = Field(default=3, ge=1)
+    # Refuse to start a second backend process on the same DATA_DIR (SQLite: one writer process).
+    process_lock_enabled: bool = True
 
     # ── Storage (see docs/DATABASE.md). Each job is one JSON document in a SQLite file, and the
     # uploaded file sits next to it on disk; both live under DATA_DIR.
@@ -58,11 +76,16 @@ class Settings(BaseSettings):
     # stored by this background check, so they are kept even if the browser was closed.
     job_poll_interval_seconds: float = Field(default=15, gt=0)
     job_poller_enabled: bool = True
+    # The dispatcher starts queued documents (services/dispatcher.py). It is woken whenever a job is
+    # queued or ends, and also looks for work on its own this often.
+    dispatcher_enabled: bool = True
+    dispatch_interval_seconds: float = Field(default=2, gt=0)
+    # At a normal shutdown, documents being sent get this long to finish before they are cut off
+    # (a cut-off document is failed at the next start and its slot kept until the request limit).
+    dispatcher_shutdown_grace_seconds: float = Field(default=10, ge=0)
     # How long the OCR service keeps a job (its OCR_JOB_TTL_SECONDS). A job still "processing"
     # after this can never finish and is marked failed.
     ocr_service_job_ttl_seconds: float = Field(default=3600, gt=0)
-    # Days a browser keeps its anonymous session cookie (its documents still expire after
-    # RETENTION_HOURS). Replaced by real sign-in later.
 
     # ── Sign-in, rate limits and quotas (see docs/ACCESS_CONTROL.md). Users are created by an
     # administrator (python -m scripts.users); there is no public sign-up. The numeric defaults are
@@ -72,8 +95,11 @@ class Settings(BaseSettings):
     ocr_user_rate_limit_per_minute: int = Field(default=10, ge=1)
     ocr_ip_rate_limit_per_minute: int = Field(default=30, ge=1)
     ocr_daily_page_quota: int = Field(default=100, ge=1)  # pages per user per UTC day
-    ocr_max_active_jobs_per_user: int = Field(default=2, ge=1)
-    ocr_max_active_jobs_global: int | None = Field(default=None, ge=1)  # blank = no global cap
+    # Documents processed at the same time (sent to the OCR service); more wait in the queue.
+    ocr_max_active_jobs_per_user: int = Field(
+        default=2, ge=1, validation_alias=AliasChoices("MAX_CONCURRENT_JOBS_PER_USER", "OCR_MAX_ACTIVE_JOBS_PER_USER")
+    )
+    ocr_max_active_jobs_global: int | None = Field(default=4, ge=1)  # blank = no global cap
     assistant_rate_limit_per_minute: int = Field(default=20, ge=1)  # per user; not part of the page quota
     # Reverse proxies whose X-Forwarded-For is believed (IPs or CIDR ranges, comma-separated).
     # Blank = the direct peer address is the client's address and forwarding headers are ignored.
@@ -160,6 +186,10 @@ class Settings(BaseSettings):
     @property
     def max_upload_bytes(self) -> int:
         return self.max_upload_mb * 1024 * 1024
+
+    @property
+    def max_batch_bytes(self) -> int:
+        return self.max_batch_size_mb * 1024 * 1024
 
     @property
     def resolved_database_path(self) -> Path:

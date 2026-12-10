@@ -12,7 +12,6 @@ from datetime import datetime, timedelta, timezone
 
 import httpx
 import pytest
-from fastapi.testclient import TestClient
 
 from app.main import create_app
 from app.services.job_poller import poll_jobs_once
@@ -22,7 +21,7 @@ from app.services.mock_ocr import SCENARIOS, MockOcrClient, load_fixture_json
 from app.services.retention import RetentionSweeper
 from app.storage.documents import DocumentStore, parse_time
 
-from .conftest import UserClient, SAMPLE_BYTES, TEST_DATA_DIR, make_settings
+from .conftest import UserClient, SAMPLE_BYTES, TEST_DATA_DIR, make_settings, follow
 from .test_jobs import FakeService
 
 
@@ -44,7 +43,7 @@ class Clock:
 
 
 def upload(client, name="scan.pdf", kind="pdf", **form):
-    return client.post("/api/ocr/process", files={"document": (name, SAMPLE_BYTES[kind], "application/pdf")}, data=form)
+    return follow(client, client.post("/api/ocr/process", files={"document": (name, SAMPLE_BYTES[kind], "application/pdf")}, data=form))
 
 
 def app_with_clock(**overrides):
@@ -81,7 +80,9 @@ def test_one_json_document_per_job(store):
         assert connection.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
         (body,) = connection.execute("SELECT body FROM documents WHERE id = 'job-1'").fetchone()
     stored = json.loads(body)
-    assert stored["owner"] == "alice" and stored["status"] == "processing" and stored["corrections"] == {}
+    # A new job waits in the queue until the dispatcher starts it (services/dispatcher.py).
+    assert stored["owner"] == "alice" and stored["status"] == "queued" and stored["corrections"] == {}
+    assert stored["queued_at"] == stored["created_at"] and stored["started_at"] is None and stored["attempts"] == 0
     assert parse_time(stored["expires_at"]) - parse_time(stored["created_at"]) == timedelta(hours=24)
 
 
@@ -96,7 +97,7 @@ def test_jobs_are_scoped_to_their_owner(store):
 
 def test_complete_and_fail_only_change_processing_jobs(store):
     documents, _ = store
-    run(documents.create_job(documents.new_job("job-1", owner="alice")))
+    run(documents.create_job(documents.new_job("job-1", owner="alice", status="processing")))
     assert run(documents.complete_job("job-1", result={"pages": []}, result_job_id="svc-1")) is True
     # A late poll or a second writer cannot overwrite a finished job.
     assert run(documents.fail_job("job-1", "ocr_job_failed")) is False
@@ -110,7 +111,7 @@ def test_complete_and_fail_only_change_processing_jobs(store):
 
 def test_corrections_need_a_finished_job_of_the_owner(store):
     documents, _ = store
-    run(documents.create_job(documents.new_job("job-1", owner="alice")))
+    run(documents.create_job(documents.new_job("job-1", owner="alice", status="processing")))
     assert run(documents.save_corrections("job-1", owner="alice", corrections={"1:0": "x"})) is False
     run(documents.complete_job("job-1", result={}, result_job_id=None))
     assert run(documents.save_corrections("job-1", owner="bob", corrections={"1:0": "x"})) is False
@@ -123,7 +124,7 @@ def test_expired_jobs_are_hidden_then_taken(store):
     run(documents.create_job(documents.new_job("old", owner="alice", status="done")))
     clock.advance(hours=1)
     run(documents.create_job(documents.new_job("new", owner="alice", status="done")))
-    run(documents.create_job(documents.new_job("busy", owner="alice")))
+    run(documents.create_job(documents.new_job("busy", owner="alice", status="processing")))
     clock.advance(hours=23, seconds=1)
     assert run(documents.get_job("old")) is None
     assert [job["id"] for job in run(documents.list_jobs("alice"))] == ["busy", "new"]
@@ -136,7 +137,7 @@ def test_expired_jobs_are_hidden_then_taken(store):
 
 def test_list_leaves_out_results_and_corrections(store):
     documents, _ = store
-    run(documents.create_job(documents.new_job("job-1", owner="alice")))
+    run(documents.create_job(documents.new_job("job-1", owner="alice", status="processing")))
     run(documents.complete_job("job-1", result={"big": "x" * 1000}, result_job_id=None))
     (listed,) = run(documents.list_jobs("alice"))
     assert "result" not in listed and "corrections" not in listed and listed["status"] == "done"
@@ -145,7 +146,7 @@ def test_list_leaves_out_results_and_corrections(store):
 def test_values_are_data_not_sql_or_json_paths(store):
     documents, _ = store
     hostile = "x' OR '1'='1"
-    run(documents.create_job(documents.new_job("job-1", owner="alice")))
+    run(documents.create_job(documents.new_job("job-1", owner="alice", status="processing")))
     assert run(documents.get_job("job-1", owner=hostile)) is None
     assert run(documents.list_jobs(hostile)) == []
     run(documents.complete_job("job-1", result={"$.owner": "bob", "text": '", "owner": "bob'}, result_job_id=None))
@@ -311,7 +312,7 @@ def test_the_poller_gives_up_after_the_service_ttl():
 
 def test_a_request_interrupted_by_a_restart_is_failed(store):
     documents, clock = store
-    run(documents.create_job(documents.new_job("job-1", owner="alice")))  # no service job id
+    run(documents.create_job(documents.new_job("job-1", owner="alice", status="processing")))  # no service job id
     settings = make_settings()
     summary = run(poll_jobs_once(None, documents, settings))
     assert summary["waiting"] == 1
@@ -395,8 +396,8 @@ def test_jobs_results_and_files_survive_a_restart():
 def test_requests_cut_off_by_a_restart_fail_at_startup():
     first = create_app(make_settings())
     store = first.state.store
-    run(store.create_job(store.new_job("sync-job", owner="alice")))  # was mid-request when the backend stopped
-    run(store.create_job(store.new_job("queued-job", owner="alice")))
+    run(store.create_job(store.new_job("sync-job", owner="alice", status="processing")))  # was mid-request
+    run(store.create_job(store.new_job("queued-job", owner="alice", status="processing")))
     run(store.set_service_job("queued-job", "svc-1"))  # the OCR service may still finish this one
     with UserClient(restarted(first)) as client:
         jobs = {job_id: run(client.app.state.store.get_job(job_id)) for job_id in ("sync-job", "queued-job")}
@@ -442,9 +443,11 @@ def test_a_document_deleted_while_processing_stays_deleted():
     ocr.store = app.state.store
     with UserClient(app) as client:
         response = upload(client)
+        # The result that arrives afterwards is not stored: the document stays deleted.
         assert response.status_code == 404 and response.json()["error"]["code"] == "job_not_found"
-        assert "deleted while it was being processed" in response.json()["error"]["message"]
         assert client.get("/api/ocr/jobs").json() == []
+        with sqlite3.connect(app.state.store.path) as connection:
+            assert connection.execute("SELECT count(*) FROM documents").fetchone()[0] == 0
 
 
 # ── The OCR result is stored as one nested object, unchanged ────────────────

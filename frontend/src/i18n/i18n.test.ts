@@ -187,6 +187,35 @@ describe('text from the backend', () => {
     expect(errorText(tEn, 'en', { code: 'service_busy', message: 'Busy.' })).toBe('Busy.')
   })
 
+  it('words the upload, queue and batch limits with their numbers', () => {
+    const batchPages = {
+      code: 'batch_limit_exceeded',
+      message: 'x',
+      details: { kind: 'batch_pages' as const, limit: 500, current: 480 },
+    }
+    expect(errorText(tEn, 'en', batchPages)).toBe(
+      'This batch would have more than 500 pages (it already has 480). Start a new batch for the rest.',
+    )
+    expect(errorText(tMs, 'ms', batchPages)).toMatch(/^Kelompok ini akan melebihi 500 halaman/)
+    expect(
+      errorText(tEn, 'en', {
+        code: 'too_many_pages',
+        message: 'x',
+        details: { limit: 50, pages: 51 },
+      }),
+    ).toContain('51 pages; the limit is 50')
+    expect(
+      errorText(tEn, 'en', { code: 'queue_full', message: 'x', details: { limit: 20, open: 20 } }),
+    ).toContain('20 documents waiting')
+    expect(
+      errorText(tEn, 'en', {
+        code: 'image_too_large',
+        message: 'x',
+        details: { limit_megapixels: 90, megapixels: null },
+      }),
+    ).toContain('far too large (the limit is 90 million pixels)')
+  })
+
   it('falls back to the backend text for unknown ids and codes', () => {
     expect(goalLabel(tMs, 'ms', { id: 'new_goal', label: 'New goal' })).toBe('New goal')
     expect(errorText(tMs, 'ms', { code: 'brand_new_error', message: 'Raw' })).toBe('Raw')
@@ -242,6 +271,18 @@ describe('text from the backend', () => {
       // background jobs
       'job_not_found',
       'ocr_job_failed',
+      // queue, batches and retries (routes/ocr.py, services/limits.py, page_count.py)
+      'too_many_uploads',
+      'queue_full',
+      'too_many_pages',
+      'image_too_large',
+      'batch_limit_exceeded',
+      'batch_not_found',
+      'retry_limit_reached',
+      'retry_too_soon',
+      'not_retryable',
+      'job_interrupted',
+      'file_missing',
     ]
     const missing = codes.filter((code) => !i18n.exists(`backend.errors.${code}`, { lng: 'ms' }))
     expect(missing).toEqual([])

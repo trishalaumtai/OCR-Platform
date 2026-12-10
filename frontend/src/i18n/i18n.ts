@@ -136,6 +136,11 @@ const LIMIT_CODES = new Set([
   'service_busy',
   'login_rate_limited',
   'assistant_rate_limited',
+  'too_many_uploads',
+  'queue_full',
+  'too_many_pages',
+  'image_too_large',
+  'batch_limit_exceeded',
 ])
 
 /** A user-facing error with a stable code, e.g. a ProcessingError or an ApiError. */
@@ -147,12 +152,25 @@ export function errorText(
   // Limits: worded by the frontend with the numbers from the backend, the reset time in local time.
   if (LIMIT_CODES.has(error.code) && error.details) {
     const d = error.details
-    return t(`limits.${error.code}`, {
+    // One message per batch limit (number of documents, total size, total pages).
+    const key =
+      error.code === 'batch_limit_exceeded'
+        ? `limits.${d.kind ?? 'batch_files'}`
+        : `limits.${error.code}`
+    if (error.code === 'image_too_large' && d.megapixels == null) {
+      return t('limits.image_too_large_unknown', { limit: d.limit_megapixels })
+    }
+    return t(key, {
       limit: d.limit,
       used: d.used,
       requested: d.requested,
       remaining: d.remaining,
       active: d.active,
+      open: d.open,
+      pages: d.pages,
+      current: d.current,
+      megapixels: d.megapixels,
+      limitMegapixels: d.limit_megapixels,
       count: d.requested ?? d.limit ?? 0,
       time: d.resets_at ? formatTime(d.resets_at, language) : '',
       seconds: d.retry_after_seconds ?? 60,

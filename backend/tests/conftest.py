@@ -27,15 +27,28 @@ def make_pdf(pages: int = 1) -> bytes:
     return buffer.getvalue()
 
 
-# Minimal byte strings that pass the magic-number and structure checks for each format.
+def make_image(kind: str, size: tuple[int, int] = (8, 8), frames: int = 1) -> bytes:
+    """A real (tiny) image, so the server can read its dimensions (services/page_count.py)."""
+    from PIL import Image
+
+    pillow_format = {"jpeg": "JPEG", "png": "PNG", "bmp": "BMP", "tiff": "TIFF", "webp": "WEBP"}[kind]
+    images = [Image.new("RGB", size, (255, 255, 255)) for _ in range(frames)]
+    buffer = io.BytesIO()
+    if frames > 1:
+        images[0].save(buffer, pillow_format, save_all=True, append_images=images[1:])
+    else:
+        images[0].save(buffer, pillow_format)
+    return buffer.getvalue()
+
+
+# Small files that pass the magic-number, structure and dimension checks for each format.
 SAMPLE_BYTES = {
     "pdf": make_pdf(1),
-    "png": b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\x0dIHDR" + b"\x00" * 32,
-    "jpeg": b"\xff\xd8\xff\xe0" + b"\x00" * 32,
-    "bmp": b"BM" + b"\x00" * 12 + (40).to_bytes(4, "little") + b"\x00" * 32,
-    # One image directory at offset 8 (0 entries, no next IFD): a valid one-frame TIFF header.
-    "tiff": b"II*\x00\x08\x00\x00\x00" + b"\x00" * 32,
-    "webp": b"RIFF\x24\x00\x00\x00WEBPVP8 " + b"\x00" * 32,
+    "png": make_image("png"),
+    "jpeg": make_image("jpeg"),
+    "bmp": make_image("bmp"),
+    "tiff": make_image("tiff"),
+    "webp": make_image("webp"),
 }
 
 # Every test app gets its own throwaway folder in here (SQLite document store + stored files),
@@ -68,6 +81,10 @@ def make_settings(**overrides) -> Settings:
         "assistant_rate_limit_per_minute": 10_000,
         "ocr_daily_page_quota": 1_000_000,
         "ocr_max_active_jobs_per_user": 1_000,
+        "ocr_max_active_jobs_global": None,
+        "max_queued_jobs_per_user": 1_000,
+        "process_lock_enabled": False,
+        "dispatcher_shutdown_grace_seconds": 1,
         **overrides,
     }
     return Settings(_env_file=None, **values)
@@ -86,6 +103,29 @@ def create_user(app, username: str | None = None, password: str = TEST_PASSWORD)
     return username
 
 
+def follow(client, response, timeout: float = 10.0):
+    """Uploads answer 202 and are processed in the background (services/dispatcher.py). Wait, like
+    the browser does, until the job has an answer, and return it: the finished result (200) or the
+    error. A long document the (mock or fake) OCR service accepted as a service job returns the
+    upload's own 202, without asking the service (tests count those requests)."""
+    import asyncio
+    import time
+
+    if response.status_code != 202:
+        return response
+    job_id = response.json()["job_id"]
+    deadline = time.monotonic() + timeout
+    while True:
+        stored = asyncio.run(client.app.state.store.get_job(job_id))
+        if stored is None or stored["status"] in ("done", "failed"):
+            return client.get(response.json()["poll_url"])
+        if stored["status"] == "processing" and stored.get("service_job_id"):
+            return response
+        if time.monotonic() > deadline:
+            raise AssertionError(f"job still {stored['status']} after {timeout} s")
+        time.sleep(0.005)
+
+
 class UserClient(TestClient):
     """A TestClient that is a signed-in user: on entering it creates a new account and signs in.
     Two UserClients on the same app are two different users. Pass ``cookies`` (an existing
@@ -99,6 +139,10 @@ class UserClient(TestClient):
         self._sign_in = "cookies" not in kwargs
         self._username = username
         self._password = password
+
+    def process(self, files, data=None, headers=None, **kwargs):
+        """Upload a document and wait for its answer (see ``follow``)."""
+        return follow(self, self.post("/api/ocr/process", files=files, data=data, headers=headers, **kwargs))
 
     def __enter__(self):
         super().__enter__()

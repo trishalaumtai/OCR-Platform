@@ -14,6 +14,7 @@ const SUITES = [
   'jobs-and-pictures',
   'export-files',
   'documents',
+  'batches',
   'accessibility',
 ]
 const wanted = process.argv.slice(2)

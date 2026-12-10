@@ -4,21 +4,20 @@ from __future__ import annotations
 
 import httpx
 import pytest
-from fastapi.testclient import TestClient
 
 from app.main import create_app
 from app.services.live_ocr import LiveOcrClient
 from app.services.media import parse_image_url, placeholder_png
 
-from .conftest import UserClient, SAMPLE_BYTES, make_settings
+from .conftest import UserClient, SAMPLE_BYTES, make_settings, follow
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 40
 
 
 def process(client, **form):
-    return client.post(
+    return follow(client, client.post(
         "/api/ocr/process", files={"document": ("a.png", SAMPLE_BYTES["png"], "image/png")}, data=form
-    )
+    ))
 
 
 def test_mock_pictures_are_served_as_a_placeholder(client):

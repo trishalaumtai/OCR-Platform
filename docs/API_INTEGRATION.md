@@ -144,8 +144,12 @@ header: `{"error": {"code", "message", "simulated", "details"?}}`.
 | 429 | `login_rate_limited` | `POST /api/auth/login` | Too many attempts from this IP or for this username |
 | 429 | `ip_rate_limited` / `user_rate_limited` | `POST /api/ocr/process` | Too many documents in the last minute (`details.limit`, `window_seconds`) |
 | 429 | `daily_page_quota_exceeded` | `POST /api/ocr/process` | `details`: `limit`, `used`, `requested`, `remaining`, `resets_at` (next 00:00 UTC) |
-| 429 | `active_job_limit_exceeded` | `POST /api/ocr/process` | `details`: `limit`, `active`; `Retry-After: 15` |
-| 429 | `service_busy` | `POST /api/ocr/process` | The optional global cap is full; `Retry-After: 30` |
+| 429 | `queue_full` | `POST /api/ocr/process`, retry | `MAX_QUEUED_JOBS_PER_USER` documents already waiting or running (`details`: `limit`, `open`); `Retry-After: 30` |
+| 429 | `too_many_uploads` | `POST /api/ocr/process` | More than `MAX_CONCURRENT_UPLOADS` uploads in flight from one session (`details.limit`); `Retry-After: 2`. Sent by middleware before the body is read |
+| 413 | `file_too_large` | `POST /api/ocr/process` | `Content-Length` already over the limit: refused by middleware before the body is read |
+| 422 | `too_many_pages` | `POST /api/ocr/process` | Over `MAX_PAGES_PER_DOCUMENT` (`details`: `limit`, `pages`) |
+| 422 | `image_too_large` | `POST /api/ocr/process` | Over `MAX_IMAGE_MEGAPIXELS`, including decompression bombs (`details`: `limit_megapixels`, `megapixels` or null) |
+| 422 | `batch_limit_exceeded` | batch create, `POST /api/ocr/process` with `batch_id` | `details`: `limit`, `unit` (`documents`/`MB`/`pages`), `current`, `kind` (`batch_files`/`batch_size`/`batch_pages`) |
 | 429 | `assistant_rate_limited` | `POST /api/assistant/chat` | Too many assistant messages in the last minute |
 | 422 | `page_count_unknown` | `POST /api/ocr/process` | The server could not count the pages (damaged/encrypted PDF, TIFF without images, over 10,000 pages) |
 
@@ -160,7 +164,7 @@ sign-up endpoint: accounts are created on the server (`python -m scripts.users c
 ### `GET /api/account/usage`
 
 `{"daily_page_limit", "pages_used", "pages_remaining", "resets_at", "active_jobs", "active_job_limit"}`
-for the signed-in user. Pages are counted by the server; deleting a document never gives them back.
+(plus `queued_jobs`) for the signed-in user. Pages are counted by the server; deleting a document never gives them back.
 
 ### `GET /api/health`
 
@@ -178,7 +182,9 @@ Supported extensions, `max_upload_mb`, the `goals` (id, label, description, `res
 the allowed `modes` and `engines` (empty unless Advanced settings are enabled), and the `mock_scenarios`
 (empty unless mock mode and `APP_ENV=development`), `processing_timeout_seconds` (the backend's
 `OCR_REQUEST_TIMEOUT`; the browser waits this plus 30 s) and `retention_hours` (`RETENTION_HOURS`,
-shown in the privacy notice). Used to build the upload form.
+shown in the privacy notice), and the limits `max_pages_per_document`, `max_image_megapixels`,
+`max_files_per_batch`, `max_batch_size_mb`, `max_batch_pages`, `max_concurrent_uploads` and
+`max_job_attempts`. Used to build the upload form and the batch builder.
 
 Every `/api` answer carries `Cache-Control: no-store` (the original file and picture crops:
 `private, no-store`): results, corrections, chat and usage are never cached by browsers or proxies.
@@ -191,14 +197,17 @@ Every `/api` answer carries `Cache-Control: no-store` (the original file and pic
 |---|---|---|
 | `document` | required | One file, same formats as the service |
 | `goal` | `editable_copy` | `editable_copy`, `text_only`, `tables`, `accessible`. The platform turns it into service options (table below) |
+| `batch_id` | — | Adds the document to a batch made with `POST /api/ocr/batches`. The batch's goal (and mock scenario) is used; the batch limits are checked in the same transaction |
 | `mock_scenario` | `standard` | Mock mode with `APP_ENV=development` only: `standard`, `multi_page`, `table`, `formula`, `pictures`, `quality_warnings`, `empty`, `failure`, `long_document`. Otherwise `422 mock_scenario_unavailable` (since Day 3; it used to be ignored) |
 | `mode`, `engine`, `describe_pictures`, `include_crops` | — | **Advanced settings.** Accepted when enabled (`APP_ENV=development` by default, or `EXPERT_MODE=true`); otherwise `422 expert_options_disabled`. Override the goal's choice. Values exactly as the service's: `mode` ∈ `auto`, `force_ocr`, `text_layer`; `engine` ∈ `auto`, `nemotron-parse`, `nemoretriever-ocr` |
 
 Optional header `Idempotency-Key` (8–100 of `A–Z a–z 0–9 _ -`): a repeat from the same user with
 the same key returns the existing job (still processing or done) without charging again.
 
-Order: sign-in → IP and user rate limits → options → upload checks → page count → one transaction
-(idempotency, daily page quota, active-job caps, charge, slot, job) → OCR client. Options are
+Order: middleware (declared size, uploads in flight) → sign-in → IP and user rate limits → options →
+upload checks (streamed to disk) → page count and image size → one transaction (idempotency, batch
+limits, queue length, daily page quota, charge, job stored as `queued`) → `202`. The dispatcher later
+starts the job within the active-job caps and only then calls the OCR client. Options are
 validated **before** the file is read and before the OCR client is called. The browser
 only sends the advanced fields the user changed. Fields the platform never sends to the
 service: `async` (always `false`: the service still queues PDFs over 10 pages, and the platform
@@ -210,10 +219,12 @@ follows those jobs) and `webhook_url`.
 |---|---|---|
 | Extension | `.pdf .jpg .jpeg .png .bmp .tif .tiff .webp` (the service's list) | `422 unsupported_file_type` |
 | Declared MIME type | Must match the extension, or be generic (`application/octet-stream`, empty, ...) | `422 media_type_mismatch` |
-| Size | ≤ `MAX_UPLOAD_MB` (default 100 MB, the service's default). Checked from the parsed upload's size first, then while reading in 1 MB chunks | `413 file_too_large` |
+| Size | ≤ `MAX_FILE_SIZE_MB` (alias `MAX_UPLOAD_MB`, default 50 MB). Checked from `Content-Length` in middleware, then from the parsed upload's size, then while streaming to disk in 1 MB chunks | `413 file_too_large` |
 | Empty | > 0 bytes | `422 empty_file` |
 | Magic bytes | The first bytes must be the format the extension claims | `422 file_content_mismatch` |
 | Structure | PNG has an `IHDR` header; JPEG has a marker; BMP has a valid info-header size; TIFF ≥ 8 bytes; WebP has a `VP8`/`VP8L`/`VP8X` chunk; PDF contains at least one object | `422 file_damaged` |
+| Pages | ≤ `MAX_PAGES_PER_DOCUMENT` (50) | `422 too_many_pages` |
+| Image size | ≤ `MAX_IMAGE_MEGAPIXELS` (90 million pixels), read from the header with Pillow without decoding | `422 image_too_large` |
 
 What is **not** checked: whether the document actually decodes (a password-protected or truncated PDF
 can pass). The OCR service decodes it and answers `422` (mapped to `ocr_service_rejected_document`).
@@ -231,7 +242,10 @@ How a goal becomes service options (`backend/app/services/processing_policy.py`)
 | `tables` | false | false | not sent |
 | `accessible` | true | true | not sent |
 
-`200` → `ProcessDocumentResponse`:
+**Always `202`** (since the batch work): the job is stored as `queued` before any processing, and
+the answer is `ProcessingJobResponse`
+`{"status": "queued", "job_id", "source", "simulated", "poll_url": "/api/ocr/jobs/{job_id}", "batch_id"}`.
+Poll `poll_url`; when the job is done it answers `200` with the `ProcessDocumentResponse` below:
 
 ```json
 {
@@ -248,7 +262,9 @@ How a goal becomes service options (`backend/app/services/processing_policy.py`)
 }
 ```
 
-Errors: `{"error": {"code", "message", "simulated"}}`.
+Errors: `{"error": {"code", "message", "simulated"}}`. File and limit errors come from the upload
+itself; processing errors (`ocr_service_*`, `invalid_ocr_response`, `internal_error`) are stored with
+the failed job and returned by `GET /api/ocr/jobs/{id}` with their original status.
 
 | Status | `code` | Cause |
 |---|---|---|
@@ -274,10 +290,9 @@ Client-side errors (no HTTP status from the backend): `network_error` (backend u
 (no answer within `processing_timeout_seconds` + 30 s, or `VITE_PROCESS_TIMEOUT_SECONDS` if set) and
 `invalid_response` (a `200` whose body is not a `ProcessDocumentResponse`, e.g. no `status: "completed"`).
 
-**`202` for long documents:** when the OCR service queues the document (PDFs over 10 pages; the
-`long_document` mock scenario) the answer is
-`202 {"status": "queued", "job_id", "source", "simulated", "poll_url": "/api/ocr/jobs/{job_id}"}`
-(`ProcessingJobResponse`). The browser polls it.
+**Long documents:** when the OCR service queues the document itself (PDFs over 10 pages; the
+`long_document` mock scenario) the platform job stays `running` and the job poller follows the
+service job.
 
 Every result (`200` or finished job) now also has `job_id` (the platform's id for the stored
 document), `corrections` (saved corrections, `{}` at first) and `expires_at` (ISO 8601, UTC).
@@ -285,7 +300,8 @@ document), `corrections` (saved corrections, `{}` at first) and `expires_at` (IS
 ### `GET /api/ocr/jobs`
 
 My documents, newest first: `[{job_id, filename, detected_format, size_bytes, goal, status
-("processing"|"done"|"failed"), simulated, created_at, expires_at}]`. Results are not included.
+("queued"|"processing"|"done"|"failed"), simulated, created_at, expires_at, pages, batch_id,
+started_at, completed_at, attempts, error_code, retryable}]`. Results are not included.
 
 ### `GET /api/ocr/jobs/{job_id}`
 
@@ -295,7 +311,9 @@ with the `ProcessDocumentResponse` when done (same shape as a direct result, wit
 platform's store, not the service; the background poller stores results even if nobody is polling.
 Errors: `404 job_not_found` (never started here, someone else's, deleted, expired after
 `RETENTION_HOURS`, or lost by the service), `502 ocr_job_failed` (the service reported
-`status: "error"`; its message is included), plus the usual `ocr_service_*` codes for the poll itself.
+`status: "error"`; its message is included), `502 job_interrupted` (the backend restarted while the
+document was being sent; it is never re-sent automatically, use retry), plus the stored code and
+status of any other failure (`504 ocr_service_timeout`, `503 ocr_service_unreachable`, ...).
 Only jobs started through this platform are forwarded to the service.
 
 ### `GET /api/ocr/jobs/{job_id}/file`
@@ -315,6 +333,36 @@ itself is never changed.
 Deletes the job document (result and corrections) and the stored file at once:
 `200 {"status": "deleted", "job_id"}`. `404 job_not_found` if it does not exist or is not yours.
 
+### `POST /api/ocr/jobs/{job_id}/retry`
+
+Puts a **failed** document back in the queue with the same file and options: `202`
+`ProcessingJobResponse`. Its pages are not charged again (unless they were refunded because the
+service never got it). Errors: `404 job_not_found`; `409 not_retryable` (not failed);
+`409 retry_limit_reached` (`MAX_JOB_ATTEMPTS` tries used); `429 retry_too_soon` (timed out or
+interrupted less than `OCR_REQUEST_TIMEOUT + 60 s` ago, the service may still be working on it;
+`Retry-After: 60`); `429 queue_full`; `429 daily_page_quota_exceeded` (only when pages are charged again).
+
+### Batches
+
+A batch groups up to `MAX_FILES_PER_BATCH` documents with one goal. Totals per batch:
+`MAX_BATCH_SIZE_MB` and `MAX_BATCH_PAGES`. Each document is still an ordinary job (own id, result,
+retry, delete) with a `batch_id`.
+
+| Method and path | Answer |
+|---|---|
+| `POST /api/ocr/batches` | Body `{"goal", "planned_documents", "mock_scenario"?}` → `201 BatchSummary`. More than `MAX_FILES_PER_BATCH` planned → `422 batch_limit_exceeded` |
+| `POST /api/ocr/process` with form field `batch_id` | Adds one document (as above). Limits are checked against what the batch already holds |
+| `POST /api/ocr/batches/{id}/uploads-finished` | The browser has sent everything it will send (some files may have been refused) → `BatchSummary` |
+| `GET /api/ocr/batches` | My batches, newest first → `[BatchSummary]` |
+| `GET /api/ocr/batches/{id}` | `BatchDetail` = `BatchSummary` + `items` (`StoredDocument[]`, no results). Cheap enough to poll every 2 s |
+| `DELETE /api/ocr/batches/{id}` | Deletes the batch and every document (queued ones get their pages back) → `{"status": "deleted", "job_id": "<batch id>"}` |
+
+`BatchSummary`: `{batch_id, goal, planned_documents, documents, pages, size_bytes,
+counts: {queued, processing, done, failed}, finished, simulated, created_at, expires_at}`.
+`finished` is true when done + failed reaches `planned_documents` (or the documents really uploaded,
+after `uploads-finished`). Unknown, deleted, expired or someone else's batch → `404 batch_not_found`.
+A batch expires with its documents (`RETENTION_HOURS` after its last upload).
+
 ### `GET /api/ocr/media/{job_id}/{filename}`
 
 A picture crop (`image/png`) for an `image_url` of the form `/media/{job_id}/picture_N.png`. Live: fetched
@@ -325,7 +373,8 @@ media_not_found` (or `422` for a malformed name). A non-PNG or oversized reply f
 
 #### How the frontend handles responses
 
-- `200` with a valid body: becomes the current document; the review page opens at `/review/{job_id}`. `simulated: true` shows the
+- `202`: the browser polls the job (single upload) or opens the batch page `/batches/{batch_id}`.
+- `200` from the poll with a valid body: becomes the current document; the review page opens at `/review/{job_id}`. `simulated: true` shows the
   "Simulated result" banner and the scenario name.
 - Errors: shown on the upload page. Network, timeout, invalid response and 5xx offer **Try again**;
   file problems (4xx) ask for a different file. A failed run never leaves an old result on screen.

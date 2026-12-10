@@ -8,6 +8,8 @@
 import type {
   AccountUsage,
   ApiErrorBody,
+  BatchDetail,
+  BatchSummary,
   CurrentUser,
   ErrorDetails,
   ExpertOverrides,
@@ -357,6 +359,67 @@ export async function getDocumentFile(
   const { filename, content_type } = response.uploaded_file
   return new File([await reply.blob()], filename, {
     type: content_type ?? reply.headers.get('content-type') ?? '',
+  })
+}
+
+/** Puts a failed document back in the queue (same file and options; not charged again). */
+export function retryDocument(jobId: string): Promise<ProcessingJobResponse> {
+  return request<ProcessingJobResponse>(`${jobPath(jobId)}/retry`, { method: 'POST' })
+}
+
+// ── Batches ───────────────────────────────────────────────────────────────
+// A batch is several documents with one goal. Each file is uploaded on its own (two at a time, see
+// services/batchUploads.ts); the server queues them and processes a few at a time.
+
+const batchPath = (batchId: string) => `/ocr/batches/${encodeURIComponent(batchId)}`
+
+export function createBatch(body: {
+  goal: ExtractionGoal
+  planned_documents: number
+  mock_scenario?: MockScenario
+}): Promise<BatchSummary> {
+  return request<BatchSummary>('/ocr/batches', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+}
+
+export function listBatches(signal?: AbortSignal): Promise<BatchSummary[]> {
+  return request<BatchSummary[]>('/ocr/batches', { signal })
+}
+
+export function getBatch(batchId: string, signal?: AbortSignal): Promise<BatchDetail> {
+  return request<BatchDetail>(batchPath(batchId), { signal })
+}
+
+/** No more files will be added (some may have been refused): the batch can count as finished. */
+export function finishBatchUploads(batchId: string): Promise<BatchSummary> {
+  return request<BatchSummary>(`${batchPath(batchId)}/uploads-finished`, { method: 'POST' })
+}
+
+export async function deleteBatch(batchId: string): Promise<void> {
+  await throwIfFailed(await send(batchPath(batchId), { method: 'DELETE' }))
+}
+
+/**
+ * Uploads one file into a batch and returns as soon as the server has queued it (HTTP 202); it
+ * does not wait for OCR. The batch's goal applies. Reuse `idempotencyKey` when sending the same
+ * file again, so a retried upload never creates (or charges) a second document.
+ */
+export async function uploadToBatch(
+  file: File,
+  batchId: string,
+  { idempotencyKey, signal }: { idempotencyKey: string; signal?: AbortSignal },
+): Promise<ProcessingJobResponse | ProcessDocumentResponse> {
+  const form = new FormData()
+  form.append('document', file)
+  form.append('batch_id', batchId)
+  return request<ProcessingJobResponse | ProcessDocumentResponse>('/ocr/process', {
+    method: 'POST',
+    body: form,
+    signal,
+    headers: { 'Idempotency-Key': idempotencyKey },
   })
 }
 

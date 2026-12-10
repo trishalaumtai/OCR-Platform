@@ -1,7 +1,7 @@
 """The OCR integration layer: one interface, two implementations.
 
-Route handlers never talk to an OCR client directly; they call
-``document_processing.process_document``, which uses an ``OcrClient``.
+Route handlers never talk to an OCR client directly: uploads are queued, and the dispatcher
+(``services/dispatcher.py``) calls ``document_processing.run_job``, which uses an ``OcrClient``.
 Which client is used is decided once, at startup, from ``OCR_MOCK_MODE``:
 
     OCR_MOCK_MODE=true   -> MockOcrClient  (predefined fixtures, no network)
@@ -18,7 +18,7 @@ The OCR service answers long documents (PDFs over OCR_SYNC_MAX_PAGES=10 pages) w
 ``202 {job_id, status: "queued"}`` and expects ``GET /ocr/jobs/{job_id}`` polling. So ``process``
 returns either a finished ``OcrRun`` or an ``OcrJob`` handle, and ``get_job`` reports on a handle:
 
-    route -> document_processing.process_document -> client.process -> 200 result | 202 job
+    dispatcher -> document_processing.run_job     -> client.process -> result | service job
     route -> document_processing.get_job_status   -> client.get_job -> 200 result | 202 still running
 
 The mock client does the same for its ``long_document`` scenario, so the whole path can be used

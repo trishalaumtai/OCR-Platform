@@ -114,10 +114,19 @@ class StoredDocument(BaseModel):
     detected_format: str
     size_bytes: int
     goal: ExtractionGoal
-    status: Literal["processing", "done", "failed"]
+    status: Literal["queued", "processing", "done", "failed"]
     simulated: bool
     created_at: str
     expires_at: str
+    pages: int | None = None
+    batch_id: str | None = None
+    # When it started being processed and when it finished (UTC, ISO 8601), if it has.
+    started_at: str | None = None
+    completed_at: str | None = None
+    attempts: int = 0
+    # For a failed document: a stable code (e.g. ocr_service_timeout) and whether "Try again" works.
+    error_code: str | None = None
+    retryable: bool = False
 
 
 class CorrectionsRequest(BaseModel):
@@ -139,6 +148,7 @@ class ProcessingJobResponse(BaseModel):
     source: OcrSourceMode
     simulated: bool
     poll_url: str
+    batch_id: str | None = None
 
 
 class HealthResponse(BaseModel):
@@ -189,3 +199,51 @@ class OcrCapabilities(BaseModel):
     processing_timeout_seconds: float
     # RETENTION_HOURS: stored documents are deleted this long after upload (shown in the privacy notice).
     retention_hours: int
+    # Upload and batch limits (all configurable on the server; docs/ARCHITECTURE.md §5.13).
+    max_pages_per_document: int = 50
+    max_image_megapixels: float = 90
+    max_files_per_batch: int = 10
+    max_batch_size_mb: int = 500
+    max_batch_pages: int = 500
+    max_concurrent_uploads: int = 2
+    max_job_attempts: int = 3
+
+
+class BatchCreateRequest(BaseModel):
+    """Body of ``POST /api/ocr/batches``: one goal for every document of the batch."""
+
+    goal: ExtractionGoal
+    # How many files the browser is about to upload (shown as "3 of 10 uploaded" after a refresh).
+    planned_documents: int = Field(ge=1, le=1000)
+    # Development only (mock mode + APP_ENV=development), as for a single document.
+    mock_scenario: MockScenario | None = None
+
+
+class BatchCounts(BaseModel):
+    queued: int = 0
+    processing: int = 0
+    done: int = 0
+    failed: int = 0
+
+
+class BatchSummary(BaseModel):
+    """A batch and its progress, computed from its documents."""
+
+    batch_id: str
+    goal: ExtractionGoal
+    planned_documents: int
+    documents: int
+    pages: int
+    size_bytes: int
+    counts: BatchCounts
+    # done + failed, out of planned_documents (or documents, if more were added)
+    finished: bool
+    simulated: bool
+    created_at: str
+    expires_at: str
+
+
+class BatchDetail(BatchSummary):
+    """``GET /api/ocr/batches/{batch_id}``: the batch and its documents (no results: open each one)."""
+
+    items: list[StoredDocument]

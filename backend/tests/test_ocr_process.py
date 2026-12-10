@@ -1,16 +1,15 @@
 import pytest
-from fastapi.testclient import TestClient
 
 from app.main import create_app
 from app.schemas.platform import MockScenario
 from app.services.file_service import sanitize_filename
 from app.services.mock_ocr import MOCK_NOTICE
 
-from .conftest import UserClient, SAMPLE_BYTES, make_settings
+from .conftest import UserClient, SAMPLE_BYTES, make_settings, follow
 
 
 def post(client, filename, data, content_type="application/octet-stream", **form):
-    return client.post("/api/ocr/process", files={"document": (filename, data, content_type)}, data=form)
+    return follow(client, client.post("/api/ocr/process", files={"document": (filename, data, content_type)}, data=form))
 
 
 @pytest.mark.parametrize(

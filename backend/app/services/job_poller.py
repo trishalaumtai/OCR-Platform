@@ -16,7 +16,8 @@ The browser's own poll does the same check for its job, so whichever runs first 
 It also frees active-job slots (storage/accounts.py), and only when the job has really ended: a
 slot whose document was deleted stays taken while the OCR service may still be working on it,
 because deleting a document does not stop the service (it has no cancel endpoint).
-- a slot whose job finished or failed is freed;
+- a slot whose job finished or failed is freed, except after a timeout or a restart mid-request
+  (the service may still be working): those are treated like a running synchronous request;
 - a queued job without its document is asked about until the service says done/error/unknown, or
   until it is older than the service's TTL;
 - a synchronous request's slot is freed once it is older than OCR_REQUEST_TIMEOUT + 60 s, by which
@@ -27,6 +28,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Callable
 from datetime import timedelta
 
 from ..config import Settings
@@ -38,6 +40,9 @@ from .ocr_client import OcrClient
 
 log = logging.getLogger(__name__)
 
+# Failures after which the OCR service may still be working on the document.
+UNCERTAIN_FAILURES = ("ocr_service_timeout", "job_not_submitted")
+
 
 async def poll_jobs_once(
     client: OcrClient, store: DocumentStore, settings: Settings, accounts: AccountStore | None = None
@@ -48,7 +53,7 @@ async def poll_jobs_once(
     request_limit = timedelta(seconds=settings.ocr_request_timeout + 60)
     for stored in await store.processing_jobs():
         summary["checked"] += 1
-        age = now - parse_time(stored["created_at"])
+        age = now - parse_time(stored.get("started_at") or stored["created_at"])  # time since it was sent
         if age > service_ttl:
             await store.fail_job(stored["id"], "job_expired_at_service")
             summary["failed"] += 1
@@ -79,7 +84,9 @@ async def free_finished_slots(client: OcrClient, store: DocumentStore, settings:
     for slot in await accounts.active_slots():
         age = now - parse_time(slot["created_at"])
         job = await store.get_job(slot["job_id"])
-        if job is not None and job["status"] != "processing":
+        # After a timeout or a restart mid-request the service may still be working on it.
+        timed_out = job is not None and (job.get("error") or {}).get("code") in UNCERTAIN_FAILURES
+        if job is not None and job["status"] != "processing" and not timed_out:
             ended = True
         elif not slot["service_job_id"]:
             ended = age > request_limit
@@ -103,13 +110,19 @@ async def _service_job_ended(client: OcrClient, service_job_id: str) -> bool:
 
 
 async def run_job_poller(
-    client: OcrClient, store: DocumentStore, settings: Settings, accounts: AccountStore | None = None
+    client: OcrClient,
+    store: DocumentStore,
+    settings: Settings,
+    accounts: AccountStore | None = None,
+    on_slots_freed: Callable[[], None] | None = None,
 ) -> None:
     log.info("job poller started", extra={"interval_seconds": settings.job_poll_interval_seconds})
     try:
         while True:
             try:
-                await poll_jobs_once(client, store, settings, accounts)
+                summary = await poll_jobs_once(client, store, settings, accounts)
+                if on_slots_freed and (summary["slots_freed"] or summary["done"] or summary["failed"]):
+                    on_slots_freed()  # the dispatcher can start the next queued document
             except Exception:  # keep polling after a bad run
                 log.exception("job poll failed")
             await asyncio.sleep(settings.job_poll_interval_seconds)

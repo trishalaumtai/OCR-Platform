@@ -21,8 +21,17 @@ CREATE TABLE documents (
   id   TEXT PRIMARY KEY,
   body TEXT NOT NULL CHECK (json_valid(body))
 );
--- expression indexes on json_extract(body, '$.owner' | '$.status' | '$.expires_at' | '$.result_job_id')
+-- expression indexes on json_extract(body, '$.owner' | '$.status' | '$.expires_at' | '$.result_job_id' | '$.batch_id')
+
+CREATE TABLE batches (               -- added for large batches; same one-JSON-body design
+  id   TEXT PRIMARY KEY,
+  body TEXT NOT NULL CHECK (json_valid(body))
+);
+-- index on json_extract(body, '$.owner'), json_extract(body, '$.created_at')
 ```
+
+Both tables are created with `IF NOT EXISTS`, so an existing database gains the `batches` table and
+the new index on the next start; old job documents without the new fields read as `null`/0.
 
 `PRAGMA user_version` records the document format version (`SCHEMA_VERSION`, now 1). Each body also
 carries `"v"`, so a future format can be read next to the old one.
@@ -35,10 +44,15 @@ carries `"v"`, so a future format can be read next to the old one.
   "id": "8a1c…",                       // the platform's job id (also the row id)
   "owner": "user:5b2e…",               // the signed-in account that uploaded it
   "pages": 3,                           // pages counted by the server and charged to the daily quota
-  "status": "processing | done | failed",
+  "user_id": "5b2e…",                  // the account's id (the dispatcher's per-user cap)
+  "batch_id": null,                     // or the batch it belongs to
+  "status": "queued | processing | done | failed",
   "created_at": "2026-12-09T10:46:12.123456Z",
   "updated_at": "…",
+  "queued_at": "…",                     // when it last entered the queue (upload or retry)
+  "started_at": null,                   // when the dispatcher last started it
   "completed_at": null,
+  "attempts": 0,                        // runs started so far (at most MAX_JOB_ATTEMPTS)
   "expires_at": "2026-12-10T10:46:12.123456Z",  // created_at + RETENTION_HOURS
   "goal": "text_only",
   "options": { "mode": null, "engine": null, "describe_pictures": false, "include_crops": false },
@@ -55,9 +69,24 @@ carries `"v"`, so a future format can be read next to the old one.
   "result_job_id": "…",               // job id inside the OCR result (picture crops)
   "result": { … the OCR result, unchanged … },
   "corrections": { "0:1": "Corrected text" },  // page:element → text; the result is never edited
-  "error": null                        // or { "code": "ocr_job_failed", "detail": "…" }
+  "error": null                        // or { "code": "ocr_service_timeout", "detail": "…", "status": 504 }
 }
 ```
+
+### One batch document
+
+```json
+{
+  "v": 1, "id": "c41f…", "owner": "user:5b2e…", "user_id": "5b2e…",
+  "goal": "editable_copy", "planned_documents": 10, "uploads_finished": true,
+  "mock_scenario": null, "simulated": true,
+  "created_at": "…", "expires_at": "…"   // moved forward with each upload, like its documents
+}
+```
+
+Progress (counts, pages, size, finished) is never stored: it is computed from the batch's jobs on
+every read, so it cannot drift. Deleting a batch deletes its jobs and files; the sweeper removes an
+expired batch once it has no documents left.
 
 ## Rules the store enforces
 
@@ -66,6 +95,7 @@ carries `"v"`, so a future format can be read next to the old one.
 | Users only see their own documents | Every read, write and delete filters on `json_extract(body,'$.owner') = ?`. Another user's job answers 404, never 403, so ids cannot be probed. |
 | Expired documents are invisible at once | Every read also requires `expires_at > now`, even before the sweeper runs. |
 | A finished job cannot be overwritten | `complete_job` and `fail_job` only change rows whose status is `processing` (the browser's poll and the background poller can safely race). |
+| A queued job is started once | `claim_next` moves it to `processing` and takes its slot in one `BEGIN IMMEDIATE` transaction; a retry only re-queues a `failed` job. |
 | A document deleted during processing stays deleted | The row is gone, so the late `complete_job` changes nothing; the processing request answers `404 job_not_found` ("deleted while it was being processed"). Tested. |
 | Corrections only on finished jobs | `save_corrections` requires status `done`, the owner, and not expired. |
 | Partial updates are atomic | `UPDATE … SET body = json_set(body, …)` in one statement; writes use `BEGIN IMMEDIATE`. |
@@ -90,7 +120,8 @@ carries `"v"`, so a future format can be read next to the old one.
 ## Background tasks (started in the app lifespan)
 
 **At startup**, before anything else: every job still `processing` without a service job id is
-marked `failed` (`job_not_submitted`, "interrupted by a restart"). Such a job was a synchronous OCR
+marked `failed` (`job_not_submitted`, "interrupted by a restart"; the user can retry it). `queued`
+jobs stay queued and the dispatcher starts them again. Such a job was a synchronous OCR
 request inside the previous process and can never finish. Jobs with a service job id are left to
 the poller, because the OCR service may still finish them. Processing never "resumes" by itself and
 no result is ever invented.
@@ -116,7 +147,9 @@ Logs from both carry counts only, never file names or document text.
 
 | Method and path | Purpose |
 |---|---|
-| `POST /api/ocr/process` | Stores the upload and a job document, then processes it (200 result or 202 job). |
+| `POST /api/ocr/process` | Stores the upload and a `queued` job document; always `202`. |
+| `POST /api/ocr/jobs/{id}/retry` | Re-queues a failed job (same file, same charge). |
+| `POST/GET /api/ocr/batches`, `GET/DELETE /api/ocr/batches/{id}`, `POST …/uploads-finished` | Batches (see API_INTEGRATION.md). |
 | `GET /api/ocr/jobs` | My documents, newest first, without results. |
 | `GET /api/ocr/jobs/{id}` | The result with saved corrections and `expires_at` (200), or progress (202). |
 | `GET /api/ocr/jobs/{id}/file` | The original file (`inline`, `no-store`, `nosniff`). |
@@ -163,8 +196,8 @@ Sign-in, rate-limit, quota and job-cap settings: [ACCESS_CONTROL.md](ACCESS_CONT
 
 ## Limits and next steps
 
-- **One backend process.** SQLite with WAL is fine for one process and a handful of users. Several
-  workers would each run a poller and sweeper (safe, because writes are conditional, but wasteful);
+- **One backend process.** SQLite with WAL is fine for one process and a handful of users. The job
+  queue's dispatcher, the upload gate and the process lock assume exactly one process;
   a larger deployment would move to a shared database and object storage (S3-compatible) behind the
   same `DocumentStore` / `FileStore` interface.
 - **Not encrypted at rest.** Protect `DATA_DIR` with disk encryption and file permissions on the server.

@@ -95,7 +95,8 @@ check('list: shows the document', await waitText('three-pages.pdf', 5000))
 t = await text()
 check('list: status and expiry', t.includes('Ready') && t.includes('Deleted automatically on'))
 await shot('my-documents.png')
-await clickByText('a', 'Open')
+// This document's own link: the Batches section above the list has "Open" links too.
+await page.click(`a[href="/review/${jobId}"]`)
 check(
   'list: Open goes to the review page',
   await page

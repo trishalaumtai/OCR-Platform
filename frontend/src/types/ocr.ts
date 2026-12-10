@@ -166,10 +166,43 @@ export interface StoredDocument {
   detected_format: string
   size_bytes: number
   goal: ExtractionGoal
-  status: 'processing' | 'done' | 'failed'
+  /** queued: waiting for a processing slot; processing: being read; then done or failed. */
+  status: 'queued' | 'processing' | 'done' | 'failed'
   simulated: boolean
   created_at: string
   expires_at: string
+  /** Pages, as counted by the server (missing for documents stored by an older version). */
+  pages?: number | null
+  batch_id?: string | null
+  started_at?: string | null
+  completed_at?: string | null
+  attempts?: number
+  /** Failed documents: a stable code, and whether "Try again" is allowed. */
+  error_code?: string | null
+  retryable?: boolean
+}
+
+/** One batch's progress (GET /api/ocr/batches). Mirrors BatchSummary in the backend. */
+export interface BatchSummary {
+  batch_id: string
+  goal: ExtractionGoal
+  /** How many files the browser said it would upload. */
+  planned_documents: number
+  /** How many arrived. */
+  documents: number
+  pages: number
+  size_bytes: number
+  counts: { queued: number; processing: number; done: number; failed: number }
+  /** Every document that is expected has finished (done or failed). */
+  finished: boolean
+  simulated: boolean
+  created_at: string
+  expires_at: string
+}
+
+/** GET /api/ocr/batches/{batch_id}: the batch and its documents (no results). */
+export interface BatchDetail extends BatchSummary {
+  items: StoredDocument[]
 }
 
 export interface HealthResponse {
@@ -206,6 +239,14 @@ export interface OcrCapabilities {
   processing_timeout_seconds: number
   /** RETENTION_HOURS: stored documents are deleted this long after upload. */
   retention_hours: number
+  /** Upload and batch limits (all set on the server). Optional: an older backend omits them. */
+  max_pages_per_document?: number
+  max_image_megapixels?: number
+  max_files_per_batch?: number
+  max_batch_size_mb?: number
+  max_batch_pages?: number
+  max_concurrent_uploads?: number
+  max_job_attempts?: number
 }
 
 /**
@@ -220,6 +261,7 @@ export interface ProcessingJobResponse {
   source: IntegrationMode
   simulated: boolean
   poll_url: string
+  batch_id?: string | null
 }
 
 /** Error body returned by every platform endpoint. Limit errors add `details`. */
@@ -237,6 +279,16 @@ export interface ErrorDetails {
   /** ISO 8601 UTC: when the daily page allowance starts again. */
   resets_at?: string
   retry_after_seconds?: number
+  /** too_many_pages: the document's page count. */
+  pages?: number
+  /** queue_full: documents waiting or being processed. */
+  open?: number
+  /** batch_limit_exceeded: which limit (batch_files, batch_size, batch_pages) and the batch so far. */
+  kind?: 'batch_files' | 'batch_size' | 'batch_pages'
+  current?: number
+  /** image_too_large */
+  limit_megapixels?: number
+  megapixels?: number | null
 }
 
 /** GET /api/auth/me and POST /api/auth/login. */
@@ -253,4 +305,6 @@ export interface AccountUsage {
   resets_at: string
   active_jobs: number
   active_job_limit: number
+  /** Documents waiting for a processing slot. */
+  queued_jobs?: number
 }

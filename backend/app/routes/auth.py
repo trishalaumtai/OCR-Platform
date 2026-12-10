@@ -34,6 +34,7 @@ class Usage(BaseModel):
     resets_at: str
     active_jobs: int
     active_job_limit: int
+    queued_jobs: int = 0
 
 
 @router.post(
@@ -75,7 +76,7 @@ async def usage(
     settings: Settings = Depends(get_settings),
     accounts: AccountStore = Depends(get_accounts),
 ) -> Usage:
-    used, active, resets = await accounts.usage(user["id"])
+    used, active, queued, resets = await accounts.usage(user["id"])
     return Usage(
         daily_page_limit=settings.ocr_daily_page_quota,
         pages_used=used,
@@ -83,4 +84,5 @@ async def usage(
         resets_at=utc_iso(resets),
         active_jobs=active,
         active_job_limit=settings.ocr_max_active_jobs_per_user,
+        queued_jobs=queued,
     )

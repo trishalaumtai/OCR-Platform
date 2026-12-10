@@ -13,7 +13,7 @@ from app.main import create_app
 from app.services.identity import SESSION_COOKIE
 from app.services.media import parse_image_url
 
-from .conftest import UserClient, make_pdf, make_settings
+from .conftest import SAMPLE_BYTES, UserClient, make_pdf, make_settings
 from .test_assistant import FakeOllama, live_app
 
 FILENAME = "PRIVATE_FILENAME_SENTINEL_92841.pdf"
@@ -48,7 +48,7 @@ def test_no_file_names_document_text_chat_or_secrets_in_the_logs(caplog):
 
         # Upload, result, original file, list.
         pdf = make_pdf(2) + OCR_TEXT.encode()
-        done = client.post("/api/ocr/process", files={"document": (FILENAME, pdf, "application/pdf")}).json()
+        done = client.process(files={"document": (FILENAME, pdf, "application/pdf")}).json()
         job_id = done["job_id"]
         assert client.get(f"/api/ocr/jobs/{job_id}").status_code == 200
         assert client.get(f"/api/ocr/jobs/{job_id}/file").status_code == 200
@@ -67,8 +67,8 @@ def test_no_file_names_document_text_chat_or_secrets_in_the_logs(caplog):
         # Failures: a damaged file, a simulated OCR failure, a refused file type.
         damaged = client.post("/api/ocr/process", files={"document": (FILENAME, b"%PDF-1.7 " + OCR_TEXT.encode(), "application/pdf")})
         assert damaged.status_code == 422
-        failed = client.post(
-            "/api/ocr/process", files={"document": (FILENAME, make_pdf(1), "application/pdf")}, data={"mock_scenario": "failure"}
+        failed = client.process(
+            files={"document": (FILENAME, make_pdf(1), "application/pdf")}, data={"mock_scenario": "failure"}
         )
         assert failed.status_code == 502
         refused = client.post("/api/ocr/process", files={"document": (FILENAME.replace(".pdf", ".exe"), b"MZ", "application/octet-stream")})
@@ -141,9 +141,8 @@ def test_mock_assistant_sends_nothing_anywhere():
 
 
 def test_private_answers_are_marked_no_store(client):
-    body = client.post(
-        "/api/ocr/process",
-        files={"document": ("a.png", b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\rIHDR" + b"\x00" * 30, "image/png")},
+    body = client.process(
+        files={"document": ("a.png", SAMPLE_BYTES["png"], "image/png")},
         data={"mock_scenario": "pictures", "goal": "accessible"},
     )
     assert body.status_code == 200, body.text

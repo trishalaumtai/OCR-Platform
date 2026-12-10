@@ -12,18 +12,17 @@ import socket
 
 import httpx
 import pytest
-from fastapi.testclient import TestClient
 
 from app.main import create_app
 from app.schemas.ocr_service import JobAccepted, SingleJobStatus
 from app.schemas.platform import MockScenario, ProcessDocumentResponse
 from app.services.mock_ocr import MOCK_NOTICE, MockOcrClient, SCENARIOS, load_fixture_json
 
-from .conftest import UserClient, SAMPLE_BYTES, make_settings
+from .conftest import UserClient, SAMPLE_BYTES, make_settings, follow
 
 
 def post(client, filename="a.pdf", data=SAMPLE_BYTES["pdf"], **form):
-    return client.post("/api/ocr/process", files={"document": (filename, data, "application/pdf")}, data=form)
+    return follow(client, client.post("/api/ocr/process", files={"document": (filename, data, "application/pdf")}, data=form))
 
 
 class RecordingClient:

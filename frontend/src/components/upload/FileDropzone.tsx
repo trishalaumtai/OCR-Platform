@@ -8,8 +8,10 @@ import { SECONDARY_BUTTON } from '../common/buttonStyles'
 interface FileDropzoneProps {
   acceptedExtensions: string[]
   maxUploadMb: number
+  /** Most files in one batch. */
+  maxFiles: number
   disabled?: boolean
-  /** Every file dropped or chosen; the parent validates (and rejects more than one). */
+  /** Every file dropped or chosen; the parent validates them (several files make a batch). */
   onFiles: (files: File[]) => void
 }
 
@@ -17,6 +19,7 @@ interface FileDropzoneProps {
 export function FileDropzone({
   acceptedExtensions,
   maxUploadMb,
+  maxFiles,
   disabled,
   onFiles,
 }: FileDropzoneProps) {
@@ -52,11 +55,17 @@ export function FileDropzone({
       >
         {t('upload.dropzone.browse')}
       </button>
-      <FileInput inputRef={inputRef} acceptedExtensions={acceptedExtensions} onFiles={onFiles} />
+      <FileInput
+        inputRef={inputRef}
+        acceptedExtensions={acceptedExtensions}
+        onFiles={onFiles}
+        multiple
+      />
       <p className="mt-4 text-xs text-stone-500">
         {t('upload.dropzone.limits', {
           formats: supportedFormatsLabel(acceptedExtensions),
           max: maxUploadMb,
+          files: maxFiles,
         })}
       </p>
     </div>
@@ -68,15 +77,19 @@ export function FileInput({
   inputRef,
   acceptedExtensions,
   onFiles,
+  multiple = false,
 }: {
   inputRef: RefObject<HTMLInputElement | null>
   acceptedExtensions: string[]
   onFiles: (files: File[]) => void
+  /** Allow choosing several files (a batch). */
+  multiple?: boolean
 }) {
   return (
     <input
       ref={inputRef}
       type="file"
+      multiple={multiple}
       className="sr-only"
       tabIndex={-1}
       aria-hidden

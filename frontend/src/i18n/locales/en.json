@@ -92,7 +92,7 @@
       "drop": "Drop the document to select it",
       "or": "or",
       "browse": "Browse files",
-      "limits": "{{formats}} · up to {{max}} MB · one document at a time"
+      "limits": "{{formats}} · up to {{max}} MB each · one document, or up to {{files}} at once"
     },
     "file": {
       "dropToReplace": "Drop to replace this document",
@@ -105,7 +105,6 @@
     "processAgain": "Process again",
     "processing": "Processing…",
     "selectFirst": "Please select a document before processing.",
-    "oneAtATime": "Please select one document at a time.",
     "mockNote": "Mock mode: the result will be predefined sample data, not text read from your document.",
     "rejectedTitle": "This file can't be used",
     "unavailableTitle": "The platform is not available right now",
@@ -120,7 +119,7 @@
       "processedTitle": "This document has been processed",
       "viewResult": "View the result",
       "processAgainNote": "Processing again replaces the current result.",
-      "jobQueued": "This is a long document, so it is processed in the background. Waiting for its turn…",
+      "jobQueued": "Waiting for its turn: documents are processed a few at a time…",
       "jobRunning": "Reading the pages in the background. Long documents can take several minutes; keep this tab open."
     },
     "advanced": {
@@ -326,15 +325,23 @@
     "status": {
       "processing": "Processing",
       "done": "Ready",
-      "failed": "Failed"
-    }
+      "failed": "Failed",
+      "queued": "Waiting"
+    },
+    "retryFailed": "The document could not be tried again",
+    "batchesTitle": "Batches",
+    "batchName": "Batch of {{date}}",
+    "batchMeta": "{{done}} of {{total}} ready · {{failed}} failed · {{pages}} pages",
+    "openBatch": "Open batch"
   },
   "usage": {
     "chip": "{{used}} / {{limit}} pages today",
     "resetsAt": "Your daily page allowance resets at {{time}}.",
     "line": "{{remaining}} of {{limit}} pages left today (resets at {{time}}).",
     "active_one": "{{count}} of your {{limit}} documents at a time is being processed.",
-    "active_other": "{{count}} of your {{limit}} documents at a time are being processed."
+    "active_other": "{{count}} of your {{limit}} documents at a time are being processed.",
+    "queued_one": "{{count}} more is waiting for its turn.",
+    "queued_other": "{{count}} more are waiting for their turn."
   },
   "limits": {
     "daily_page_quota_exceeded_one": "This document has {{requested}} page, but only {{remaining}} of today's {{limit}} pages are left. Your allowance resets at {{time}}.",
@@ -344,7 +351,15 @@
     "ip_rate_limited": "Many documents were sent from your network in a short time. Please wait about {{seconds}} seconds and try again.",
     "service_busy": "The platform is busy with other documents right now. Please try again in a minute.",
     "login_rate_limited": "Too many sign-in attempts. Please wait about {{seconds}} seconds and try again.",
-    "assistant_rate_limited": "You have asked a lot of questions in a short time. Please wait about {{seconds}} seconds."
+    "assistant_rate_limited": "You have asked a lot of questions in a short time. Please wait about {{seconds}} seconds.",
+    "too_many_uploads": "You are already sending {{limit}} files at the same time. The next one starts when one has finished.",
+    "queue_full": "You already have {{open}} documents waiting or being processed (the most is {{limit}}). Please wait until some have finished.",
+    "too_many_pages": "This document has {{pages}} pages; the limit is {{limit}} pages per document. Split it into smaller documents.",
+    "image_too_large": "This image is too large ({{megapixels}} million pixels; the limit is {{limitMegapixels}} million). Scan it at a lower resolution.",
+    "image_too_large_unknown": "This image is far too large (the limit is {{limit}} million pixels). Scan it at a lower resolution.",
+    "batch_files": "This batch already has {{current}} documents, the most a batch can have ({{limit}}). Start a new batch for the rest.",
+    "batch_size": "This batch would be larger than {{limit}} MB. Start a new batch for the rest.",
+    "batch_pages": "This batch would have more than {{limit}} pages (it already has {{current}}). Start a new batch for the rest."
   },
   "quality": {
     "ok": {
@@ -565,5 +580,75 @@
     },
     "contact": "Questions or requests: please contact your administrator.",
     "back": "Back to upload"
+  },
+  "batch": {
+    "listLabel": "Documents in this batch",
+    "title_one": "{{count}} document, one goal",
+    "title_other": "{{count}} documents, one goal",
+    "addFiles": "Add files",
+    "addMore": "Add more documents (batch)",
+    "clear": "Clear all",
+    "removeNamed": "Remove {{name}}",
+    "countingPages": "counting pages…",
+    "pagesUnknown": "pages checked on upload",
+    "pages_one": "{{count}} page",
+    "pages_other": "{{count}} pages",
+    "checking": "Checking",
+    "status": {
+      "ready": "Ready",
+      "invalid": "Can't be used"
+    },
+    "totals": "{{files}} of {{maxFiles}} documents · {{size}} of {{maxMb}} MB · {{pages}} of {{maxPages}} pages",
+    "someUnknown": "Some page counts are checked when the files are uploaded.",
+    "perDocument": "Each document: up to {{maxMb}} MB and {{maxPages}} pages.",
+    "problems": {
+      "tooManyPages": "This document has {{pages}} pages; the limit is {{max}} pages per document.",
+      "tooManyFiles": "A batch can have at most {{max}} documents (this one has {{count}}). Remove some.",
+      "tooLarge": "Together these files are larger than {{max}} MB. Remove some.",
+      "tooManyPagesTotal": "Together these documents have {{pages}} pages; a batch can have at most {{max}}. Remove some."
+    },
+    "process_one": "Process {{count}} document",
+    "process_other": "Process {{count}} documents",
+    "empty": "Add documents to the batch first.",
+    "checkingAll": "Checking the documents…",
+    "removeInvalid_one": "Remove the file that can't be used first.",
+    "removeInvalid_other": "Remove the {{count}} files that can't be used first.",
+    "overLimits": "The batch is over a limit: remove some documents.",
+    "oneGoal": "Every document in the batch uses the goal chosen above.",
+    "startFailed": "The batch could not be started"
+  },
+  "batchPage": {
+    "title": "Batch",
+    "description": "Goal: {{goal}} · started {{date}}. Documents are processed a few at a time; open each one as soon as it is ready.",
+    "newBatch": "New upload",
+    "deleteBatch": "Delete batch",
+    "deleteConfirm_one": "Delete this batch and its {{count}} document, with results and corrections, now? This cannot be undone.",
+    "deleteConfirm_other": "Delete this batch and its {{count}} documents, with results and corrections, now? This cannot be undone.",
+    "simulated": "Mock mode: every result in this batch is predefined sample data, not text read from your documents.",
+    "actionFailed": "That did not work",
+    "loadFailed": "This batch could not be loaded",
+    "backToDocuments": "Back to My documents",
+    "totals": "{{documents}} of {{planned}} documents received · {{pages}} pages · {{size}}",
+    "progress": "{{settled}} of {{total}} finished ({{percent}}%)",
+    "finished": "All documents have finished",
+    "progressLabel": "Batch progress",
+    "countsLabel": "Documents by status",
+    "missingUploads_one": "{{count}} file was not uploaded (the page was closed or reloaded while sending). Add it again from the upload page, or mark the batch as complete.",
+    "missingUploads_other": "{{count}} files were not uploaded (the page was closed or reloaded while sending). Add them again from the upload page, or mark the batch as complete.",
+    "markComplete": "Mark as complete",
+    "uploadsTitle": "Uploads",
+    "upload": {
+      "waiting": "Waiting to upload",
+      "uploading": "Uploading",
+      "accepted": "Received",
+      "refused": "Refused"
+    },
+    "documentsTitle": "Documents",
+    "noDocumentsYet": "The documents appear here as soon as they are received.",
+    "failedGeneric": "Processing failed.",
+    "download": "Result (JSON)",
+    "downloadNamed": "Download the result of {{name}} (JSON)",
+    "retryNamed": "Try {{name}} again",
+    "refresh": "Refresh"
   }
 }

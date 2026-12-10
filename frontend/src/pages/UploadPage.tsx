@@ -1,9 +1,15 @@
-import { ArrowRight, FlaskConical, LoaderCircle, RefreshCw } from 'lucide-react'
+import { ArrowRight, FilePlus2, FlaskConical, Layers, LoaderCircle, RefreshCw } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { BatchBuilder } from '../components/upload/BatchBuilder'
+import { ApiError } from '../services/api'
+import { startBatchUpload } from '../services/batchUploads'
+import { batchTotals, limitsOf, pageProblem, type BatchFile } from '../utils/batchPlan'
+import { countPages } from '../utils/pageCount'
+import { fileId } from '../utils/fileIdentity'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { Alert } from '../components/common/Alert'
-import { PRIMARY_BUTTON } from '../components/common/buttonStyles'
+import { PRIMARY_BUTTON, SECONDARY_BUTTON } from '../components/common/buttonStyles'
 import { Panel } from '../components/common/Panel'
 import { ExpertOptionsPanel } from '../components/upload/ExpertOptionsPanel'
 import { FileDropzone } from '../components/upload/FileDropzone'
@@ -19,14 +25,17 @@ import { formatTime } from '../utils/format'
 import { useOcrSession } from '../context/ocrSessionContext'
 import { useOcrCapabilities } from '../hooks/useOcrCapabilities'
 import { errorText, translate, type Message } from '../i18n/i18n'
+import type { OcrCapabilities } from '../types/ocr'
 import { previewKind, validateSelectedFile } from '../utils/fileValidation'
 
 /**
- * Select a document, preview it, choose what you need, process it.
+ * Select a document, preview it, choose what you need, process it. Or select several documents
+ * (a batch): each is checked here (type, size, pages), they share one goal, and they are uploaded
+ * and queued on the server, then followed on the batch dashboard (/batches/:id).
  *
- * The document, settings, status and result live in the OCR session (React context),
- * so they survive a trip to the review page and back. Only the "that file was rejected"
- * message is local to this page.
+ * The single document, settings, status and result live in the OCR session (React context),
+ * so they survive a trip to the review page and back. The batch being put together and the
+ * "that file was rejected" message are local to this page.
  */
 export function UploadPage() {
   const navigate = useNavigate()
@@ -35,6 +44,10 @@ export function UploadPage() {
   const { capabilities, error: capabilitiesError, retry } = useOcrCapabilities()
   const { t, i18n } = useTranslation()
   const [selectionError, setSelectionError] = useState<Message | null>(null)
+  /** Several documents being put together; null in single-document mode. */
+  const [batch, setBatch] = useState<BatchFile[] | null>(null)
+  const [startingBatch, setStartingBatch] = useState(false)
+  const [batchError, setBatchError] = useState<ApiError | null>(null)
 
   // Navigate only if the user is still on this page when processing finishes.
   const mounted = useRef(true)
@@ -56,15 +69,84 @@ export function UploadPage() {
 
   async function handleFiles(files: File[]) {
     if (!capabilities || isProcessing) return
-    if (files.length > 1) {
-      setSelectionError({ key: 'upload.oneAtATime' })
+    if (batch !== null || files.length > 1) {
+      startOrAddToBatch(files, capabilities)
       return
     }
     const [candidate] = files
-    const problem = await validateSelectedFile(candidate, capabilities)
+    let problem = await validateSelectedFile(candidate, capabilities)
+    if (!problem) problem = pageProblem(await countPages(candidate), capabilities)
     // A rejected file never replaces a valid one that is already selected.
     setSelectionError(problem)
     if (!problem && okToDiscardCorrections()) session.selectFile(candidate)
+  }
+
+  /** Switch to (or add to) a batch. The single document's previous result is cleared. */
+  function startOrAddToBatch(files: File[], caps: OcrCapabilities, keepCurrent = false) {
+    if (batch === null) {
+      if (!okToDiscardCorrections()) return
+      const current = keepCurrent && file ? [file] : []
+      session.removeFile()
+      setSelectionError(null)
+      setBatch([])
+      files = [...current, ...files]
+    }
+    setBatchError(null)
+    for (const added of files) void addToBatch(added, caps)
+  }
+
+  async function addToBatch(added: File, caps: OcrCapabilities) {
+    const id = `${fileId(added)}-${crypto.randomUUID()}`
+    const sameFile = (f: BatchFile) =>
+      f.file.name === added.name &&
+      f.file.size === added.size &&
+      f.file.lastModified === added.lastModified
+    setBatch((list) =>
+      list?.some(sameFile)
+        ? list // the same file twice is added once
+        : [...(list ?? []), { id, file: added, pages: null, counting: true, problem: null }],
+    )
+    const problem = await validateSelectedFile(added, caps)
+    const pages = problem ? null : await countPages(added)
+    setBatch(
+      (list) =>
+        list?.map((f) =>
+          f.id === id
+            ? { ...f, counting: false, pages, problem: problem ?? pageProblem(pages, caps) }
+            : f,
+        ) ?? null,
+    )
+  }
+
+  async function handleProcessBatch() {
+    if (!capabilities || !batch || !goal) return
+    setStartingBatch(true)
+    setBatchError(null)
+    try {
+      const batchId = await startBatchUpload(batch, {
+        goal: goal.id,
+        mockScenario: settings.mockScenario ?? undefined,
+        concurrency: capabilities.max_concurrent_uploads,
+      })
+      setBatch(null)
+      navigate(`/batches/${batchId}`)
+    } catch (err) {
+      setBatchError(err instanceof ApiError ? err : new ApiError(0, 'unexpected', String(err)))
+    } finally {
+      setStartingBatch(false)
+    }
+  }
+
+  function chooseMoreFiles(caps: OcrCapabilities) {
+    const input = document.createElement('input')
+    input.type = 'file'
+    input.multiple = true
+    input.accept = caps.supported_extensions.map((ext) => `.${ext}`).join(',')
+    input.onchange = () => {
+      const chosen = Array.from(input.files ?? [])
+      if (chosen.length) startOrAddToBatch(chosen, caps, true)
+    }
+    input.click()
   }
 
   async function handleProcess() {
@@ -109,7 +191,16 @@ export function UploadPage() {
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_380px]">
           {/* Document workspace: the main focus. */}
           <div className="min-w-0 space-y-3">
-            {file ? (
+            {batch !== null ? (
+              <BatchBuilder
+                files={batch}
+                capabilities={capabilities}
+                onAdd={(files) => startOrAddToBatch(files, capabilities)}
+                onRemove={(id) => setBatch((list) => list?.filter((f) => f.id !== id) ?? null)}
+                onClear={() => setBatch(null)}
+                disabled={startingBatch}
+              />
+            ) : file ? (
               <SelectedFileCard
                 file={file}
                 acceptedExtensions={capabilities.supported_extensions}
@@ -125,9 +216,20 @@ export function UploadPage() {
               <FileDropzone
                 acceptedExtensions={capabilities.supported_extensions}
                 maxUploadMb={capabilities.max_upload_mb}
+                maxFiles={limitsOf(capabilities).maxFiles}
                 onFiles={handleFiles}
                 disabled={isProcessing}
               />
+            )}
+            {file && batch === null && (
+              <button
+                type="button"
+                onClick={() => chooseMoreFiles(capabilities)}
+                disabled={isProcessing}
+                className={`${SECONDARY_BUTTON} px-3 py-1 text-xs`}
+              >
+                <FilePlus2 className="size-3.5" aria-hidden /> {t('batch.addMore')}
+              </button>
             )}
             {selectionError && (
               <Alert variant="error" title={t('upload.rejectedTitle')}>
@@ -135,7 +237,7 @@ export function UploadPage() {
               </Alert>
             )}
             <PrivacyNotice retentionHours={capabilities.retention_hours} />
-            {file && (
+            {file && batch === null && (
               <Panel title={t('upload.preview')} className="overflow-hidden">
                 <DocumentPreview file={file} />
               </Panel>
@@ -155,27 +257,45 @@ export function UploadPage() {
                 />
               </div>
               <div className="space-y-3 border-t border-stone-100 p-5">
-                <button
-                  type="button"
-                  onClick={handleProcess}
-                  disabled={!file || isProcessing}
-                  aria-disabled={!file || isProcessing}
-                  className={`${PRIMARY_BUTTON} w-full py-3`}
-                >
-                  {isProcessing ? (
-                    <>
-                      <LoaderCircle className="size-4 animate-spin" aria-hidden />{' '}
-                      {t('upload.processing')}
-                    </>
-                  ) : (
-                    <>
-                      {status === 'completed' ? t('upload.processAgain') : t('upload.process')}
-                      <ArrowRight className="size-4" aria-hidden />
-                    </>
-                  )}
-                </button>
-                {!file && (
-                  <p className="text-center text-xs text-stone-500">{t('upload.selectFirst')}</p>
+                {batch !== null ? (
+                  <BatchProcessButton
+                    files={batch}
+                    capabilities={capabilities}
+                    starting={startingBatch}
+                    onProcess={() => void handleProcessBatch()}
+                  />
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={handleProcess}
+                      disabled={!file || isProcessing}
+                      aria-disabled={!file || isProcessing}
+                      className={`${PRIMARY_BUTTON} w-full py-3`}
+                    >
+                      {isProcessing ? (
+                        <>
+                          <LoaderCircle className="size-4 animate-spin" aria-hidden />{' '}
+                          {t('upload.processing')}
+                        </>
+                      ) : (
+                        <>
+                          {status === 'completed' ? t('upload.processAgain') : t('upload.process')}
+                          <ArrowRight className="size-4" aria-hidden />
+                        </>
+                      )}
+                    </button>
+                    {!file && (
+                      <p className="text-center text-xs text-stone-500">
+                        {t('upload.selectFirst')}
+                      </p>
+                    )}
+                  </>
+                )}
+                {batchError && (
+                  <Alert variant="error" title={t('batch.startFailed')}>
+                    {errorText(t, i18n.language, batchError)}
+                  </Alert>
                 )}
                 <UsageLine />
                 {capabilities.ocr_mode === 'mock' && (
@@ -184,19 +304,21 @@ export function UploadPage() {
                     {t('upload.mockNote')}
                   </p>
                 )}
-                <ProcessingStatus
-                  status={status}
-                  jobStatus={session.jobStatus}
-                  error={error}
-                  isMock={capabilities.ocr_mode === 'mock'}
-                  onCancel={session.cancel}
-                  onRetry={handleProcess}
-                  onDismiss={session.dismissError}
-                />
+                {batch === null && (
+                  <ProcessingStatus
+                    status={status}
+                    jobStatus={session.jobStatus}
+                    error={error}
+                    isMock={capabilities.ocr_mode === 'mock'}
+                    onCancel={session.cancel}
+                    onRetry={handleProcess}
+                    onDismiss={session.dismissError}
+                  />
+                )}
               </div>
             </Panel>
 
-            {capabilities.expert_mode && (
+            {capabilities.expert_mode && batch === null && (
               <ExpertOptionsPanel
                 capabilities={capabilities}
                 value={settings.expert}
@@ -235,6 +357,54 @@ function UsageLine() {
       })}
       {usage.active_jobs > 0 &&
         ` ${t('usage.active', { count: usage.active_jobs, limit: usage.active_job_limit })}`}
+      {(usage.queued_jobs ?? 0) > 0 && ` ${t('usage.queued', { count: usage.queued_jobs })}`}
     </p>
+  )
+}
+
+/** "Process 4 documents": enabled only when every file is valid and the batch is within its limits. */
+function BatchProcessButton({
+  files,
+  capabilities,
+  starting,
+  onProcess,
+}: {
+  files: BatchFile[]
+  capabilities: OcrCapabilities
+  starting: boolean
+  onProcess: () => void
+}) {
+  const { t } = useTranslation()
+  const totals = batchTotals(files, capabilities)
+  const blocked = !totals.ready || starting
+  return (
+    <>
+      <button
+        type="button"
+        onClick={onProcess}
+        disabled={blocked}
+        aria-disabled={blocked}
+        className={`${PRIMARY_BUTTON} w-full py-3`}
+        data-testid="process-batch"
+      >
+        {starting ? (
+          <LoaderCircle className="size-4 animate-spin" aria-hidden />
+        ) : (
+          <Layers className="size-4" aria-hidden />
+        )}
+        {t('batch.process', { count: files.length })}
+      </button>
+      <p className="text-center text-xs text-stone-500">
+        {files.length === 0
+          ? t('batch.empty')
+          : totals.counting
+            ? t('batch.checkingAll')
+            : totals.invalidFiles > 0
+              ? t('batch.removeInvalid', { count: totals.invalidFiles })
+              : totals.problems.length > 0
+                ? t('batch.overLimits')
+                : t('batch.oneGoal')}
+      </p>
+    </>
   )
 }

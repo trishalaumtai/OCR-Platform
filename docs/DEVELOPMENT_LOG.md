@@ -1166,3 +1166,33 @@ Audit first, then only the gaps. Full description: [PRIVACY_AND_SECURITY.md](PRI
     languages, the privacy page and an axe scan of it, and the consent location text.
 - **Left to the supervisor:** real HTTPS (proxy and certificate), network fencing of the OCR service,
   encryption at rest, and a legal privacy policy (PRIVACY_AND_SECURITY.md §8).
+
+## Week 2: uploads, the job queue and large batches (10 December 2026)
+
+- **What changed:**
+  - **Limits**, all configurable: 50 MB per file (raised from 25 MB the same day so a 50-page colour scan fits), 50 pages per document, 90 million pixels per
+    image (stops decompression bombs: Pillow reads only the header), 10 documents / 500 MB / 500
+    pages per batch, 2 uploads in flight per session. Uploads are streamed to disk; a declared size
+    over the limit is refused with `413` before the body is read (`UploadGate` middleware).
+  - **One processing path:** every upload is stored as a `queued` job and answered `202` at once.
+    A dispatcher in the backend starts queued jobs within the caps (2 per user, 4 in total); the
+    rest wait their turn instead of being refused. Failures keep their real code and status and
+    can be retried (`POST /api/ocr/jobs/{id}/retry`, up to 3 tries) without being charged again.
+  - **Batches:** batch builder on the upload page (per-file checks, Remove, totals, one goal) and a
+    batch page (`/batches/{id}`) with counts, progress, early results, per-document Try again,
+    download and delete. It survives a refresh; My documents lists batches.
+  - **Restarts:** queued jobs resume; a document that was being sent is marked failed
+    (`job_interrupted`) and never re-sent automatically (the service may already have done it).
+  - **One process only:** a file lock refuses a second backend on the same data folder.
+- **Found while testing:**
+  1. A segfault at shutdown: a store closed a SQLite connection while a cancelled worker thread was
+     still writing on it. Connections are now locked while in use.
+  2. After a hard kill, slots kept for interrupted documents blocked the user's other queued
+     documents. Kept slots now count toward the global cap only.
+  3. The documents walkthrough clicked a batch's "Open" (the new Batches section comes first) instead
+     of the document's; it now clicks the document's own link.
+- **Measured (mock OCR only, 1 s per document):** 10 × 50-page batch accepted in ~11 ms per file,
+  finished in 5.2 s; 4 users × 5 documents in 6.1 s; peak memory 183 MB; `/health` under 13 ms
+  throughout. Details: [PERFORMANCE.md](PERFORMANCE.md). Real OCR not measured.
+- **Tests:** backend **362 passed** (28 new on the queue and batches); frontend unit **198 passed**;
+  walkthroughs **252/252** in one run against a production build (new `batches` suite, 35 checks).

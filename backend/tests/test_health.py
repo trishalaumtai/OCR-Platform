@@ -1,6 +1,5 @@
 from .conftest import UserClient, make_settings
 from app.main import create_app
-from fastapi.testclient import TestClient
 
 
 def test_health_reports_mock_mode(client):

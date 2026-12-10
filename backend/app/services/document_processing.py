@@ -1,17 +1,19 @@
-"""Orchestrates "process this document": goal -> options -> OCR client -> stored job -> response.
+"""Orchestrates "process this document": goal -> options -> stored job -> queue -> OCR client.
 
-Every job is one JSON document in the store (``storage/documents.py``), written *before* the OCR
-service is called, so an accepted document is never lost. A short document comes back finished
-(HTTP 200) and its result is stored at once. A long one comes back as a background job (HTTP 202):
-its result is stored either when the browser polls (``get_job_status``) or, if the browser has
-gone, by the background poller (``services/job_poller.py``), whichever is first.
+Every upload becomes one JSON job document (``build_job``), stored as ``queued`` before anything is
+sent to the OCR service, so an accepted document is never lost and the upload request answers 202
+at once. The dispatcher (``services/dispatcher.py``) later claims it and calls ``run_job``. A short
+document comes back from the service finished and its result is stored at once; a long one comes
+back as a service job, whose result is stored either when the browser polls (``get_job_status``) or
+by the background poller (``services/job_poller.py``), whichever is first.
 """
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import uuid
-from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 
 from ..errors import PlatformError
 from ..schemas.ocr_service import OcrResult
@@ -25,7 +27,7 @@ from ..schemas.platform import (
     UploadedFileInfo,
 )
 from ..storage.documents import DocumentStore
-from .file_service import ValidatedDocument
+from .file_service import ValidatedDocument, extension_of
 from .mock_ocr import MOCK_NOTICE
 from .ocr_client import OcrClient, OcrJob
 from .processing_policy import resolve_options
@@ -80,88 +82,137 @@ def finished_response(stored: dict) -> ProcessDocumentResponse:
     )
 
 
-DELETED_WHILE_PROCESSING = "This document was deleted while it was being processed, so its result was not kept."
-
-
 def _failure(stored: dict) -> PlatformError:
+    """The error a failed job answers with: the same code and status the user would have got had the
+    OCR call been made in their own request (e.g. 504 ocr_service_timeout)."""
     error = stored.get("error") or {}
-    detail = error.get("detail") or error.get("code") or "unknown error"
-    if error.get("code") in ("job_not_found", "job_expired_at_service", "job_not_submitted"):
+    code = error.get("code") or "ocr_job_failed"
+    if code in ("job_not_found", "job_expired_at_service"):
         return PlatformError(404, "job_not_found", JOB_GONE)
-    return PlatformError(
-        502,
-        "ocr_job_failed",
-        f"The OCR service could not finish this document: {detail}",
-        simulated=stored["simulated"],
-    )
+    if code == "job_not_submitted":
+        return PlatformError(
+            502, "job_interrupted", "Processing was interrupted by a server restart. Please try this document again."
+        )
+    if code == "ocr_job_failed" or "status" not in error:
+        detail = error.get("detail") or code
+        return PlatformError(
+            502, code if code != "internal_error" else "ocr_job_failed",
+            f"The OCR service could not finish this document: {detail}", simulated=stored["simulated"],
+        )
+    return PlatformError(error["status"], code, error.get("detail") or code, simulated=stored["simulated"])
 
 
-async def process_document(
+def queued_response(stored: dict) -> ProcessingJobResponse:
+    """The 202 answer for a job that is waiting for (or being given) a processing slot."""
+    return _pending_response(stored, "queued")
+
+
+def build_job(
+    store: DocumentStore,
     client: OcrClient,
     document: ValidatedDocument,
     goal: ExtractionGoal,
-    store: DocumentStore,
     owner: str,
     *,
+    user_id: str,
     stored_as: str | None,
+    pages: int,
+    batch_id: str | None = None,
     overrides: ExpertOverrides | None = None,
     mock_scenario: MockScenario | None = None,
-    reserve: Callable[[dict], Awaitable[None]] | None = None,
-    on_service_job: Callable[[str, str], Awaitable[None]] | None = None,
-) -> ProcessDocumentResponse | ProcessingJobResponse:
-    """Store the job, then send the document to the OCR client.
-
-    ``reserve`` stores the job document instead of ``store.create_job``: the route passes one that
-    also charges the page quota and takes an active-job slot in the same transaction, and raises if
-    a limit is reached, so nothing reaches the OCR client unless it succeeded. ``on_service_job`` is
-    told the OCR service's job id of a queued (long) document.
-    """
+) -> dict:
+    """The job document for an accepted upload: everything the dispatcher needs to run it later
+    (the OCR options are decided now, from the goal), with status ``queued``."""
     options = resolve_options(goal, overrides)
-    job_id = uuid.uuid4().hex
-    await (reserve or store.create_job)(
-        store.new_job(
-            job_id,
-            owner=owner,
-            source=client.source,
-            simulated=client.source == "mock",
-            goal=goal.value,
-            options=options.model_dump(mode="json"),
-            expert_overrides_used=bool(overrides and not overrides.is_empty()),
-            mock_scenario=mock_scenario.value if mock_scenario and client.source == "mock" else None,
-            file={
-                "name": document.filename,
-                "content_type": document.content_type,
-                "detected_format": document.detected_format,
-                "size_bytes": document.size_bytes,
-                "sha256": document.sha256,
-                "stored_as": stored_as,
-            },
-        )
+    return store.new_job(
+        uuid.uuid4().hex,
+        owner=owner,
+        user_id=user_id,
+        batch_id=batch_id,
+        pages=pages,
+        source=client.source,
+        simulated=client.source == "mock",
+        goal=goal.value,
+        options=options.model_dump(mode="json"),
+        expert_overrides_used=bool(overrides and not overrides.is_empty()),
+        mock_scenario=mock_scenario.value if mock_scenario and client.source == "mock" else None,
+        file={
+            "name": document.filename,
+            "content_type": document.content_type,
+            "detected_format": document.detected_format,
+            "size_bytes": document.size_bytes,
+            "sha256": document.sha256,
+            "stored_as": stored_as,
+        },
     )
+
+
+def stored_document(job: dict, path: str | None) -> ValidatedDocument:
+    """The stored upload of a job, as the OCR clients expect it (streamed from disk)."""
+    file = job["file"]
+    return ValidatedDocument(
+        filename=file["name"],
+        extension=extension_of(file["name"]),
+        detected_format=file["detected_format"],
+        content_type=file.get("content_type"),
+        size_bytes=file["size_bytes"],
+        sha256=file.get("sha256", ""),
+        storage_path=path,
+    )
+
+
+@dataclass(frozen=True)
+class RunOutcome:
+    """What happened to one dispatched job, so the dispatcher can settle its slot and charge.
+
+    ``slot``: "release" (the job has ended), "keep" (the OCR service may still be working on it:
+    a service job, or a timeout) or "refund" (the service provably never got it: pages back too)."""
+
+    status: str  # done | failed | service_job
+    slot: str
+    service_job_id: str | None = None
+
+
+async def run_job(client: OcrClient, store: DocumentStore, job: dict, path: str | None) -> RunOutcome:
+    """Send one claimed job (status ``processing``) to the OCR client and store what comes back.
+
+    Never raises for an OCR problem: the job is marked failed with the error's code, so one failed
+    document never stops the others. A cancelled run (shutdown) leaves the job ``processing``; the
+    next startup fails it (``DocumentStore.fail_interrupted``) rather than sending it again, because
+    the OCR service may already have it."""
+    job_id = job["id"]
+    if path is None:
+        await store.fail_job(job_id, "file_missing", detail="the stored file is no longer available")
+        return RunOutcome("failed", "refund")
+    options = ServiceOptions.model_validate(job["options"])
+    scenario = MockScenario(job["mock_scenario"]) if job.get("mock_scenario") else None
     try:
-        outcome = await client.process(document, options, mock_scenario)
+        outcome = await client.process(stored_document(job, path), options, scenario)
     except PlatformError as error:
-        await store.fail_job(job_id, error.code, detail=error.message)
+        await store.fail_job(job_id, error.code, detail=error.message, status=error.status_code)
+        if error.not_dispatched:
+            return RunOutcome("failed", "refund")
+        # After a timeout the service may still be working: the slot stays taken until the job
+        # poller frees it (OCR_REQUEST_TIMEOUT + 60 s after the job started).
+        return RunOutcome("failed", "keep" if error.code == "ocr_service_timeout" else "release")
+    except asyncio.CancelledError:
         raise
     except Exception:
         log.exception("OCR client failed unexpectedly", extra={"job_id": job_id})
-        await store.fail_job(job_id, "internal_error")
-        raise
+        await store.fail_job(
+            job_id, "internal_error", detail="Something went wrong on the server. Please try again.", status=500
+        )
+        return RunOutcome("failed", "release")
     if isinstance(outcome, OcrJob):
         await store.set_service_job(job_id, outcome.job_id)
-        if on_service_job:
-            await on_service_job(job_id, outcome.job_id)
-        return _job_response(job_id, outcome)
+        return RunOutcome("service_job", "keep", outcome.job_id)
     await store.complete_job(
-        job_id, result=outcome.result.model_dump(mode="json"), result_job_id=outcome.result.job_id
+        job_id,
+        result=outcome.result.model_dump(mode="json"),
+        result_job_id=outcome.result.job_id,
+        mock_scenario=outcome.mock_scenario.value if outcome.mock_scenario else None,
     )
-    stored = await store.get_job(job_id, owner=owner)
-    if stored is None:
-        # The user deleted the document while it was being processed: it stays deleted.
-        raise PlatformError(404, "job_not_found", DELETED_WHILE_PROCESSING)
-    response = finished_response(stored)
-    # The mock client may carry its own notice/scenario; keep them.
-    return response.model_copy(update={"notice": outcome.notice, "mock_scenario": outcome.mock_scenario})
+    return RunOutcome("done", "release")
 
 
 async def check_service_job(
@@ -211,4 +262,4 @@ async def get_job_status(
         return finished_response(stored)
     if stored["status"] == "failed":
         raise _failure(stored)
-    return _pending_response(stored)
+    return _pending_response(stored, "queued" if stored["status"] == "queued" else "running")

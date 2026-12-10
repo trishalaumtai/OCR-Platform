@@ -5,7 +5,7 @@
 import { strFromU8, unzipSync } from 'fflate'
 import fs from 'node:fs'
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
-import { start, wait } from './lib.mjs'
+import { makeTiff, start, wait } from './lib.mjs'
 
 const s = await start('export-files')
 const { page, check, waitText, exportAs, menuItems, processScenario, setValue, clickByText } = s
@@ -132,11 +132,8 @@ await wait(300)
 
 // ── TIFF: PDF unavailable, with the reason ──────────────────────────────────
 const tiff = s.file('scan.tiff')
-// Little-endian header pointing at one (empty) image directory: one page for the server's page count.
-fs.writeFileSync(
-  tiff,
-  Buffer.concat([Buffer.from([0x49, 0x49, 0x2a, 0x00, 0x08, 0x00, 0x00, 0x00]), Buffer.alloc(64)]),
-)
+// A real one-page TIFF: the server counts its pages and reads its image size.
+fs.writeFileSync(tiff, makeTiff())
 await processScenario('standard', { file: 'scan.tiff' })
 const tiffItems = await page.evaluate(async () => {
   document.querySelector('button[aria-haspopup=menu]').click()

@@ -88,8 +88,8 @@ page numbers. The original wording, engine names, confidence scores and boxes ar
 ## 4. The OCR integration layer (mock vs live)
 
 ```
-routes/ocr.py ──▶ document_processing.process_document ──▶ processing_policy.resolve_options (goal → options)
-                                                       └──▶ OcrClient (interface, services/ocr_client.py)
+routes/ocr.py ──▶ document_processing.build_job ──▶ processing_policy.resolve_options (goal → options)
+services/dispatcher.py ──▶ document_processing.run_job ──▶ OcrClient (interface, services/ocr_client.py)
                      ├── MockOcrClient  (services/mock_ocr.py)  OCR_MOCK_MODE=true   (default)
                      └── LiveOcrClient  (services/live_ocr.py)  OCR_MOCK_MODE=false
 ```
@@ -190,7 +190,8 @@ DocumentPreview(file)                      keyed per file: zoom/page reset on a 
    development-only `mock_scenario`, and changed advanced options). It aborts after the backend's
    `OCR_REQUEST_TIMEOUT` (reported as `processing_timeout_seconds` by `/api/ocr/options`) plus 30 s,
    so the backend's clearer `504` normally arrives first; `VITE_PROCESS_TIMEOUT_SECONDS` overrides it.
-   It checks the response shape (including `status: "completed"`) before trusting it.
+   It checks the response shape before trusting it. The answer is always `202` with a job id
+   (§5.13); the browser then polls `GET /api/ocr/jobs/{id}` until it is `200` (done) or an error.
 3. The backend validates the **options first** (enums → `422 invalid_request`; advanced fields while
    disabled → `422 expert_options_disabled`; `mock_scenario` while scenarios are unavailable →
    `422 mock_scenario_unavailable`), so nothing invalid reaches the OCR client and the upload is not
@@ -202,16 +203,19 @@ DocumentPreview(file)                      keyed per file: zoom/page reset on a 
 4. Access control (full description: [ACCESS_CONTROL.md](ACCESS_CONTROL.md)): the request already
    needed a signed-in user; before the options it passed the per-IP and per-user rate limits. Now
    `page_count` counts the pages of the validated file (pypdf, TIFF image directories, 1 for other
-   images) and one SQLite transaction checks the idempotency key, the daily page quota, the user's
-   and the global active-job caps, then charges the pages, takes a slot and stores the job. A refusal
-   is a `429` with `Retry-After` and `details`, and nothing reaches the OCR client.
-5. `processing_policy` turns the goal plus any advanced overrides into `ServiceOptions`.
+   images; at most `MAX_PAGES_PER_DOCUMENT`), Pillow checks image dimensions from the header, and one
+   SQLite transaction checks the idempotency key, batch limits, queue length and daily page quota,
+   then charges the pages and stores the job as `queued`. A refusal is a `4xx` with `details`, and
+   nothing reaches the OCR client. The request answers `202` here.
+5. The dispatcher (§5.13) starts the job when the per-user and global caps allow, taking a slot.
+   `processing_policy` turns the goal plus any advanced overrides into `ServiceOptions`.
 6. Mock: waits `OCR_MOCK_DELAY_SECONDS`, loads and validates the chosen fixture, applies the picture
    options. Live: `POST {OCR_SERVICE_URL}/ocr` with the original bytes, the canonical MIME type for the
    detected format, and the options as query parameters.
-7. `document_processing` wraps the result in the response envelope (`source`, `simulated`, ...).
-   A finished request frees its job slot; a request that never reached the service is refunded.
-8. The frontend stores the result in the session, refreshes the usage chip and opens the review page.
+7. `run_job` stores the result (or the failure with its HTTP status and code) on the job. A
+   finished request frees its slot; a request that never reached the service is refunded.
+8. The frontend's poll gets `200` with the response envelope (`source`, `simulated`, ...), stores
+   the result in the session, refreshes the usage chip and opens the review page.
 
 Errors from any step use one JSON shape:
 `{"error": {"code": "...", "message": "...", "simulated": false}}`. Unexpected server errors return a
@@ -398,10 +402,11 @@ and expects `GET /ocr/jobs/{job_id}` polling. `OcrClient.process` therefore retu
 (finished) or an `OcrJob` (handle), and `OcrClient.get_job` reports on a handle:
 
 ```
-POST /api/ocr/process ─▶ process_document ─▶ client.process ─▶ OcrRun ─▶ 200 ProcessDocumentResponse
-                                                            └▶ OcrJob ─▶ JobRegistry.add ─▶ 202 ProcessingJobResponse
-GET /api/ocr/jobs/{id} ─▶ get_job_status ─▶ JobRegistry.get (404 if unknown) ─▶ client.get_job
-                          queued/running ─▶ 202 · done ─▶ 200 (built from the registry record) · error ─▶ 502 ocr_job_failed
+POST /api/ocr/process ─▶ build_job ─▶ store (queued) ─▶ 202 ProcessingJobResponse
+Dispatcher ─▶ claim_next (slot) ─▶ run_job ─▶ client.process ─▶ OcrRun ─▶ complete_job (done)
+                                                            └▶ OcrJob ─▶ set service job id (stays processing)
+GET /api/ocr/jobs/{id} ─▶ get_job_status ─▶ store (404 if unknown) ─▶ client.get_job (service jobs only)
+                          queued/running ─▶ 202 · done ─▶ 200 (from the store) · failed ─▶ stored status and code
 ```
 
 - Live: `LiveOcrClient` returns the service's 202 as an `OcrJob` and `get_job` reads `/ocr/jobs/{id}`
@@ -415,7 +420,7 @@ GET /api/ocr/jobs/{id} ─▶ get_job_status ─▶ JobRegistry.get (404 if unkn
   timeout stops applying once the job is accepted; Cancel aborts polling; polling gives up after 35 min.
 
 **Picture proxy.** `GET /api/ocr/media/{job_id}/{filename}` (`routes/ocr.py`, `services/media.py`):
-only `picture_N.png` names and ids of results this platform returned (`JobRegistry.knows_result`);
+only `picture_N.png` names and ids of results this platform returned (looked up in the store, scoped to the owner);
 live mode fetches `{OCR_SERVICE_URL}/media/...` with the key and checks it is a PNG under 20 MB; mock
 mode returns a generated striped placeholder. Responses are `image/png`, `nosniff`, privately cached,
 and carry `X-Simulated`. The frontend maps a result's `image_url` to this route (`utils/media.ts`,
@@ -453,12 +458,68 @@ Full description, settings and open decisions: [ACCESS_CONTROL.md](ACCESS_CONTRO
   (users, sessions, rate events, page charges, job slots; atomic `reserve`). Accounts come from
   `scripts/users.py`; there is no sign-up route.
 - The job poller also frees the slots of jobs that have really ended; the sweeper prunes old
-  accounting rows. Pages are never refunded on Delete or expiry.
+  accounting rows. Pages are never refunded on Delete or expiry once a document has started (a
+  document deleted while still queued gets its pages back). The caps queue work instead of refusing
+  it (§5.13).
 - Frontend: `AuthProvider` gates the app with `SignInPage`; a `401`/`403 account_disabled` from any
   call signs the user out (`SIGNED_OUT_EVENT`). The top bar shows today's pages and **Sign out**; the
   upload page shows the pages left and when they reset. Limit errors are worded in EN/BM from the
   error's `details` (`limits.*` keys). The session provider sends an `Idempotency-Key`, kept after a
   timeout, network error or Cancel so a retry never pays twice.
+
+### 5.13 Upload limits, the job queue and batches
+
+Added for large batches. Full API: [API_INTEGRATION.md](API_INTEGRATION.md) §2; caps and charges:
+[ACCESS_CONTROL.md](ACCESS_CONTROL.md) §4–5; measurements: [PERFORMANCE.md](PERFORMANCE.md).
+
+**One process.** The backend must run as **one uvicorn worker**. The queue, the upload gate and the
+dispatcher live in that process; `ProcessLock` (`fcntl.flock` on `DATA_DIR/.backend.lock`) refuses to
+start a second backend on the same data folder.
+
+**Upload path** (`POST /api/ocr/process`):
+
+1. `UploadGate` (`services/limits.py`, pure ASGI middleware): a `Content-Length` over the file limit
+   is refused with `413` before the body is read; more than `MAX_CONCURRENT_UPLOADS` uploads in flight
+   per session cookie → `429 too_many_uploads`.
+2. The file is streamed to disk in 1 MB chunks (`storage/files.py`), with the size checked on the way.
+3. Type, MIME, magic bytes and structure (`file_service`), then pages (≤ `MAX_PAGES_PER_DOCUMENT`) and
+   image dimensions (Pillow reads the header only; a decompression bomb is refused without decoding).
+4. One transaction (`AccountStore.reserve`): idempotency, batch limits (documents, MB, pages),
+   `MAX_QUEUED_JOBS_PER_USER`, daily quota, page charge, job stored as `queued`. Answer: `202`.
+
+**Dispatcher** (`services/dispatcher.py`, an asyncio task started in the lifespan):
+
+```
+upload / retry / slot freed ─▶ notify() ─┐
+every DISPATCH_INTERVAL_SECONDS (2 s) ───┴▶ claim_next (one BEGIN IMMEDIATE):
+      oldest queued job whose owner is under MAX_CONCURRENT_JOBS_PER_USER, while the global cap has room
+      → status processing, slot taken ─▶ asyncio task: run_job ─▶ done | failed | service job (poller follows)
+```
+
+- The slot outcome decides what happens next: *release* (finished, clear failure), *keep* (timed out,
+  or the service took it as a background job) or *refund* (never reached the service).
+- On shutdown it waits `DISPATCHER_SHUTDOWN_GRACE_SECONDS` (10 s) for running documents, then cancels.
+
+**Restart recovery.** At startup `fail_interrupted` marks every `processing` job without a service job
+id as failed (`job_not_submitted`, shown as `502 job_interrupted`). It is **never re-sent
+automatically**, because the service may already have done (and charged for) the work; the user can
+retry. Its slot is kept for `OCR_REQUEST_TIMEOUT + 60 s` (counting toward the global cap only), and a
+retry before that answers `429 retry_too_soon`. Queued jobs simply resume. Jobs with a service id are
+followed by the poller as before. Pages are charged once per job id, so neither a restart nor a retry
+charges twice.
+
+**Batches** (`storage/documents.py` table `batches`): a batch row holds the goal, planned count and
+`uploads_finished`; each file is an ordinary job with a `batch_id`. Progress is computed from the jobs
+on every read. The browser (`services/batchUploads.ts`, a store outside React) creates the batch,
+uploads two files at a time with an `Idempotency-Key` each (retrying `too_many_uploads` and rate
+limits), then calls `uploads-finished`. The batch page `/batches/:batchId` polls every 2 s, so it
+survives a refresh; finished documents can be opened, retried, downloaded or deleted while the rest
+are still running.
+
+**Frontend checks** (`components/upload/BatchBuilder.tsx`, `utils/batchPlan.ts`, `utils/pageCount.ts`):
+per-file type and size, pages counted in the browser (pdf.js for PDF, TIFF directories), totals
+against the batch limits, **Remove** per file, and Process disabled until every file is valid. The
+server repeats every check.
 
 ### 5.8 Interface language (English / Bahasa Melayu)
 
@@ -622,7 +683,7 @@ panel on open and back to the launcher on close.
 | Async jobs (`202` + `GET /ocr/jobs/{id}`) | **Built (§5.10)**, mock and live; live tested against a fake service only. Later: webhook instead of polling, results now persist across backend restarts (§5.11) |
 | Bounding boxes on the preview | **Built** (read-only, §5.6). Later: drag-to-edit together with manual correction |
 | Picture crops | **Built (§5.10)**: proxy route, review page images, Word embedding |
-| Batch | `POST /api/ocr/batch` → service `/ocr_batch` |
+| Batch | **Built (§5.13)** as platform batches of single `/ocr` calls with a queue. Later: the service's `/ocr_batch` if it proves faster; a shared queue (e.g. Postgres or Redis) for several backend processes |
 | Export | **TXT, Markdown, CSV, JSON, Word and searchable PDF built (§5.7).** Later: XLSX; a Unicode font for non-Latin scripts in the PDF; word-level boxes for exact PDF selection (needs the service); TIFF via the backend |
 | Forms, checkboxes, language selection | Only once the OCR service supports them; then as new goals or options in `processing_policy` |
 | Manual correction | **Text correction built (Day 5, §5.7).** Later: move/resize regions, change an element's type, add or delete elements, add table rows/columns. Corrections are now saved with the document (§5.11) |

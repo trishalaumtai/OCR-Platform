@@ -9,9 +9,13 @@ Swagger UI: http://localhost:8000/docs
 Run uvicorn with ``--no-proxy-headers``: the app decides itself which forwarding headers to trust
 (TRUSTED_PROXY_IPS, services/identity.py), so a client cannot fake its address for rate limits.
 
-Startup (see docs/DATABASE.md) prepares DATA_DIR and the SQLite document store, then runs two
-background tasks: the job poller (stores results of long documents, also after a restart, and frees
-active-job slots) and the retention sweeper (deletes every job and its file after RETENTION_HOURS).
+Run exactly one process (no ``--workers``): the job queue, its dispatcher and the processing slots
+assume it, and a lock file in DATA_DIR refuses a second process (services/dispatcher.py).
+
+Startup (see docs/DATABASE.md) prepares DATA_DIR and the SQLite document store, then runs three
+background tasks: the dispatcher (starts queued documents within the concurrency limits), the job
+poller (stores results of long documents, also after a restart, and frees processing slots) and the
+retention sweeper (deletes every job and its file after RETENTION_HOURS).
 Sign-in, rate limits and quotas: docs/ACCESS_CONTROL.md.
 """
 
@@ -30,8 +34,10 @@ from .config import Settings
 from .errors import PlatformError, register_error_handlers
 from .routes import assistant, auth, health, ocr
 from .services.identity import check_origin
+from .services.limits import UploadGate
 from .services.llm import build_llm_client
 from .services.llm.base import LlmClient
+from .services.dispatcher import Dispatcher, ProcessLock
 from .services.ocr_client import OcrClient, build_ocr_client
 from .services.job_poller import run_job_poller
 from .services.retention import RetentionSweeper
@@ -61,14 +67,26 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        # A restart ends every synchronous request of the previous run: say so now, not minutes later.
+        lock = ProcessLock(settings.data_dir) if settings.process_lock_enabled else None
+        if lock:
+            lock.acquire()  # a second process on the same DATA_DIR stops here
+        # A restart ends every OCR request of the previous run that was still being sent: fail those
+        # now (the user can retry; they are never re-sent blindly). Queued jobs simply start again.
         interrupted = await app.state.store.fail_interrupted()
         if interrupted:
             logging.getLogger(__name__).info("interrupted jobs failed at startup", extra={"count": interrupted})
         tasks = []
+        dispatching = app.state.dispatcher.running() if settings.dispatcher_enabled else None
+        if dispatching:
+            await dispatching.__aenter__()
         if settings.job_poller_enabled:
             tasks.append(
-                asyncio.create_task(run_job_poller(app.state.ocr_client, app.state.store, settings, app.state.accounts))
+                asyncio.create_task(
+                    run_job_poller(
+                        app.state.ocr_client, app.state.store, settings, app.state.accounts,
+                        on_slots_freed=app.state.dispatcher.notify,
+                    )
+                )
             )
         if settings.sweeper_enabled:
             sweeper = RetentionSweeper(app.state.store, app.state.file_store, settings, app.state.accounts)
@@ -76,11 +94,15 @@ def create_app(
         try:
             yield
         finally:
+            if dispatching:
+                await dispatching.__aexit__(None, None, None)
             for task in tasks:
                 task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
             app.state.store.close()
             app.state.accounts.close()
+            if lock:
+                lock.release()
 
     app = FastAPI(
         title=f"{settings.app_name} API",
@@ -97,7 +119,10 @@ def create_app(
     app.state.accounts = accounts
     app.state.ocr_client = ocr_client or build_ocr_client(settings)
     app.state.llm_client = build_llm_client(settings) if llm_client is _UNSET else llm_client
+    app.state.dispatcher = Dispatcher(app.state.ocr_client, store, accounts, file_store, settings)
 
+    # Innermost: simultaneous uploads per user and the declared size, before the body is read.
+    app.add_middleware(UploadGate, settings=settings)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origin_list,

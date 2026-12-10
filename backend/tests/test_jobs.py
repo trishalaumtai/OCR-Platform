@@ -13,7 +13,7 @@ from app.schemas.platform import MockScenario
 from app.services.live_ocr import LiveOcrClient
 from app.services.mock_ocr import SCENARIOS, MockOcrClient, load_fixture_json
 
-from .conftest import UserClient, SAMPLE_BYTES, make_settings
+from .conftest import UserClient, SAMPLE_BYTES, make_settings, follow
 
 
 class Clock:
@@ -25,9 +25,9 @@ class Clock:
 
 
 def post(client, **form):
-    return client.post(
+    return follow(client, client.post(
         "/api/ocr/process", files={"document": ("long.pdf", SAMPLE_BYTES["pdf"], "application/pdf")}, data=form
-    )
+    ))
 
 
 @pytest.fixture

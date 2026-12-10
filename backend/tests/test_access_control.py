@@ -27,7 +27,7 @@ from app.services.mock_ocr import MockOcrClient
 from app.services.retention import RetentionSweeper
 from app.storage.accounts import Limits
 
-from .conftest import SAMPLE_BYTES, TEST_PASSWORD, UserClient, create_user, make_pdf, make_settings
+from .conftest import SAMPLE_BYTES, TEST_PASSWORD, UserClient, create_user, follow, make_image, make_pdf, make_settings
 
 
 def run(coroutine):
@@ -82,12 +82,12 @@ def build(**overrides):
 
 
 def submit(client, data=None, name="doc.pdf", media="application/pdf", headers=None, **form):
-    return client.post(
+    return follow(client, client.post(
         "/api/ocr/process",
         files={"document": (name, data if data is not None else SAMPLE_BYTES["pdf"], media)},
         data=form,
         headers=headers or {},
-    )
+    ))
 
 
 def usage(client) -> dict:
@@ -344,7 +344,7 @@ def test_quota_is_counted_in_pages_read_by_the_server():
         assert submit(browser, make_pdf(4), page_count="1", pages="1").status_code == 200
         assert usage(browser) | {"resets_at": None} == {
             "daily_page_limit": 10, "pages_used": 7, "pages_remaining": 3, "resets_at": None,
-            "active_jobs": 0, "active_job_limit": 1000,
+            "active_jobs": 0, "active_job_limit": 1000, "queued_jobs": 0,
         }
         refused = submit(browser, make_pdf(4))
         assert refused.status_code == 429 and int(refused.headers["retry-after"]) > 0
@@ -372,7 +372,7 @@ def test_images_cost_one_page_and_tiffs_one_per_frame():
     with UserClient(app) as browser:
         assert submit(browser, SAMPLE_BYTES["png"], name="a.png", media="image/png").status_code == 200
         assert usage(browser)["pages_used"] == 1
-        assert submit(browser, tiff_with_frames(3), name="a.tif", media="image/tiff").status_code == 200
+        assert submit(browser, make_image("tiff", frames=3), name="a.tif", media="image/tiff").status_code == 200
         assert usage(browser)["pages_used"] == 4
 
 
@@ -443,62 +443,115 @@ def test_quota_and_accounts_survive_a_restart():
         assert submit(browser, make_pdf(3)).json()["error"]["code"] == "daily_page_quota_exceeded"
 
 
-# ── Active jobs ─────────────────────────────────────────────────────────────
+# ── Queue and concurrency (services/dispatcher.py) ──────────────────────────
 
 
-def test_active_job_cap_and_release_when_a_job_finishes():
+def wait_until(condition, timeout=5.0):
+    """The dispatcher runs in the app's event loop: wait for it to catch up."""
+    import time
+
+    deadline = time.monotonic() + timeout
+    while not condition():
+        if time.monotonic() > deadline:
+            raise AssertionError("timed out waiting")
+        time.sleep(0.005)
+
+
+def statuses(app) -> list[str]:
+    with sqlite3.connect(app.state.store.path) as db:
+        return sorted(row[0] for row in db.execute("SELECT json_extract(body, '$.status') FROM documents"))
+
+
+def upload_raw(browser, **form):
+    """Upload without waiting for the answer: the job is queued (202)."""
+    return browser.post(
+        "/api/ocr/process", files={"document": ("doc.pdf", SAMPLE_BYTES["pdf"], "application/pdf")}, data=form
+    )
+
+
+def test_documents_over_the_per_user_cap_wait_in_the_queue_then_start_automatically():
     app, ocr, _, jobs_clock = build(ocr_max_active_jobs_per_user=2, ocr_mock_job_seconds=4)
     with UserClient(app) as browser:
-        first = submit(browser, mock_scenario="long_document")
-        second = submit(browser, mock_scenario="long_document")
-        assert first.status_code == second.status_code == 202
-        refused = submit(browser, mock_scenario="long_document")
-        assert refused.status_code == 429 and refused.json()["error"]["code"] == "active_job_limit_exceeded"
-        assert refused.json()["error"]["details"] == {"limit": 2, "active": 2, "retry_after_seconds": 15}
-        assert ocr.calls == 2 and usage(browser)["active_jobs"] == 2
-        jobs_clock.now += 10  # the first job finishes; reading it frees its slot
-        assert browser.get(first.json()["poll_url"]).status_code == 200
-        assert usage(browser)["active_jobs"] == 1
-        assert submit(browser, mock_scenario="long_document").status_code == 202
-    assert ocr.calls == 3
+        answers = [upload_raw(browser, mock_scenario="long_document") for _ in range(3)]
+        assert [a.status_code for a in answers] == [202, 202, 202]  # accepted at once, never refused
+        assert {a.json()["status"] for a in answers} == {"queued"}
+        wait_until(lambda: statuses(app) == ["processing", "processing", "queued"])
+        assert ocr.calls == 2
+        assert usage(browser)["active_jobs"] == 2 and usage(browser)["queued_jobs"] == 1
+        jobs_clock.now += 10  # the service finishes the first two; reading one frees its slot
+        assert browser.get(answers[0].json()["poll_url"]).status_code == 200
+        wait_until(lambda: ocr.calls == 3)  # the next document started without anyone asking
+        assert usage(browser)["queued_jobs"] == 0
 
 
 def test_short_documents_hold_a_slot_only_while_processing():
-    app, _, _, _ = build(ocr_max_active_jobs_per_user=1)
+    app, ocr, _, _ = build(ocr_max_active_jobs_per_user=1)
     with UserClient(app) as browser:
         assert [submit(browser).status_code for _ in range(3)] == [200, 200, 200]
-        assert usage(browser)["active_jobs"] == 0
+        assert usage(browser)["active_jobs"] == 0 and ocr.calls == 3
 
 
 def test_deleting_a_running_job_does_not_free_its_slot():
-    app, _, _, jobs_clock = build(ocr_max_active_jobs_per_user=1, ocr_mock_job_seconds=4)
+    app, ocr, _, jobs_clock = build(ocr_max_active_jobs_per_user=1, ocr_mock_job_seconds=4)
     with UserClient(app) as browser:
-        job = submit(browser, mock_scenario="long_document").json()
+        job = upload_raw(browser, mock_scenario="long_document").json()
+        wait_until(lambda: ocr.calls == 1 and statuses(app) == ["processing"])
         assert browser.delete(f"/api/ocr/jobs/{job['job_id']}").status_code == 200
-        # The OCR service is still working on it (there is no cancel), so the slot stays taken.
-        assert submit(browser, mock_scenario="long_document").json()["error"]["code"] == "active_job_limit_exceeded"
+        # The OCR service is still working on it (there is no cancel), so the slot stays taken
+        # and the next document waits.
+        assert upload_raw(browser, mock_scenario="long_document").status_code == 202
         settings = app.state.settings
         assert run(poll_jobs_once(app.state.ocr_client, app.state.store, settings, app.state.accounts))["slots_freed"] == 0
+        assert ocr.calls == 1 and statuses(app) == ["queued"]
         jobs_clock.now += 10  # the service finishes it
         assert run(poll_jobs_once(app.state.ocr_client, app.state.store, settings, app.state.accounts))["slots_freed"] == 1
-        assert submit(browser, mock_scenario="long_document").status_code == 202
+        app.state.dispatcher.notify()
+        wait_until(lambda: ocr.calls == 2)
 
 
 def test_a_global_cap_limits_everyone_together():
     app, ocr, _, _ = build(ocr_max_active_jobs_global=1, ocr_mock_job_seconds=4)
     with UserClient(app) as alice, UserClient(app) as bob:
-        assert submit(alice, mock_scenario="long_document").status_code == 202
-        busy = submit(bob, mock_scenario="long_document")
-    assert busy.status_code == 429 and busy.json()["error"]["code"] == "service_busy"
-    assert ocr.calls == 1
+        assert upload_raw(alice, mock_scenario="long_document").status_code == 202
+        wait_until(lambda: ocr.calls == 1)
+        waiting = upload_raw(bob, mock_scenario="long_document")
+        assert waiting.status_code == 202 and waiting.json()["status"] == "queued"
+        app.state.dispatcher.notify()
+        assert ocr.calls == 1 and statuses(app) == ["processing", "queued"]
+
+
+def test_one_users_big_batch_does_not_hold_back_another_user():
+    app, ocr, _, _ = build(ocr_max_active_jobs_per_user=1, ocr_max_active_jobs_global=2, ocr_mock_job_seconds=4)
+    with UserClient(app) as alice, UserClient(app) as bob:
+        for _ in range(3):
+            upload_raw(alice, mock_scenario="long_document")
+        wait_until(lambda: ocr.calls == 1)
+        upload_raw(bob, mock_scenario="long_document")  # queued after all of alice's documents
+        wait_until(lambda: ocr.calls == 2)  # ...but starts before them: alice already has her one slot
+        assert usage(alice)["active_jobs"] == 1 and usage(alice)["queued_jobs"] == 2
+        assert usage(bob)["active_jobs"] == 1
+
+
+def test_the_queue_per_user_is_bounded():
+    app, ocr, _, _ = build(max_queued_jobs_per_user=2, ocr_max_active_jobs_per_user=1, ocr_mock_job_seconds=4)
+    with UserClient(app) as browser:
+        assert [upload_raw(browser, mock_scenario="long_document").status_code for _ in range(2)] == [202, 202]
+        refused = upload_raw(browser, mock_scenario="long_document")
+        assert refused.status_code == 429 and refused.json()["error"]["code"] == "queue_full"
+        assert refused.json()["error"]["details"] | {"retry_after_seconds": None} == {
+            "limit": 2, "open": 2, "retry_after_seconds": None,
+        }
+        assert usage(browser)["pages_used"] == 2  # the refused one was not charged
+    assert len(list(app.state.file_store.files.glob("*/*"))) == 2
 
 
 def test_slots_of_requests_cut_off_by_a_restart_are_freed_after_the_request_limit():
-    app, _, clock, _ = build(ocr_request_timeout=30)
+    app, _, clock, _ = build(ocr_request_timeout=30, dispatcher_enabled=False)
     accounts = app.state.accounts
-    job = app.state.store.new_job("sync-1", owner="user:u1")
+    job = app.state.store.new_job("sync-1", owner="user:u1", user_id="u1", file={"size_bytes": 1})
     reservation = run(accounts.reserve(user_id="u1", owner="user:u1", pages=1, limits=Limits(10, 1, None), job_document=job, idem_key=None))
     assert reservation.status == "reserved"
+    assert run(accounts.claim_next(Limits(10, 1, None)))["id"] == "sync-1"  # was being sent when the process died
     poll = lambda: run(poll_jobs_once(app.state.ocr_client, app.state.store, app.state.settings, accounts))  # noqa: E731
     assert poll()["slots_freed"] == 0  # might still be running
     clock.advance(seconds=91)
@@ -572,7 +625,7 @@ def _race(accounts, store, attempts):
 
     def one(user_id, pages, limits):
         barrier.wait()
-        job = store.new_job(uuid.uuid4().hex, owner=f"user:{user_id}")
+        job = store.new_job(uuid.uuid4().hex, owner=f"user:{user_id}", user_id=user_id, file={"size_bytes": 1})
         outcomes.append(
             asyncio.run(accounts.reserve(user_id=user_id, owner=f"user:{user_id}", pages=pages, limits=limits, job_document=job, idem_key=None)).status
         )
@@ -595,12 +648,27 @@ def test_two_requests_cannot_both_take_the_last_pages():
             assert db.execute("SELECT SUM(pages) FROM page_charges WHERE user_id = ?", (user,)).fetchone()[0] == 6
 
 
-def test_two_requests_cannot_both_take_the_last_slot():
-    app, _, _, _ = build()
-    for _ in range(5):
-        user = f"slot-racer-{_}"
-        outcomes = _race(app.state.accounts, app.state.store, [(user, 1, Limits(100, 1, None))] * 3)
-        assert outcomes == ["active", "active", "reserved"]
+def test_two_dispatch_rounds_cannot_both_take_the_last_slot():
+    app, _, _, _ = build(dispatcher_enabled=False)
+    accounts, store = app.state.accounts, app.state.store
+    for round_ in range(5):
+        user = f"slot-racer-{round_}"
+        for _ in range(3):
+            job = store.new_job(uuid.uuid4().hex, owner=f"user:{user}", user_id=user, file={"size_bytes": 1})
+            run(accounts.reserve(user_id=user, owner=f"user:{user}", pages=1, limits=Limits(100, 1, None), job_document=job, idem_key=None))
+        barrier = threading.Barrier(3)
+        claimed = []
+
+        def claim():
+            barrier.wait()
+            claimed.append(asyncio.run(accounts.claim_next(Limits(100, 1, None))))
+
+        threads = [threading.Thread(target=claim) for _ in range(3)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        assert len([job for job in claimed if job]) == 1
 
 
 # ── The assistant has its own limit ─────────────────────────────────────────

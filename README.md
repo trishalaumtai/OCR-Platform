@@ -18,7 +18,9 @@ Browser (React) ──▶ Platform backend (FastAPI, :8000) ──▶ OCR integr
 
 | Area | What works |
 |---|---|
-| Upload | Drag and drop or browse; PDF, JPG/JPEG, PNG, BMP, TIFF, WebP up to 100 MB; checked in the browser and again on the backend |
+| Upload | Drag and drop or browse; PDF, JPG/JPEG, PNG, BMP, TIFF, WebP up to 50 MB and 50 pages; size, type and pages shown and checked in the browser and again on the backend |
+| Batches | Up to 10 documents (500 MB, 500 pages in total) with one goal. Each file is checked and can be removed before upload; the batch page shows progress, opens finished results early, and offers per-document Try again, download and delete. It survives a browser refresh and a backend restart |
+| Queue | Every upload is accepted at once (`202`) and queued; at most 2 documents per user and 4 in total run at the same time, the rest wait their turn. Failed documents can be tried again without paying twice |
 | Preview | The original file, page by page (PDF.js) with zoom, before and after processing |
 | Processing | Four client-friendly goals instead of OCR options; progress, cancel, plain-language errors and **Try again** |
 | Review | Original and result side by side, synced pages, coloured regions linked to text blocks, readable tables and formulas, picture descriptions, page quality and warnings |
@@ -136,6 +138,8 @@ Then sign in on the website with that username and password.
 
 Everything except the health check and the upload options needs a signed-in account, and each
 account has rate limits, a daily page quota and a cap on simultaneous jobs.
+**Run exactly one uvicorn process** (no `--workers`): the job queue lives in that process, and a
+second backend on the same `DATA_DIR` refuses to start.
 `--no-proxy-headers` keeps uvicorn from trusting forged `X-Forwarded-For` headers. Details and the
 settings: [docs/ACCESS_CONTROL.md](docs/ACCESS_CONTROL.md).
 
@@ -203,7 +207,14 @@ Backend (`backend/.env`, see [`backend/.env.example`](backend/.env.example)):
 | `OCR_SERVICE_API_KEY` | *(empty)* | Bearer key for the OCR service. Backend only, never sent to the browser |
 | `OCR_REQUEST_TIMEOUT` | `120` | Seconds to wait for the OCR service |
 | `CORS_ORIGINS` | `http://localhost:5173` | Comma-separated browser origins allowed to call the API |
-| `MAX_UPLOAD_MB` | `100` | Upload size limit (matches the service's default) |
+| `MAX_FILE_SIZE_MB` (or `MAX_UPLOAD_MB`) | `50` | Largest file (enough for a 50-page colour scan) |
+| `MAX_PAGES_PER_DOCUMENT` | `50` | Most pages per document |
+| `MAX_IMAGE_MEGAPIXELS` | `90` | Largest image (million pixels); also stops decompression bombs |
+| `MAX_FILES_PER_BATCH` / `MAX_BATCH_SIZE_MB` / `MAX_BATCH_PAGES` | `10` / `500` / `500` | Batch limits |
+| `MAX_CONCURRENT_UPLOADS` | `2` | Uploads in flight at once per browser session |
+| `MAX_CONCURRENT_JOBS_PER_USER` | `2` | Documents processed at once per user (the rest are queued) |
+| `OCR_MAX_ACTIVE_JOBS_GLOBAL` | `4` | Documents processed at once for everyone |
+| `MAX_QUEUED_JOBS_PER_USER` / `MAX_JOB_ATTEMPTS` | `20` / `3` | Waiting documents per user / tries per document |
 | `OCR_MOCK_DELAY_SECONDS` | `0.8` | Artificial delay in mock mode so the loading state is visible |
 | `OCR_MOCK_JOB_SECONDS` | `4` | Mock "Long document" scenario: seconds from queued to done (the first quarter is "queued") |
 | `EXPERT_MODE` | *(unset)* | Shows **Advanced settings** (mode, engine, picture options) and lets the API accept them. Unset = on when `APP_ENV=development`, off otherwise; `true`/`false` forces it |
@@ -234,12 +245,12 @@ prefixed `VITE_` is bundled into the browser code, so never put secrets there.
 | WebP | `.webp` | Yes, with zoom |
 | TIFF | `.tif`, `.tiff` | Safari only. Other browsers show a file information card; the file **can still be processed** |
 
-One document at a time, up to **100 MB** (`MAX_UPLOAD_MB`, matching the OCR service's default). These are
+Up to **10 documents at once**, each up to **50 MB** and **50 pages** (see the table above). These are
 exactly the formats the OCR service accepts (`ocr-service-main/docs/CONTRACT.md` §2.1).
 
 A file is checked twice: in the browser for instant feedback, and again on the backend, which also
 checks the declared MIME type and the file's actual content. Messages are plain language, e.g.
-*"This file format is not supported"*, *"The selected file exceeds the maximum allowed size of 100 MB"*,
+*"This file format is not supported"*, *"The selected file exceeds the maximum allowed size of 50 MB"*,
 *"The selected file is empty"*, *"The document could not be opened"*.
 
 The preview shows the original file exactly as selected; nothing is altered (no contrast, deskew or other
@@ -337,7 +348,12 @@ ocr-platform/
 
 - Mock mode only: the real OCR service has not been connected (by design, until the supervisor provides it).
 - Stored documents use one SQLite file and a local folder (`backend/data`), for one backend process;
-  they are not encrypted at rest (see docs/DATABASE.md).
+  they are not encrypted at rest (see docs/DATABASE.md). The job queue is in that one process, so the
+  backend cannot be scaled to several workers without a shared queue.
+- Performance figures (docs/PERFORMANCE.md) were measured with **mock OCR only**; real OCR times
+  depend on the service and its GPU.
+- A document interrupted by a backend restart while it was being sent is marked failed, not re-sent
+  automatically (the service may have done it already); the user presses Try again.
 - Accounts are created by an administrator on the server; there is no password reset by e-mail.
   All limits (rate, daily pages, simultaneous jobs) are illustrative defaults awaiting the
   supervisor's numbers (see docs/ACCESS_CONTROL.md).
@@ -379,3 +395,4 @@ ocr-platform/
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how the pieces fit together and why
 - [docs/API_INTEGRATION.md](docs/API_INTEGRATION.md): the OCR service contract, the platform API, and how to go live
 - [docs/DEVELOPMENT_LOG.md](docs/DEVELOPMENT_LOG.md): daily progress, decisions and test results
+- [docs/PERFORMANCE.md](docs/PERFORMANCE.md): batch and queue measurements (mock OCR)

@@ -125,6 +125,47 @@ export function makePng(width, height) {
   ])
 }
 
+/**
+ * A valid little-endian TIFF: `frames` grey pages of width x height (uncompressed, 8-bit), so the
+ * server can count its pages and read its image size.
+ */
+export function makeTiff(width = 8, height = 8, frames = 1) {
+  const entries = 9
+  const ifdSize = 2 + entries * 12 + 4
+  const pixels = width * height
+  const parts = [Buffer.from([0x49, 0x49, 0x2a, 0x00, 0x08, 0x00, 0x00, 0x00])]
+  let offset = 8
+  for (let frame = 0; frame < frames; frame++) {
+    const stripOffset = offset + ifdSize
+    const next = frame < frames - 1 ? stripOffset + pixels : 0
+    const ifd = Buffer.alloc(ifdSize)
+    ifd.writeUInt16LE(entries, 0)
+    const tags = [
+      [256, 3, width], // ImageWidth
+      [257, 3, height], // ImageLength
+      [258, 3, 8], // BitsPerSample
+      [259, 3, 1], // Compression: none
+      [262, 3, 1], // PhotometricInterpretation: black is zero
+      [273, 4, stripOffset], // StripOffsets
+      [277, 3, 1], // SamplesPerPixel
+      [278, 3, height], // RowsPerStrip
+      [279, 4, pixels], // StripByteCounts
+    ]
+    tags.forEach(([tag, type, value], index) => {
+      const at = 2 + index * 12
+      ifd.writeUInt16LE(tag, at)
+      ifd.writeUInt16LE(type, at + 2)
+      ifd.writeUInt32LE(1, at + 4)
+      if (type === 3) ifd.writeUInt16LE(value, at + 8)
+      else ifd.writeUInt32LE(value, at + 8)
+    })
+    ifd.writeUInt32LE(next, 2 + entries * 12)
+    parts.push(ifd, Buffer.alloc(pixels, 200))
+    offset = stripOffset + pixels
+  }
+  return Buffer.concat(parts)
+}
+
 /** Writes the test documents to a new temporary folder and returns its path. */
 export function makeTestFiles() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ocr-e2e-files-'))

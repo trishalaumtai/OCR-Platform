@@ -178,7 +178,7 @@ def _limit_mb(max_bytes: int) -> str:
     return f"{max_bytes / (1024 * 1024):g} MB"
 
 
-def _too_large(max_bytes: int) -> PlatformError:
+def too_large(max_bytes: int) -> PlatformError:
     return PlatformError(
         413, "file_too_large", f"The selected file exceeds the maximum allowed size of {_limit_mb(max_bytes)}."
     )
@@ -226,7 +226,7 @@ async def validate_upload(
     # Starlette knows the size once the multipart body is parsed (large uploads are spooled
     # to a temporary file, not RAM), so an oversized file is rejected without streaming it.
     if upload.size is not None and upload.size > max_bytes:
-        raise _too_large(max_bytes)
+        raise too_large(max_bytes)
 
     temp_path = store.new_temp_path()
     try:
@@ -288,7 +288,7 @@ async def _stream_to_store(upload: UploadFile, temp_path: Path, max_bytes: int) 
         while chunk := await upload.read(CHUNK_SIZE):
             facts.size += len(chunk)
             if facts.size > max_bytes:
-                raise _too_large(max_bytes)
+                raise too_large(max_bytes)
             facts.sha256.update(chunk)
             if len(facts.head) < 1024:
                 facts.head = (facts.head + chunk)[:1024]

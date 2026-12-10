@@ -106,36 +106,46 @@ OCR pages.
   `active_jobs` and `active_job_limit`. The UI shows these as the "N / M pages today" chip and the
   line under the Process button.
 
-## 4. Active-job caps
+## 4. Active-job caps and the queue
 
-- **Per user.** A user may have `OCR_MAX_ACTIVE_JOBS_PER_USER` jobs active at once. One more is
-  refused with `429 active_job_limit_exceeded` (details `limit` and `active`, `Retry-After: 15`).
-- **Global (optional).** `OCR_MAX_ACTIVE_JOBS_GLOBAL` caps active jobs across all users. Leave it
-  blank for no global cap. When full, the response is `429 service_busy` with `Retry-After: 30`.
-- **Slots.** A slot (`job_slots`) is taken in the same transaction as the quota charge. It is held
-  until the upstream job has **really** ended, not just until the browser stops waiting:
-  - Synchronous request that finished: the slot is released when the answer arrives.
-  - Background (202) job: the slot is released when the job is done or has failed. This is noticed
-    by the job poller, or by the user's own poll of `GET /api/ocr/jobs/{id}`.
-  - Browser closed, Cancel pressed, or the job deleted while it runs: the slot is **kept**, because
-    the GPU is still busy. For a deleted job the poller asks the service whether the job has ended,
-    and gives up after `OCR_SERVICE_JOB_TTL_SECONDS`.
-  - A request that timed out or was interrupted: the slot is kept until
-    `OCR_REQUEST_TIMEOUT + 60 s` after it started, because the service may still be working on it.
+Every accepted document is **queued** (`202`, status `queued`). The caps decide when it *starts*,
+not whether it is accepted. The dispatcher (`services/dispatcher.py`, see ARCHITECTURE §5.13) starts
+the oldest queued document whose owner is under the per-user cap, while the global cap has room.
+
+- **Per user.** At most `MAX_CONCURRENT_JOBS_PER_USER` (alias `OCR_MAX_ACTIVE_JOBS_PER_USER`,
+  default 2) of a user's documents run at once. The rest wait in the queue.
+- **Global.** `OCR_MAX_ACTIVE_JOBS_GLOBAL` (default 4) caps running documents across all users.
+  Blank means no global cap.
+- **Queue length.** `MAX_QUEUED_JOBS_PER_USER` (default 20) queued documents per user. One more is
+  refused with `429 queue_full`.
+- **Slots.** A slot (`job_slots`) is taken when the dispatcher starts a document, not at upload. It
+  is held until the upstream job has **really** ended, not just until the browser stops waiting:
+  - Finished or failed with a clear answer: released, and the dispatcher starts the next document.
+  - Background (service) job: released when the job is done or has failed. This is noticed by the
+    job poller, or by the user's own poll of `GET /api/ocr/jobs/{id}`.
+  - Deleted while it runs: **kept**, because the GPU is still busy. It still counts toward the
+    user's cap. For a service job the poller asks the service whether it has ended, and gives up
+    after `OCR_SERVICE_JOB_TTL_SECONDS`.
+  - Timed out, or interrupted by a backend restart: **kept** until `OCR_REQUEST_TIMEOUT + 60 s`
+    after it started, because the service may still be working on it. Such a slot counts toward
+    the **global** cap only, so the user's other documents can continue.
   - Restart: slots live in SQLite and are freed by the same rules as above.
 
 ## 5. Order of checks, and when pages come back
 
 For `POST /api/ocr/process` the checks run in this order:
 
+0. (middleware) declared size over the batch/file limit → `413`; more than
+   `MAX_CONCURRENT_UPLOADS` uploads at once from one session → `429 too_many_uploads`;
 1. signed in;
 2. IP rate limit;
 3. user rate limit;
 4. options valid;
 5. upload valid (type, size, signature);
 6. pages counted;
-7. one transaction: idempotency, quota, user cap, global cap, then charge, slot and job;
-8. only then is the request sent to the OCR client.
+7. one transaction: idempotency, batch limits, queue length, quota, then charge and job (`queued`);
+8. later, the dispatcher takes a slot within the caps and only then sends the document to the OCR
+   client.
 
 If any step before 8 refuses, nothing reaches the OCR client, and the uploaded file is removed when
 no job was created. The tests prove this with a counting fake client.
@@ -146,9 +156,11 @@ no job was created. The tests prove this with a counting fake client.
 | Never reached the service (connection refused, or live service not configured) | **refunded** | released |
 | Sent, then the service answered with an error | kept | released |
 | Sent, then the request timed out | kept | kept until the request limit (§4) |
-| Finished (synchronous) | kept | released |
+| Finished | kept | released |
 | Background job | kept | released when it ends |
+| Deleted while still queued | **refunded** | never taken |
 | Deleted or expired later | kept | (as above) |
+| Retried after a failure | not charged again (same job) | taken again when it restarts |
 
 **Idempotency.**
 - The frontend sends an `Idempotency-Key` header: 8–100 characters from `A–Z a–z 0–9 _ -`.
@@ -167,8 +179,10 @@ no job was created. The tests prove this with a counting fake client.
 | `OCR_USER_RATE_LIMIT_PER_MINUTE` | 10 | Documents per minute per user |
 | `OCR_IP_RATE_LIMIT_PER_MINUTE` | 30 | Documents per minute per client IP |
 | `OCR_DAILY_PAGE_QUOTA` | 100 | Pages per user per UTC day |
-| `OCR_MAX_ACTIVE_JOBS_PER_USER` | 2 | Simultaneous jobs per user |
-| `OCR_MAX_ACTIVE_JOBS_GLOBAL` | (blank) | Simultaneous jobs for everyone; blank = no cap |
+| `MAX_CONCURRENT_JOBS_PER_USER` (or `OCR_MAX_ACTIVE_JOBS_PER_USER`) | 2 | Documents running at once per user |
+| `OCR_MAX_ACTIVE_JOBS_GLOBAL` | 4 | Documents running at once for everyone; blank = no cap |
+| `MAX_QUEUED_JOBS_PER_USER` | 20 | Documents waiting per user |
+| `MAX_JOB_ATTEMPTS` | 3 | Tries per document (first run plus retries) |
 | `ASSISTANT_RATE_LIMIT_PER_MINUTE` | 20 | Assistant messages per minute per user |
 | `TRUSTED_PROXY_IPS` | (blank) | Reverse proxies whose `X-Forwarded-For` is believed |
 

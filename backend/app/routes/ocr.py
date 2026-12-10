@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-import asyncio
 import re
+import uuid
 from pathlib import Path as FsPath
 
 from fastapi import APIRouter, Depends, File, Form, Header, Path, Request, Response, UploadFile
@@ -14,6 +14,10 @@ from ..dependencies import get_accounts, get_file_store, get_ocr_client, get_own
 from ..errors import PlatformError
 from ..schemas.ocr_service import Engine, Mode
 from ..schemas.platform import (
+    BatchCounts,
+    BatchCreateRequest,
+    BatchDetail,
+    BatchSummary,
     ExpertOverrides,
     ExtractionGoal,
     MockScenario,
@@ -23,13 +27,14 @@ from ..schemas.platform import (
     ProcessingJobResponse,
     StoredDocument,
 )
-from ..services.document_processing import JOB_GONE, get_job_status, process_document
+from ..services.document_processing import JOB_GONE, build_job, get_job_status, queued_response
 from ..services.file_service import CANONICAL_MEDIA_TYPES, SUPPORTED_EXTENSIONS, validate_upload
 from ..services.media import FILENAME_PATTERN, JOB_ID_PATTERN
 from ..services.identity import owner_of
 from ..services.limits import admit_ocr_submission, limits_from, refusal
 from ..services.mock_ocr import scenario_catalogue
-from ..services.page_count import count_pages
+from ..services.job_poller import UNCERTAIN_FAILURES
+from ..services.page_count import inspect_document
 from ..services.ocr_client import OcrClient
 from ..services.processing_policy import DEFAULT_GOAL, goal_catalogue
 from ..storage.accounts import AccountStore
@@ -39,21 +44,19 @@ from ..storage.files import FileStore
 router = APIRouter(prefix="/ocr", tags=["ocr"])
 
 _ERROR_RESPONSES = {
-    413: {"description": "File larger than MAX_UPLOAD_MB"},
-    422: {
-        "description": "Unsupported, empty, mislabelled or damaged file, invalid option, "
-        "or expert options / mock scenario while they are not available"
-    },
-    202: {"model": ProcessingJobResponse, "description": "Long document: processing continues in the background; poll poll_url"},
-    502: {"description": "The OCR service failed (or a simulated failure in mock mode)"},
+    202: {"model": ProcessingJobResponse, "description": "Accepted and queued: poll poll_url for the result"},
     401: {"description": "Not signed in (auth_required)"},
     403: {"description": "Account disabled, or a request from a page that is not allowed"},
-    429: {
-        "description": "ip_rate_limited, user_rate_limited, daily_page_quota_exceeded, "
-        "active_job_limit_exceeded or service_busy (with Retry-After and details)"
+    404: {"description": "batch_id names no batch of this user (batch_not_found)"},
+    413: {"description": "File larger than MAX_FILE_SIZE_MB (file_too_large)"},
+    422: {
+        "description": "Unsupported, empty, mislabelled or damaged file, too_many_pages, image_too_large, "
+        "batch_limit_exceeded, invalid option, or expert options / mock scenario while they are not available"
     },
-    503: {"description": "Live mode without OCR_SERVICE_URL, or the service is unreachable"},
-    504: {"description": "The OCR service timed out"},
+    429: {
+        "description": "too_many_uploads, ip_rate_limited, user_rate_limited, daily_page_quota_exceeded or "
+        "queue_full (with Retry-After and details)"
+    },
 }
 
 
@@ -92,18 +95,29 @@ async def ocr_options(settings: Settings = Depends(get_settings)) -> OcrCapabili
         mock_scenarios=scenario_catalogue() if settings.mock_scenarios_enabled else [],
         processing_timeout_seconds=settings.ocr_request_timeout,
         retention_hours=settings.retention_hours,
+        max_pages_per_document=settings.max_pages_per_document,
+        max_image_megapixels=settings.max_image_megapixels,
+        max_files_per_batch=settings.max_files_per_batch,
+        max_batch_size_mb=settings.max_batch_size_mb,
+        max_batch_pages=settings.max_batch_pages,
+        max_concurrent_uploads=settings.max_concurrent_uploads,
+        max_job_attempts=settings.max_job_attempts,
     )
 
 
 @router.post(
     "/process",
-    response_model=ProcessDocumentResponse | ProcessingJobResponse,
+    status_code=202,
+    response_model=ProcessingJobResponse | ProcessDocumentResponse,
     responses=_ERROR_RESPONSES,
-    summary="Process one document",
+    summary="Upload one document (it is queued for OCR)",
 )
 async def process(
     document: UploadFile = File(..., description="PDF, JPG/JPEG, PNG, BMP, TIF/TIFF or WebP"),
     goal: ExtractionGoal = Form(DEFAULT_GOAL, description="What the client wants from the document"),
+    batch_id: str | None = Form(
+        None, pattern=JOB_ID, description="Add the document to this batch (its goal is used, not ``goal``)"
+    ),
     mock_scenario: MockScenario | None = Form(
         None, description="Development only (mock mode + APP_ENV=development): which predefined result to return"
     ),
@@ -125,26 +139,36 @@ async def process(
     accounts: AccountStore = Depends(get_accounts),
     user: dict = Depends(get_user),
     response: Response = None,  # type: ignore[assignment]  (injected by FastAPI)
-) -> ProcessDocumentResponse | ProcessingJobResponse:
-    """Validate the options, then the upload, decide the OCR options from the goal, and run the OCR
-    integration layer.
+) -> ProcessingJobResponse | ProcessDocumentResponse:
+    """Validate the options and the upload, then queue the document and answer **202** at once with
+    a job to poll (``GET /api/ocr/jobs/{job_id}``). OCR happens later, in the background: the
+    dispatcher (services/dispatcher.py) starts queued documents while the user and the platform are
+    under their concurrency limits. Uploading never waits for OCR.
 
     Order matters: option problems are cheap to detect and are reported before the (possibly large)
-    upload is read, and nothing reaches the OCR client until both are valid. The upload is streamed
-    to DATA_DIR while it is validated and kept (with the job) until it expires or is deleted.
+    upload is read. The upload is streamed to DATA_DIR while it is validated (size, type, magic
+    bytes), then its pages and image size are read from the file headers (no page is rendered), and
+    only then is it queued. It is kept (with the job) until it expires or is deleted.
 
-    In mock mode the response is a predefined sample (``simulated: true``), not a recognition of this file.
-    Long documents answer HTTP 202 with a job to poll (``GET /api/ocr/jobs/{job_id}``).
+    A repeated request with the same Idempotency-Key returns the first job (200 if it has finished,
+    202 otherwise) and is not charged again.
 
-    Access control (docs/ACCESS_CONTROL.md), in this order, all before the OCR client is called:
-    signed-in user (dependency) -> per-IP and per-user rate limits -> options and file checks ->
-    page count read from the file -> one transaction that checks the daily page quota and the
-    active-job caps, charges the pages, takes a slot and stores the job.
+    Access control (docs/ACCESS_CONTROL.md), in this order, all before anything is queued:
+    simultaneous uploads and declared size (UploadGate, before the body is read) -> signed-in user
+    -> per-IP and per-user rate limits -> options and file checks -> page count and image size ->
+    one transaction that checks the daily page quota, the user's queue length and the batch limits,
+    charges the pages and stores the queued job.
     """
     owner = owner_of(user)
     # 0. Rate limits: cheap, and before the upload is read.
     await admit_ocr_submission(request, user, accounts, settings)
     # 1. Options. Enum values (goal, mode, engine, mock_scenario) were already checked by FastAPI.
+    if batch_id is not None:
+        batch = await store.get_batch(batch_id, owner=owner)
+        if batch is None:
+            raise PlatformError(404, "batch_not_found", BATCH_GONE)
+        goal = ExtractionGoal(batch["goal"])  # one goal for the whole batch
+        mock_scenario = MockScenario(batch["mock_scenario"]) if batch.get("mock_scenario") else mock_scenario
     overrides = ExpertOverrides(
         mode=mode, engine=engine, describe_pictures=describe_pictures, include_crops=include_crops
     )
@@ -154,6 +178,44 @@ async def process(
             "expert_options_disabled",
             "Advanced OCR settings are disabled on this server. Choose a goal instead, or set EXPERT_MODE=true on the backend.",
         )
+    _check_mock_scenario(mock_scenario, settings)
+    # 2. The file itself: streamed to disk, validated on the way in.
+    validated = await validate_upload(document, settings.max_upload_bytes, file_store)
+    stored_as = FsPath(validated.storage_path).relative_to(file_store.root).as_posix()
+    try:
+        # 3. Pages and image size, read by the server from the file (never taken from the browser).
+        pages = await inspect_document(
+            validated.storage_path,
+            validated.detected_format,
+            max_pages=settings.max_pages_per_document,
+            max_megapixels=settings.max_image_megapixels,
+        )
+        job = build_job(
+            store, ocr_client, validated, goal, owner,
+            user_id=user["id"], stored_as=stored_as, pages=pages, batch_id=batch_id,
+            overrides=overrides, mock_scenario=mock_scenario,
+        )
+        # 4. Quota, queue and batch limits, the charge and the queued job: one transaction.
+        outcome = await accounts.reserve(
+            user_id=user["id"], owner=owner, pages=pages, limits=limits_from(settings),
+            job_document=job, idem_key=idempotency_key,
+        )
+    except BaseException:
+        file_store.unlink(stored_as)  # refused before a job existed: keep nothing
+        raise
+    if outcome.status != "reserved":
+        file_store.unlink(stored_as)
+        if outcome.status == "existing":  # the first submission's job and file are the ones kept
+            existing = await get_job_status(ocr_client, store, outcome.job_id, owner=owner)
+            if isinstance(existing, ProcessDocumentResponse):
+                response.status_code = 200
+            return existing
+        raise refusal(outcome, pages, accounts, settings)
+    request.app.state.dispatcher.notify()
+    return queued_response(job).model_copy(update={"batch_id": batch_id})
+
+
+def _check_mock_scenario(mock_scenario: MockScenario | None, settings: Settings) -> None:
     if mock_scenario is not None and not settings.mock_scenarios_enabled:
         raise PlatformError(
             422,
@@ -161,83 +223,42 @@ async def process(
             "Mock scenarios are a development tool and are not available on this server "
             "(they need OCR_MOCK_MODE=true and APP_ENV=development).",
         )
-    # 2. The file itself: streamed to disk, validated on the way in.
-    validated = await validate_upload(document, settings.max_upload_bytes, file_store)
-    stored_as = FsPath(validated.storage_path).relative_to(file_store.root).as_posix()
-    reserved: list[str] = []
-    try:
-        # 3. What it will cost, counted by the server (never taken from the browser).
-        pages = await count_pages(validated.storage_path, validated.detected_format)
 
-        async def reserve(job: dict) -> None:
-            job["pages"] = pages
-            outcome = await accounts.reserve(
-                user_id=user["id"], owner=owner, pages=pages, limits=limits_from(settings),
-                job_document=job, idem_key=idempotency_key,
-            )
-            if outcome.status == "existing":
-                raise _SameRequest(outcome.job_id)
-            if outcome.status != "reserved":
-                raise refusal(outcome, pages, accounts, settings)
-            reserved.append(job["id"])
 
-        # 4. OCR (mock or live, chosen at startup). Nothing reaches the client unless reserve() succeeded.
-        outcome = await process_document(
-            ocr_client, validated, goal, store, owner,
-            stored_as=stored_as, overrides=overrides, mock_scenario=mock_scenario,
-            reserve=reserve, on_service_job=accounts.set_slot_service_job,
-        )
-    except _SameRequest as same:
-        file_store.unlink(stored_as)  # the first submission's file is the one kept
-        outcome = await get_job_status(ocr_client, store, same.job_id, owner=owner)
-    except PlatformError as error:
-        if not reserved:
-            file_store.unlink(stored_as)  # refused before a job existed: keep nothing
-        elif error.not_dispatched:
-            await accounts.refund(reserved[0])  # the OCR service never got it: pages and slot back
-        elif error.code != "ocr_service_timeout":
-            # The service answered (or the job is gone): it is not running for this request any more.
-            # After a timeout it may still be working, so the slot stays taken until the job poller
-            # frees it (OCR_REQUEST_TIMEOUT + 60 s after the job started).
-            await accounts.release(reserved[0])
-        raise
-    except asyncio.CancelledError:
-        raise  # the request was abandoned mid-call: the service may still be working; the poller frees the slot
-    except Exception:
-        if reserved:
-            await accounts.release(reserved[0])
-        else:
-            file_store.unlink(stored_as)
-        raise
-    else:
-        if reserved and isinstance(outcome, ProcessDocumentResponse):
-            await accounts.release(reserved[0])  # finished: the slot is free again
-    if isinstance(outcome, ProcessingJobResponse):
-        response.status_code = 202
-    return outcome
+def _stored_document(job: dict, settings: Settings) -> StoredDocument:
+    error = job.get("error") or {}
+    attempts = job.get("attempts", 0)
+    return StoredDocument(
+        job_id=job["id"],
+        filename=job["file"]["name"],
+        detected_format=job["file"]["detected_format"],
+        size_bytes=job["file"]["size_bytes"],
+        goal=job["goal"],
+        status=job["status"],
+        simulated=job["simulated"],
+        created_at=job["created_at"],
+        expires_at=job["expires_at"],
+        pages=job.get("pages"),
+        batch_id=job.get("batch_id"),
+        started_at=job.get("started_at"),
+        completed_at=job.get("completed_at"),
+        attempts=attempts,
+        error_code=error.get("code") if job["status"] == "failed" else None,
+        retryable=job["status"] == "failed"
+        and attempts < settings.max_job_attempts
+        and bool(job["file"].get("stored_as")),
+    )
 
 
 @router.get("/jobs", response_model=list[StoredDocument], summary="My documents")
 async def list_jobs(
+    settings: Settings = Depends(get_settings),
     store: DocumentStore = Depends(get_store),
     owner: str = Depends(get_owner),
 ) -> list[StoredDocument]:
-    """This browser's stored documents, newest first (results not included). Each is deleted
+    """The user's stored documents, newest first (results not included). Each is deleted
     automatically at ``expires_at``."""
-    return [
-        StoredDocument(
-            job_id=job["id"],
-            filename=job["file"]["name"],
-            detected_format=job["file"]["detected_format"],
-            size_bytes=job["file"]["size_bytes"],
-            goal=job["goal"],
-            status=job["status"],
-            simulated=job["simulated"],
-            created_at=job["created_at"],
-            expires_at=job["expires_at"],
-        )
-        for job in await store.list_jobs(owner)
-    ]
+    return [_stored_document(job, settings) for job in await store.list_jobs(owner)]
 
 
 @router.get(
@@ -256,6 +277,7 @@ async def job_status(
     store: DocumentStore = Depends(get_store),
     accounts: AccountStore = Depends(get_accounts),
     owner: str = Depends(get_owner),
+    request: Request = None,  # type: ignore[assignment]
     response: Response = None,  # type: ignore[assignment]
 ) -> ProcessDocumentResponse | ProcessingJobResponse:
     """200 with the finished result (and saved corrections), 202 while the job is queued or
@@ -264,10 +286,12 @@ async def job_status(
     try:
         outcome = await get_job_status(ocr_client, store, job_id, owner=owner)
     finally:
-        # Free the job's slot as soon as the job is known to have ended (the poller also does this).
+        # Free the job's slot as soon as the job is known to have ended (the poller also does this),
+        # unless the service may still be working on it (after a timeout or a restart).
         stored = await store.get_job(job_id, owner=owner)
-        if stored is not None and stored["status"] != "processing":
-            await accounts.release(job_id)
+        if stored is not None and stored["status"] in ("done", "failed"):
+            if (stored.get("error") or {}).get("code") not in UNCERTAIN_FAILURES and await accounts.release(job_id):
+                request.app.state.dispatcher.notify()
     if isinstance(outcome, ProcessingJobResponse):
         response.status_code = 202
     return outcome
@@ -285,18 +309,192 @@ async def delete_job(
     job_id: str = Path(pattern=JOB_ID),
     store: DocumentStore = Depends(get_store),
     file_store: FileStore = Depends(get_file_store),
+    accounts: AccountStore = Depends(get_accounts),
     owner: str = Depends(get_owner),
 ) -> DeletedJobResponse:
     """Delete the user's job now: its document (result and corrections included) and its stored
-    file. Nothing is kept for later recovery. Deleting another user's job answers 404."""
+    file. Nothing is kept for later recovery. Deleting another user's job answers 404. A document
+    still waiting in the queue never reached the OCR service, so its pages are given back."""
     deleted = await store.delete_job(job_id, owner=owner)
     if deleted is None:
         # Already deleted, unknown, or someone else's job: never say which.
         raise PlatformError(404, "job_not_found", JOB_GONE)
+    await _forget(deleted, file_store, accounts)
+    return DeletedJobResponse(status="deleted", job_id=job_id)
+
+
+async def _forget(deleted: dict, file_store: FileStore, accounts: AccountStore) -> None:
+    """After a job was deleted: remove its file; refund it if it had not been sent yet."""
     stored_as = (deleted.get("file") or {}).get("stored_as")
     if stored_as:
         file_store.unlink(stored_as)
-    return DeletedJobResponse(status="deleted", job_id=job_id)
+    if deleted.get("status") == "queued":
+        await accounts.refund(deleted["id"])
+
+
+@router.post(
+    "/jobs/{job_id}/retry",
+    status_code=202,
+    response_model=ProcessingJobResponse,
+    responses={
+        404: {"description": "Unknown, expired or deleted job, or not this user's"},
+        409: {"description": "not_retryable (it has not failed) or retry_limit_reached"},
+        429: {"description": "retry_too_soon (the service may still be working), queue_full or daily_page_quota_exceeded"},
+    },
+    summary="Try a failed document again",
+)
+async def retry_job(
+    job_id: str = Path(pattern=JOB_ID),
+    request: Request = None,  # type: ignore[assignment]
+    settings: Settings = Depends(get_settings),
+    store: DocumentStore = Depends(get_store),
+    accounts: AccountStore = Depends(get_accounts),
+    user: dict = Depends(get_user),
+) -> ProcessingJobResponse:
+    """Put a failed document back in the queue, with the same file and options. Its pages are not
+    charged again (unless they were given back because the OCR service never got it). At most
+    MAX_JOB_ATTEMPTS tries in total; repeating the call while it is queued answers 409."""
+    owner = owner_of(user)
+    job = await store.get_job(job_id, owner=owner)
+    if job is None:
+        raise PlatformError(404, "job_not_found", JOB_GONE)
+    outcome = await accounts.retry(job_id=job_id, user_id=user["id"], owner=owner, limits=limits_from(settings))
+    if outcome.status != "reserved":
+        raise refusal(outcome, job.get("pages") or 1, accounts, settings)
+    request.app.state.dispatcher.notify()
+    return queued_response(job).model_copy(update={"batch_id": job.get("batch_id")})
+
+
+# ── batches ───────────────────────────────────────────────────────────────────
+
+BATCH_GONE = "This batch no longer exists (it was deleted, or it expired)."
+
+
+@router.post("/batches", status_code=201, response_model=BatchSummary, summary="Start a batch")
+async def create_batch(
+    body: BatchCreateRequest,
+    settings: Settings = Depends(get_settings),
+    ocr_client: OcrClient = Depends(get_ocr_client),
+    store: DocumentStore = Depends(get_store),
+    user: dict = Depends(get_user),
+) -> BatchSummary:
+    """A batch groups up to MAX_FILES_PER_BATCH documents that share one goal. Upload each file
+    with ``POST /api/ocr/process`` and ``batch_id``; follow progress with ``GET /api/ocr/batches/{id}``."""
+    _check_mock_scenario(body.mock_scenario, settings)
+    if body.planned_documents > settings.max_files_per_batch:
+        raise PlatformError(
+            422,
+            "batch_limit_exceeded",
+            f"A batch may have at most {settings.max_files_per_batch} documents.",
+            details={"limit": settings.max_files_per_batch, "unit": "documents", "current": body.planned_documents,
+                     "kind": "batch_files"},
+        )
+    batch = store.new_batch(
+        uuid.uuid4().hex,
+        owner=owner_of(user),
+        user_id=user["id"],
+        goal=body.goal.value,
+        planned_documents=body.planned_documents,
+        uploads_finished=False,
+        mock_scenario=body.mock_scenario.value if body.mock_scenario and ocr_client.source == "mock" else None,
+        simulated=ocr_client.source == "mock",
+    )
+    await store.create_batch(batch)
+    return _batch_summary(batch, [])
+
+
+@router.get("/batches", response_model=list[BatchSummary], summary="My batches")
+async def list_batches(
+    store: DocumentStore = Depends(get_store),
+    owner: str = Depends(get_owner),
+) -> list[BatchSummary]:
+    return [
+        _batch_summary(batch, await store.batch_jobs(batch["id"], owner=owner))
+        for batch in await store.list_batches(owner)
+    ]
+
+
+@router.get(
+    "/batches/{batch_id}",
+    response_model=BatchDetail,
+    responses={404: {"description": "Unknown, expired or deleted batch, or not this user's"}},
+    summary="A batch's progress and documents",
+)
+async def get_batch(
+    batch_id: str = Path(pattern=JOB_ID),
+    settings: Settings = Depends(get_settings),
+    store: DocumentStore = Depends(get_store),
+    owner: str = Depends(get_owner),
+) -> BatchDetail:
+    """Counts by status and every document (no results: open a finished one with
+    ``GET /api/ocr/jobs/{job_id}``). Cheap enough to poll every few seconds."""
+    batch = await store.get_batch(batch_id, owner=owner)
+    if batch is None:
+        raise PlatformError(404, "batch_not_found", BATCH_GONE)
+    jobs = await store.batch_jobs(batch_id, owner=owner)
+    return BatchDetail(
+        **_batch_summary(batch, jobs).model_dump(), items=[_stored_document(job, settings) for job in jobs]
+    )
+
+
+@router.post(
+    "/batches/{batch_id}/uploads-finished",
+    response_model=BatchSummary,
+    responses={404: {"description": "Unknown, expired or deleted batch, or not this user's"}},
+    summary="Say that no more files will be added",
+)
+async def finish_batch_uploads(
+    batch_id: str = Path(pattern=JOB_ID),
+    store: DocumentStore = Depends(get_store),
+    owner: str = Depends(get_owner),
+) -> BatchSummary:
+    """The browser calls this after its last upload (some files may have been refused), so the
+    batch counts as finished once the documents it really has are done."""
+    batch = await store.finish_batch_uploads(batch_id, owner=owner)
+    if batch is None:
+        raise PlatformError(404, "batch_not_found", BATCH_GONE)
+    return _batch_summary(batch, await store.batch_jobs(batch_id, owner=owner))
+
+
+@router.delete(
+    "/batches/{batch_id}",
+    response_model=DeletedJobResponse,
+    responses={404: {"description": "Unknown, expired or already deleted batch, or not this user's"}},
+    summary="Delete a batch and all its documents",
+)
+async def delete_batch(
+    batch_id: str = Path(pattern=JOB_ID),
+    store: DocumentStore = Depends(get_store),
+    file_store: FileStore = Depends(get_file_store),
+    accounts: AccountStore = Depends(get_accounts),
+    owner: str = Depends(get_owner),
+) -> DeletedJobResponse:
+    deleted = await store.delete_batch(batch_id, owner=owner)
+    if deleted is None:
+        raise PlatformError(404, "batch_not_found", BATCH_GONE)
+    for job in deleted:
+        await _forget(job, file_store, accounts)
+    return DeletedJobResponse(status="deleted", job_id=batch_id)
+
+
+def _batch_summary(batch: dict, jobs: list[dict]) -> BatchSummary:
+    counts = BatchCounts()
+    for job in jobs:
+        setattr(counts, job["status"], getattr(counts, job["status"]) + 1)
+    expected = len(jobs) if batch.get("uploads_finished") else max(batch["planned_documents"], len(jobs))
+    return BatchSummary(
+        batch_id=batch["id"],
+        goal=batch["goal"],
+        planned_documents=batch["planned_documents"],
+        documents=len(jobs),
+        pages=sum(job.get("pages") or 0 for job in jobs),
+        size_bytes=sum(job["file"]["size_bytes"] for job in jobs),
+        counts=counts,
+        finished=counts.done + counts.failed >= expected,
+        simulated=batch.get("simulated", False),
+        created_at=batch["created_at"],
+        expires_at=batch["expires_at"],
+    )
 
 
 @router.get(
