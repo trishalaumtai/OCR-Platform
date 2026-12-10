@@ -110,13 +110,32 @@ cd backend
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt     # Windows: .venv\Scripts\pip install -r requirements.txt
 cp .env.example .env                          # optional: every setting has a safe default
-.venv/bin/python -m scripts.users create yourname   # an account to sign in with (asks for a password)
 .venv/bin/uvicorn app.main:app --reload --port 8000 --no-proxy-headers
 ```
 
+### Create your account (needed to sign in)
+
+There is no sign-up page. Create an account on the server, once per user:
+
+```bash
+cd backend
+.venv/bin/python -m scripts.users create trisha      # "trisha" is the username: choose any
+```
+
+- The word after `create` **is your username**: 3–64 characters, letters, digits and `. _ @ -`
+  (not case-sensitive).
+- You are then asked for a password **twice** ("Password:" and "Repeat password:"). Nothing appears
+  while you type; that is normal. It must be **at least 10 characters**, and both entries must match.
+- Success prints `Created trisha.` If you see an error instead (password too short, passwords did
+  not match, username already exists), no account was made: run the command again.
+- Check which accounts exist: `.venv/bin/python -m scripts.users list`.
+- Forgot the password: `.venv/bin/python -m scripts.users set-password trisha`. Also `disable` and
+  `enable`.
+
+Then sign in on the website with that username and password.
+
 Everything except the health check and the upload options needs a signed-in account, and each
-account has rate limits, a daily page quota and a cap on simultaneous jobs. There is no public
-sign-up: accounts are created with `scripts.users` (also `set-password`, `disable`, `enable`, `list`).
+account has rate limits, a daily page quota and a cap on simultaneous jobs.
 `--no-proxy-headers` keeps uvicorn from trusting forged `X-Forwarded-For` headers. Details and the
 settings: [docs/ACCESS_CONTROL.md](docs/ACCESS_CONTROL.md).
 
@@ -228,7 +247,7 @@ image clean-up) and the same original bytes are what gets sent for processing.
 
 ## Trying mock OCR processing
 
-1. Start the backend and the frontend, and create an account (see above).
+1. Start the backend and the frontend, and create an account (see "Create your account" above).
 2. Open <http://localhost:5173> and sign in. The header shows how many pages you have used today
    (for example **3 / 100 pages today**) and a **Sign out** button. The header should show **Backend connected** and **Mock mode · simulated OCR**.
 3. Drag in (or browse for) a document. Use a synthetic or non-sensitive file. The file card shows its
