@@ -7,9 +7,10 @@ already run MAX_CONCURRENT_JOBS_PER_USER documents, nothing while OCR_MAX_ACTIVE
 total) and runs it as its own task (``document_processing.run_job``). When a run ends its slot is
 settled and the dispatcher looks again, so the next queued document starts automatically.
 
-Why this is safe without Redis or Celery: every state change is one SQLite transaction (claim,
-complete, fail, release), the queue *is* the documents table, and the platform runs as one process
-(``ProcessLock``), so nothing can be claimed twice. After a restart, queued jobs simply start again;
+Why this is safe without Redis or Celery: every state change is one PostgreSQL transaction (claim,
+complete, fail, release; claiming holds the ``dispatcher`` advisory lock), the queue *is* the
+documents table, and the platform runs as one process (``ProcessLock``), so nothing can be claimed
+twice. After a restart, queued jobs simply start again;
 a job that was being sent when the process died is failed, never re-sent blindly
 (``DocumentStore.fail_interrupted``): the user can retry it, which reuses its page charge.
 
@@ -32,6 +33,7 @@ from typing import AsyncIterator
 
 from ..config import Settings
 from ..storage.accounts import AccountStore
+from ..storage.connections import Database
 from ..storage.documents import DocumentStore
 from ..storage.files import FileStore
 from .document_processing import run_job
@@ -141,15 +143,22 @@ class Dispatcher:
 
 
 class ProcessLock:
-    """Refuse to start a second backend process on the same DATA_DIR.
+    """Refuse to start a second backend process on the same DATA_DIR or the same database.
 
     The dispatcher and the job slots assume one process (uvicorn with one worker); a second one
-    would dispatch the same queue twice. ``flock`` is released by the OS when the process exits,
-    even after a crash, so a stale lock never blocks a restart."""
+    would dispatch the same queue twice, and its sweeper would treat the other's files as orphans.
+    Two locks, both released automatically when the process dies (even after a crash), so a stale
+    lock never blocks a restart:
 
-    def __init__(self, data_dir: Path) -> None:
+    - ``flock`` on ``DATA_DIR/.backend.lock`` (the uploaded files);
+    - a PostgreSQL session advisory lock, held on its own connection for the app's lifetime (the
+      queue and accounting), keyed by the schema."""
+
+    def __init__(self, data_dir: Path, database: Database | None = None) -> None:
         self.path = Path(data_dir) / ".backend.lock"
         self._fd: int | None = None
+        self._database = database
+        self._connection = None
 
     def acquire(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -163,8 +172,23 @@ class ProcessLock:
                 "worker (no --workers), or give each process its own DATA_DIR."
             ) from None
         self._fd = fd
+        if self._database is not None:
+            connection = self._database.connect_unpooled(autocommit=True)
+            key = f"ocr-platform:backend:{self._database.schema}"
+            locked = connection.execute("SELECT pg_try_advisory_lock(hashtextextended(%s, 0))", (key,)).fetchone()[0]
+            if not locked:
+                connection.close()
+                self.release()
+                raise RuntimeError(
+                    "Another backend process is already using this database. Run uvicorn with a single "
+                    "worker (no --workers); several backends cannot share one queue."
+                )
+            self._connection = connection
 
     def release(self) -> None:
+        if self._connection is not None:
+            self._connection.close()  # ends the session, which releases the advisory lock
+            self._connection = None
         if self._fd is not None:
             fcntl.flock(self._fd, fcntl.LOCK_UN)
             os.close(self._fd)

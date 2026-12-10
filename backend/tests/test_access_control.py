@@ -8,8 +8,6 @@ from __future__ import annotations
 
 import asyncio
 import io
-import json
-import sqlite3
 import struct
 import threading
 import uuid
@@ -27,7 +25,7 @@ from app.services.mock_ocr import MockOcrClient
 from app.services.retention import RetentionSweeper
 from app.storage.accounts import Limits
 
-from .conftest import SAMPLE_BYTES, TEST_PASSWORD, UserClient, create_user, follow, make_image, make_pdf, make_settings
+from .conftest import SAMPLE_BYTES, TEST_PASSWORD, UserClient, create_user, follow, make_image, make_pdf, make_settings, run_sql
 
 
 def run(coroutine):
@@ -160,9 +158,8 @@ def test_sign_in_sets_an_http_only_session_cookie_and_stores_only_hashes():
         assert "samesite=lax" in cookie.lower()
         assert browser.get("/api/auth/me").json()["username"] == username
         token = browser.cookies[SESSION_COOKIE]
-    with sqlite3.connect(app.state.accounts.path) as db:
-        (password_hash,) = db.execute("SELECT password_hash FROM users").fetchone()
-        stored_tokens = [row[0] for row in db.execute("SELECT token_hash FROM sessions")]
+    password_hash = run_sql(app, "SELECT password_hash FROM users")[0]["password_hash"]
+    stored_tokens = [row["token_hash"] for row in run_sql(app, "SELECT token_hash FROM sessions")]
     assert password_hash.startswith("$argon2id$") and TEST_PASSWORD not in password_hash
     assert token not in stored_tokens and len(stored_tokens) == 1
 
@@ -458,8 +455,7 @@ def wait_until(condition, timeout=5.0):
 
 
 def statuses(app) -> list[str]:
-    with sqlite3.connect(app.state.store.path) as db:
-        return sorted(row[0] for row in db.execute("SELECT json_extract(body, '$.status') FROM documents"))
+    return sorted(row["status"] for row in run_sql(app, "SELECT body->>'status' AS status FROM documents"))
 
 
 def upload_raw(browser, **form):
@@ -644,8 +640,7 @@ def test_two_requests_cannot_both_take_the_last_pages():
         user = f"racer-{_}"
         outcomes = _race(app.state.accounts, app.state.store, [(user, 6, Limits(10, 10, None))] * 2)
         assert outcomes == ["quota", "reserved"]
-        with sqlite3.connect(app.state.accounts.path) as db:
-            assert db.execute("SELECT SUM(pages) FROM page_charges WHERE user_id = ?", (user,)).fetchone()[0] == 6
+        assert run_sql(app, "SELECT SUM(pages) AS n FROM page_charges WHERE user_id = %s", (user,))[0]["n"] == 6
 
 
 def test_two_dispatch_rounds_cannot_both_take_the_last_slot():
@@ -688,6 +683,5 @@ def test_job_documents_record_their_page_cost():
     app, _, _, _ = build()
     with UserClient(app) as browser:
         job = submit(browser, make_pdf(3)).json()
-    with sqlite3.connect(app.state.store.path) as db:
-        (body,) = db.execute("SELECT body FROM documents WHERE id = ?", (job["job_id"],)).fetchone()
-    assert json.loads(body)["pages"] == 3
+    (row,) = run_sql(app, "SELECT body FROM documents WHERE id = %s", (job["job_id"],))
+    assert row["body"]["pages"] == 3

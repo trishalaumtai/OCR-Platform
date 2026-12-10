@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import hashlib
 import io
 import itertools
+import os
 import shutil
 import tempfile
 import uuid
@@ -51,12 +53,61 @@ SAMPLE_BYTES = {
     "webp": make_image("webp"),
 }
 
-# Every test app gets its own throwaway folder in here (SQLite document store + stored files),
-# so tests stay isolated and never touch the real backend/data.
+# Every test app gets its own throwaway folder in here (stored files), so tests stay isolated and
+# never touch the real backend/data.
 TEST_DATA_DIR = Path(tempfile.gettempdir()) / "ocr-platform-test-data"
+
+# The tests' PostgreSQL database (never the app's real one). Every data folder gets its own schema
+# in it (``schema_for``), so a test that "restarts" the backend on the same data folder finds its
+# rows again, while other tests never see them. All test schemas are dropped at the end.
+TEST_DATABASE_URL = os.environ.get(
+    "TEST_DATABASE_URL", "postgresql://ocr_platform@localhost:5432/ocr_platform_test"
+)
+TEST_SCHEMA_PREFIX = "t_"
+
+
+def schema_for(data_dir: Path) -> str:
+    return TEST_SCHEMA_PREFIX + hashlib.sha1(str(data_dir).encode()).hexdigest()[:20]
+
+
+def run_sql(target, query: str, params: tuple = ()) -> list[dict]:  # noqa: ANN001
+    """Run SQL directly on a test app's database (``target``: an app or its Settings), for tests
+    that change the stored state behind the app's back (e.g. "make it expire")."""
+    settings = target if isinstance(target, Settings) else target.state.settings
+    import psycopg
+    from psycopg import sql
+    from psycopg.rows import dict_row
+
+    with psycopg.connect(settings.database_url, row_factory=dict_row) as connection:
+        connection.execute(sql.SQL("SET search_path TO {}").format(sql.Identifier(settings.database_schema)))
+        cursor = connection.execute(query, params)
+        return cursor.fetchall() if cursor.description else []
+
+
+def _drop_test_schemas() -> None:
+    import psycopg
+    from psycopg import sql
+
+    try:
+        with psycopg.connect(TEST_DATABASE_URL, autocommit=True) as connection:
+            names = [row[0] for row in connection.execute(
+                "SELECT nspname FROM pg_namespace WHERE nspname LIKE %s", (TEST_SCHEMA_PREFIX.replace("_", "\\_") + "%",)
+            )]
+            for name in names:
+                connection.execute(sql.SQL("DROP SCHEMA IF EXISTS {} CASCADE").format(sql.Identifier(name)))
+    except psycopg.OperationalError:
+        pass
+
+
+def pytest_sessionstart(session):  # noqa: ANN001
+    _drop_test_schemas()  # left over from an interrupted run
 
 
 def pytest_sessionfinish(session, exitstatus):  # noqa: ANN001
+    from app.storage.connections import close_all_databases
+
+    close_all_databases()
+    _drop_test_schemas()
     shutil.rmtree(TEST_DATA_DIR, ignore_errors=True)
 
 
@@ -68,8 +119,11 @@ def make_settings(**overrides) -> Settings:
     Limits are generous here so unrelated tests never hit them; tests/test_access_control.py sets
     small ones on purpose.
     """
-    data_dir = TEST_DATA_DIR / uuid.uuid4().hex
+    data_dir = Path(overrides.pop("data_dir", None) or TEST_DATA_DIR / uuid.uuid4().hex)
     values = {
+        "database_url": TEST_DATABASE_URL,
+        "database_schema": schema_for(data_dir),
+        "database_pool_size": 4,
         "ocr_mock_mode": True,
         "ocr_mock_delay_seconds": 0,
         "data_dir": data_dir,
@@ -158,6 +212,16 @@ class UserClient(TestClient):
 def client() -> TestClient:
     with UserClient(create_app(make_settings())) as test_client:
         yield test_client
+
+
+@pytest.fixture(autouse=True)
+def close_databases():
+    """Close every connection pool a test opened (apps that were never shut down included), so
+    the test database never runs out of connections."""
+    yield
+    from app.storage.connections import close_all_databases
+
+    close_all_databases()
 
 
 @pytest.fixture(autouse=True)

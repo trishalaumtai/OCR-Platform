@@ -1196,3 +1196,33 @@ Audit first, then only the gaps. Full description: [PRIVACY_AND_SECURITY.md](PRI
   throughout. Details: [PERFORMANCE.md](PERFORMANCE.md). Real OCR not measured.
 - **Tests:** backend **362 passed** (28 new on the queue and batches); frontend unit **198 passed**;
   walkthroughs **252/252** in one run against a production build (new `batches` suite, 35 checks).
+
+## Week 2: SQLite → PostgreSQL (10 December 2026)
+
+- **What changed:**
+  - Storage moved from one SQLite file to **PostgreSQL 17** (installed with Homebrew for
+    development). OCR results stay **nested JSON**, now in `JSONB` columns (`documents.body`,
+    `batches.body`); accounts, sessions, rate events, page charges and job slots stay ordinary
+    tables, now with proper types (`BOOLEAN`, `TIMESTAMPTZ`, `DATE`) and a case-insensitive unique
+    index on usernames.
+  - Driver: psycopg 3 with a connection pool shared by both stores, still called from worker
+    threads, so the rest of the backend did not change. Partial updates merge changed fields
+    (`body || {…}`) in one statement.
+  - Atomic limits: SQLite serialised every write; PostgreSQL does not, so each check-then-write
+    takes an advisory lock on what it checks (the user, the rate-limit key, or the dispatcher).
+  - Process lock: besides the file lock on `DATA_DIR`, a PostgreSQL advisory lock refuses a second
+    backend on the same database; it is released automatically when a process dies.
+  - Settings: `DATABASE_URL` (required), `DATABASE_SCHEMA`, `DATABASE_POOL_SIZE`; `DATABASE_PATH`
+    removed. The sweeper vacuums after deletions instead of checkpointing SQLite's WAL.
+  - `scripts/migrate_sqlite.py` copies an existing SQLite database once (accounts with their
+    password hashes, live sessions, today's page charges, unexpired documents and batches). The
+    development database was migrated with it (1 account).
+- **Found while testing:**
+  1. Rows with the same `created_at` came back in a different order than SQLite's; lists now sort
+     by `id` after the time, so the order is always the same.
+  2. PostgreSQL cannot store the NUL character in `JSONB`; it is removed from OCR text before saving.
+  3. A script that never closed its pool waited 5 s at exit; open pools are now closed at exit.
+- **Tests:** each test gets its own throwaway schema in `ocr_platform_test`. Backend **367 passed**
+  (new: pool behaviour, advisory-lock race, dropped connection replaced, database process lock, NUL
+  characters, the migration); walkthroughs **252/252** against a production build on PostgreSQL;
+  the mock performance run behaves the same (acceptance ~20–45 ms instead of ~10–25 ms).

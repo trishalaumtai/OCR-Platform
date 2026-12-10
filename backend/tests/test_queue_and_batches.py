@@ -4,8 +4,6 @@ restart recovery; the upload gate and the single-process lock (docs/ARCHITECTURE
 from __future__ import annotations
 
 import asyncio
-import json
-import sqlite3
 import struct
 import time
 import zlib
@@ -20,7 +18,7 @@ from app.services.live_ocr import LiveOcrClient
 from app.services.mock_ocr import MockOcrClient
 from app.storage.accounts import hash_token
 
-from .conftest import SAMPLE_BYTES, UserClient, follow, make_image, make_pdf, make_settings
+from .conftest import SAMPLE_BYTES, UserClient, follow, make_image, make_pdf, make_settings, run_sql
 
 
 def run(coroutine):
@@ -267,8 +265,7 @@ def test_a_document_that_never_reached_the_service_is_refunded_then_charged_once
         job_id = client.get("/api/ocr/jobs").json()[0]["job_id"]
         assert follow(client, client.post(f"/api/ocr/jobs/{job_id}/retry")).status_code == 503
         assert usage(client)["pages_used"] == 0
-        with sqlite3.connect(app.state.store.path) as db:
-            assert db.execute("SELECT COUNT(*) FROM page_charges").fetchone()[0] == 0
+        assert run_sql(app, "SELECT COUNT(*) AS n FROM page_charges")[0]["n"] == 0
 
 
 def test_deleting_a_queued_document_gives_its_pages_back():
@@ -314,8 +311,7 @@ def test_a_document_interrupted_by_a_restart_is_not_resent_and_can_be_retried():
         assert ocr.calls == 0  # never sent again on its own
         # The service may still be working on the first try until the request limit has passed.
         assert error(client.post(f"/api/ocr/jobs/{job_id}/retry")) == (429, "retry_too_soon")
-        with sqlite3.connect(settings.resolved_database_path) as db:  # pretend the limit has passed
-            db.execute("UPDATE job_slots SET released_at = created_at")
+        run_sql(settings, "UPDATE job_slots SET released_at = created_at")  # pretend the limit has passed
         assert follow(client, client.post(f"/api/ocr/jobs/{job_id}/retry")).status_code == 200
         assert usage(client)["pages_used"] == 2 and ocr.calls == 1
 
@@ -452,9 +448,8 @@ def test_batch_documents_store_no_names_in_the_batch_record():
     with UserClient(app) as client:
         batch_id = new_batch(client, planned=1).json()["batch_id"]
         follow(client, upload(client, name="PRIVATE_NAME_7731.pdf", batch_id=batch_id))
-    with sqlite3.connect(app.state.store.path) as db:
-        (body,) = db.execute("SELECT body FROM batches").fetchone()
-    assert "PRIVATE_NAME" not in body and json.loads(body)["goal"] == "text_only"
+    (row,) = run_sql(app, "SELECT body, body::text AS text FROM batches")
+    assert "PRIVATE_NAME" not in row["text"] and row["body"]["goal"] == "text_only"
 
 
 # ── One process per data folder ─────────────────────────────────────────────
@@ -468,6 +463,23 @@ def test_a_second_process_on_the_same_data_folder_is_refused(tmp_path):
     first.release()
     second.acquire()
     second.release()
+
+
+def test_a_second_process_on_the_same_database_is_refused(tmp_path):
+    from app.storage.connections import Database
+
+    settings = make_settings()
+    database = Database(settings.database_url, schema=settings.database_schema)
+    # Different data folders, same database (queue): still refused.
+    first, second = ProcessLock(tmp_path / "a", database), ProcessLock(tmp_path / "b", database)
+    first.acquire()
+    with pytest.raises(RuntimeError, match="database"):
+        second.acquire()
+    assert second._fd is None  # its file lock was let go too
+    first.release()  # (also what a crash does: the session ends, the lock goes with it)
+    second.acquire()
+    second.release()
+    database.close()
 
 
 def test_kept_slots_count_globally_but_not_per_user():

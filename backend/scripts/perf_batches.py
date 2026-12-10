@@ -4,13 +4,14 @@
     .venv/bin/python -m scripts.perf_batches --json out.json # also save the raw numbers
 
 What it does: starts its own backend (uvicorn, one process, as in production) on a free port with a
-throwaway DATA_DIR, mock OCR mode and the default concurrency limits, creates test accounts in that
-throwaway database, and drives it over HTTP with synthetic documents (blank PDF pages, generated
+throwaway DATA_DIR and a throwaway PostgreSQL schema (in PERF_DATABASE_URL, by default the tests'
+database ocr_platform_test; dropped afterwards), mock OCR mode and the default concurrency limits,
+creates test accounts there, and drives it over HTTP with synthetic documents (blank PDF pages, generated
 images). Nothing is sent to a real OCR service, and the user's own backend and data are never touched.
 
 What the numbers mean (and do not mean): the mock OCR client answers each document after a fixed
 OCR_MOCK_DELAY_SECONDS, whatever its page count. So "processing time" here is the platform's own
-overhead plus that fixed delay: it measures the upload path, the queue, the dispatcher, SQLite and
+overhead plus that fixed delay: it measures the upload path, the queue, the dispatcher, PostgreSQL and
 the memory/responsiveness of the API process, NOT how long the real OCR service takes per page.
 Real OCR is far slower per page; with the real service the queue waits grow accordingly.
 
@@ -24,6 +25,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import hashlib
 import io
 import json
 import os
@@ -80,6 +82,25 @@ def free_port() -> int:
         return s.getsockname()[1]
 
 
+PERF_DATABASE_URL = os.environ.get(
+    "PERF_DATABASE_URL", os.environ.get("TEST_DATABASE_URL", "postgresql://ocr_platform@localhost:5432/ocr_platform_test")
+)
+
+
+def perf_schema(data_dir: Path) -> str:
+    """Each throwaway data folder gets its own PostgreSQL schema (dropped at the end)."""
+    return "perf_" + hashlib.sha1(str(data_dir).encode()).hexdigest()[:20]
+
+
+def drop_perf_schemas() -> None:
+    import psycopg
+    from psycopg import sql
+
+    with psycopg.connect(PERF_DATABASE_URL, autocommit=True) as connection:
+        for (name,) in connection.execute("SELECT nspname FROM pg_namespace WHERE nspname LIKE 'perf\\_%'").fetchall():
+            connection.execute(sql.SQL("DROP SCHEMA IF EXISTS {} CASCADE").format(sql.Identifier(name)))
+
+
 class Backend:
     def __init__(self, data_dir: Path, **env: str) -> None:
         self.data_dir = data_dir
@@ -87,6 +108,8 @@ class Backend:
         self.env = {
             **os.environ,
             "DATA_DIR": str(data_dir),
+            "DATABASE_URL": PERF_DATABASE_URL,
+            "DATABASE_SCHEMA": perf_schema(data_dir),
             "APP_ENV": "development",
             "OCR_MOCK_MODE": "true",
             "OCR_SERVICE_URL": "",
@@ -140,16 +163,18 @@ def create_users(data_dir: Path, names: list[str]) -> None:
     from app.config import Settings
     from app.services.identity import hash_password
     from app.storage.accounts import AccountStore
+    from app.storage.connections import Database
     from app.storage.documents import DocumentStore
 
     settings = Settings(_env_file=None, data_dir=data_dir)
-    DocumentStore(settings.resolved_database_path, retention_seconds=3600).prepare()
-    accounts = AccountStore(settings.resolved_database_path)
+    database = Database(PERF_DATABASE_URL, schema=perf_schema(data_dir))
+    DocumentStore(database, retention_seconds=settings.retention_hours * 3600).prepare()
+    accounts = AccountStore(database)
     accounts.prepare()
     hashed = hash_password(PASSWORD)
     for name in names:
         accounts.create_user(name, hashed)
-    accounts.close()
+    database.close()
 
 
 class Monitor:
@@ -423,6 +448,7 @@ async def main(save: Path | None) -> None:
         results.append(await restart_during_processing(restart_dir))
     finally:
         shutil.rmtree(root, ignore_errors=True)
+        drop_perf_schemas()
     report(results)
     if save:
         save.write_text(json.dumps(results, indent=2))

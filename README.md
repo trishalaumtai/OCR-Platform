@@ -98,11 +98,13 @@ and restart the backend. Check with `curl http://localhost:8000/api/assistant/st
 | Frontend | React 19, TypeScript 7, Vite 8, Tailwind CSS 4, React Router 8, Lucide icons, PDF.js (`pdfjs-dist`) for PDF previews, i18next + react-i18next (EN/BM), native `fetch` |
 | AI assistant | Ollama (local model server) with a small Qwen model (`qwen3:4b-instruct` recommended, `qwen3:1.7b` also tested), called only by the backend |
 | Backend | Python 3.11+ (developed on 3.13), FastAPI, Uvicorn, Pydantic 2, pydantic-settings, HTTPX, python-multipart |
+| Database | PostgreSQL 17 (psycopg 3 with a connection pool): OCR results as nested JSON (`JSONB`), accounts and accounting as tables |
 | Quality | Pytest (backend); Vitest, oxlint, Prettier and `tsc` (frontend) |
 
 ## Prerequisites
 
 - Python 3.11 or newer
+- PostgreSQL 14 or newer (developed on 17; on a Mac: `brew install postgresql@17`)
 - Node.js 20.19+ (developed on Node 26) and npm
 
 ## Backend: install and run
@@ -111,9 +113,23 @@ and restart the backend. Check with `curl http://localhost:8000/api/assistant/st
 cd backend
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt     # Windows: .venv\Scripts\pip install -r requirements.txt
-cp .env.example .env                          # optional: every setting has a safe default
+cp .env.example .env                          # then set DATABASE_URL (see below)
 .venv/bin/uvicorn app.main:app --reload --port 8000 --no-proxy-headers
 ```
+
+The backend needs a PostgreSQL database. Once, on a Mac with Homebrew (choose your own password):
+
+```bash
+brew install postgresql@17 && brew services start postgresql@17
+psql -d postgres -c "CREATE ROLE ocr_platform LOGIN PASSWORD 'choose-one'"
+psql -d postgres -c "CREATE DATABASE ocr_platform OWNER ocr_platform"
+psql -d postgres -c "CREATE DATABASE ocr_platform_test OWNER ocr_platform"   # used by the tests
+```
+
+and in `backend/.env`: `DATABASE_URL=postgresql://ocr_platform:choose-one@localhost:5432/ocr_platform`.
+The tables are created when the backend starts. Coming from the earlier SQLite version? Stop the
+backend and run `.venv/bin/python -m scripts.migrate_sqlite` once: it copies accounts (same
+passwords) and unexpired documents. Details: [docs/DATABASE.md](docs/DATABASE.md).
 
 ### Create your account (needed to sign in)
 
@@ -154,6 +170,11 @@ cd backend
 .venv/bin/python -m pytest
 ```
 
+The tests need the `ocr_platform_test` database (above). They connect as `ocr_platform` without a
+password, which works with Homebrew's default local "trust" login; elsewhere set
+`TEST_DATABASE_URL=postgresql://USER:PASSWORD@HOST:5432/ocr_platform_test`. Each test uses its own
+throwaway schema, and the app's own database is never touched.
+
 ## Frontend: install and run
 
 ```bash
@@ -178,7 +199,7 @@ page included, plus keyboard-only use). They need both servers running with `OCR
 `APP_ENV=development`, Google Chrome installed (or `CHROME_PATH`), the two test accounts `e2e-user` and
 `e2e-user-2` (password `e2e test password`, or set `E2E_PASSWORD`), and limits high enough for many
 documents a minute; the exact commands are at the top of `frontend/e2e/lib.mjs`. Best run against a
-separate `DATA_DIR`. Test documents are generated on the fly. Run one with `npm run e2e -- workflow`.
+separate `DATA_DIR` and `DATABASE_SCHEMA=e2e` (create the two accounts with `--schema e2e`). Test documents are generated on the fly. Run one with `npm run e2e -- workflow`.
 
 Safari: `npm run e2e:safari` (a separate WebDriver script, since puppeteer cannot drive Safari). Turn
 on Safari → Settings → Advanced → *Show features for web developers*, then Developer → *Allow remote
@@ -324,7 +345,7 @@ ocr-platform/
 │   │   ├── services/            file_service.py, processing_policy.py, document_processing.py,
 │   │   │                        ocr_client.py, mock_ocr.py, live_ocr.py, identity.py (session
 │   │   │                        cookie), job_poller.py, retention.py (24 h sweeper)
-│   │   ├── storage/             documents.py (SQLite, one JSON document per job), files.py
+│   │   ├── storage/             documents.py (PostgreSQL JSONB, one document per job), accounts.py, connections.py, files.py
 │   │   ├── schemas/             ocr_service.py (service contract), platform.py (our API)
 │   │   └── mocks/fixtures/      8 synthetic JSON responses
 │   ├── tests/                   pytest suite
@@ -346,8 +367,11 @@ ocr-platform/
 
 ## Known limitations
 
+- **Not ready for real client documents yet:** the production server needs the steps in
+  [docs/PRIVACY_AND_SECURITY.md §9](docs/PRIVACY_AND_SECURITY.md#9-before-real-client-data-checklist)
+  first (database password login and TLS, encryption at rest, backups, HTTPS, network fencing).
 - Mock mode only: the real OCR service has not been connected (by design, until the supervisor provides it).
-- Stored documents use one SQLite file and a local folder (`backend/data`), for one backend process;
+- Stored documents use PostgreSQL and a local folder (`backend/data`), for one backend process;
   they are not encrypted at rest (see docs/DATABASE.md). The job queue is in that one process, so the
   backend cannot be scaled to several workers without a shared queue.
 - Performance figures (docs/PERFORMANCE.md) were measured with **mock OCR only**; real OCR times

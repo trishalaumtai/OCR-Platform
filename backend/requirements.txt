@@ -8,6 +8,8 @@ python-multipart>=0.0.9 # required by FastAPI to parse multipart file uploads
 argon2-cffi>=25.1       # sign-in: Argon2id password hashing (docs/ACCESS_CONTROL.md)
 pypdf>=6.0,<8           # page counting for the daily page quota (services/page_count.py)
 pillow>=11              # image dimensions read from the header, never decoded (services/page_count.py)
+psycopg[binary]>=3.2,<4 # PostgreSQL driver (storage/; docs/DATABASE.md)
+psycopg-pool>=3.2,<4    # its connection pool
 
 # tests only
 pytest>=8,<10

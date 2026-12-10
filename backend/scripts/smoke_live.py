@@ -9,6 +9,7 @@ from app.routes.health import probe_ocr_service
 from app.schemas.platform import ExtractionGoal
 from app.services.document_processing import build_job, run_job
 from app.services.live_ocr import LiveOcrClient
+from app.storage.connections import Database
 from app.storage.documents import DocumentStore
 
 
@@ -18,9 +19,11 @@ async def main(files):
     print("service health:", await probe_ocr_service(s))
     client = LiveOcrClient(s)
     import tempfile
-    # Throwaway store in a temporary folder: the smoke script keeps nothing afterwards.
-    scratch = tempfile.TemporaryDirectory()
-    store = DocumentStore(Path(scratch.name) / "smoke.db", retention_seconds=s.retention_hours * 3600)
+    import uuid
+    from psycopg import sql
+    # Throwaway schema in the configured database: the smoke script keeps nothing afterwards.
+    database = Database(s.database_url, schema=f"smoke_{uuid.uuid4().hex[:12]}")
+    store = DocumentStore(database, retention_seconds=s.retention_hours * 3600)
     store.prepare()
     for f in files:
         from app.services.file_service import validate_upload
@@ -40,7 +43,8 @@ async def main(files):
             await store.create_job(job)
             out = await run_job(client, store, job, doc.storage_path)
         print(f, "->", out.status)
-    scratch.cleanup()
+    database.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(database.schema)))
+    database.close()
 
 
 asyncio.run(main(sys.argv[1:]))

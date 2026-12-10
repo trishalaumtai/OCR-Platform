@@ -59,14 +59,18 @@ class Settings(BaseSettings):
     max_queued_jobs_per_user: int = Field(default=20, ge=1)
     # How often a failed document may be tried in total (the first try plus retries).
     max_job_attempts: int = Field(default=3, ge=1)
-    # Refuse to start a second backend process on the same DATA_DIR (SQLite: one writer process).
+    # Refuse to start a second backend process on the same DATA_DIR or database (one dispatcher).
     process_lock_enabled: bool = True
 
-    # ── Storage (see docs/DATABASE.md). Each job is one JSON document in a SQLite file, and the
-    # uploaded file sits next to it on disk; both live under DATA_DIR.
+    # ── Storage (see docs/DATABASE.md). Each job is one nested JSON document (JSONB) in PostgreSQL;
+    # accounts and accounting are ordinary tables there too. Uploaded files stay on disk in DATA_DIR.
     data_dir: Path = BACKEND_DIR / "data"
-    # Optional: put the SQLite file somewhere else (default: DATA_DIR/platform.db).
-    database_path: Path | None = None
+    # postgresql://USER:PASSWORD@HOST:5432/DATABASE. Required. Backend only: never sent to the browser.
+    database_url: str = Field(default="", repr=False)
+    # The PostgreSQL schema to use (tests use a throwaway schema each). Lower-case letters, digits, _.
+    database_schema: str = Field(default="public", pattern=r"^[a-z_][a-z0-9_]{0,62}$")
+    # Connections kept open by the backend (the stores' worker threads share them).
+    database_pool_size: int = Field(default=10, ge=1, le=100)
     # Every job, its result and its stored file are deleted this many hours after the upload.
     retention_hours: int = Field(default=24, ge=1)
     # Seconds between clean-up runs (deletes expired jobs and their files).
@@ -190,11 +194,6 @@ class Settings(BaseSettings):
     @property
     def max_batch_bytes(self) -> int:
         return self.max_batch_size_mb * 1024 * 1024
-
-    @property
-    def resolved_database_path(self) -> Path:
-        """DATABASE_PATH when set, else DATA_DIR/platform.db."""
-        return self.database_path or self.data_dir / "platform.db"
 
     @property
     def is_development(self) -> bool:

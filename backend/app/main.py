@@ -10,9 +10,10 @@ Run uvicorn with ``--no-proxy-headers``: the app decides itself which forwarding
 (TRUSTED_PROXY_IPS, services/identity.py), so a client cannot fake its address for rate limits.
 
 Run exactly one process (no ``--workers``): the job queue, its dispatcher and the processing slots
-assume it, and a lock file in DATA_DIR refuses a second process (services/dispatcher.py).
+assume it, and a lock (a file in DATA_DIR plus a PostgreSQL advisory lock) refuses a second process
+(services/dispatcher.py).
 
-Startup (see docs/DATABASE.md) prepares DATA_DIR and the SQLite document store, then runs three
+Startup (see docs/DATABASE.md) prepares DATA_DIR and the PostgreSQL tables, then runs three
 background tasks: the dispatcher (starts queued documents within the concurrency limits), the job
 poller (stores results of long documents, also after a restart, and frees processing slots) and the
 retention sweeper (deletes every job and its file after RETENTION_HOURS).
@@ -42,6 +43,7 @@ from .services.ocr_client import OcrClient, build_ocr_client
 from .services.job_poller import run_job_poller
 from .services.retention import RetentionSweeper
 from .storage.accounts import AccountStore
+from .storage.connections import Database
 from .storage.documents import DocumentStore
 from .storage.files import FileStore
 
@@ -60,16 +62,18 @@ def create_app(
 
     file_store = FileStore(settings.data_dir)
     file_store.prepare()
-    store = DocumentStore(settings.resolved_database_path, retention_seconds=settings.retention_hours * 3600)
+    # One PostgreSQL pool for both stores: a reservation stores the job in the same transaction.
+    database = Database(settings.database_url, schema=settings.database_schema, pool_size=settings.database_pool_size)
+    store = DocumentStore(database, retention_seconds=settings.retention_hours * 3600)
     store.prepare()
-    accounts = AccountStore(settings.resolved_database_path)  # same file: reservations store the job in one transaction
+    accounts = AccountStore(database)
     accounts.prepare()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        lock = ProcessLock(settings.data_dir) if settings.process_lock_enabled else None
+        lock = ProcessLock(settings.data_dir, database) if settings.process_lock_enabled else None
         if lock:
-            lock.acquire()  # a second process on the same DATA_DIR stops here
+            lock.acquire()  # a second process on the same DATA_DIR or database stops here
         # A restart ends every OCR request of the previous run that was still being sent: fail those
         # now (the user can retry; they are never re-sent blindly). Queued jobs simply start again.
         interrupted = await app.state.store.fail_interrupted()
@@ -99,10 +103,9 @@ def create_app(
             for task in tasks:
                 task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
-            app.state.store.close()
-            app.state.accounts.close()
             if lock:
                 lock.release()
+            database.close()
 
     app = FastAPI(
         title=f"{settings.app_name} API",
@@ -115,6 +118,7 @@ def create_app(
     )
     app.state.settings = settings
     app.state.file_store = file_store
+    app.state.database = database
     app.state.store = store
     app.state.accounts = accounts
     app.state.ocr_client = ocr_client or build_ocr_client(settings)
@@ -161,7 +165,7 @@ def create_app(
     log.info(
         "platform started",
         extra={"ocr_mode": settings.ocr_mode, "live_configured": settings.live_service_configured,
-               "storage": "sqlite-documents"},  # no file system paths in logs
+               "storage": "postgresql-jsonb"},  # no file system paths in logs
     )
     if not settings.ocr_mock_mode and not settings.live_service_configured:
         # Start anyway (health and options still work), but make the misconfiguration obvious.

@@ -12,7 +12,8 @@
  *     limits high enough for the walkthroughs, e.g. OCR_USER_RATE_LIMIT_PER_MINUTE=1000,
  *     OCR_IP_RATE_LIMIT_PER_MINUTE=1000, OCR_DAILY_PAGE_QUOTA=100000, LOGIN_RATE_LIMIT_PER_MINUTE=100,
  *     OCR_MAX_ACTIVE_JOBS_PER_USER=50, ASSISTANT_RATE_LIMIT_PER_MINUTE=1000 (all suites share e2e-user).
- *     Start uvicorn with --no-proxy-headers, and preferably DATA_DIR pointing at a throwaway folder.
+ *     Start uvicorn with --no-proxy-headers, and preferably DATA_DIR pointing at a throwaway folder
+ *     and DATABASE_SCHEMA=e2e (its own PostgreSQL schema; pass --schema e2e to scripts.users too).
  * Test documents are generated here, so no binary files are kept in the repository.
  */
 import fs from 'node:fs'

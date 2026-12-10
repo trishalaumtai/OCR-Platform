@@ -6,35 +6,65 @@ back to a result, and keep their corrections. This answers item 2 of `TECHNICAL_
 
 ## Design in one paragraph
 
-One SQLite file (`DATA_DIR/platform.db`, WAL mode) holds **one JSON document per job** in a
-single table: no relational schema for OCR content. The uploaded file is stored next to it under
+A **PostgreSQL** database (`DATABASE_URL`) holds **one nested JSON document per job** in a `JSONB`
+column: no relational schema for OCR content. The uploaded file stays on disk under
 `DATA_DIR/files/`. Every job belongs to a signed-in account (`owner` = `user:<user id>`); every query
-is scoped to that owner. The same file also holds the small relational tables for accounts,
+is scoped to that owner. The same database holds ordinary relational tables for accounts,
 sessions, rate limits, page charges and job slots: see [ACCESS_CONTROL.md](ACCESS_CONTROL.md) §7. A background poller fetches results of long documents even if the tab
 is closed. A sweeper deletes everything 24 hours after upload, and **Delete** removes a document at
 once.
 
-## The table
+## Setting it up
+
+Local development (macOS, Homebrew), once:
+
+```bash
+brew install postgresql@17 && brew services start postgresql@17
+psql -d postgres -c "CREATE ROLE ocr_platform LOGIN PASSWORD 'choose-one'"
+psql -d postgres -c "CREATE DATABASE ocr_platform OWNER ocr_platform"
+psql -d postgres -c "CREATE DATABASE ocr_platform_test OWNER ocr_platform"   # for the tests
+```
+
+Then in `backend/.env`: `DATABASE_URL=postgresql://ocr_platform:choose-one@localhost:5432/ocr_platform`.
+The backend creates its tables at startup (`CREATE … IF NOT EXISTS`); there is no separate migration
+step. The tests use `TEST_DATABASE_URL` (default
+`postgresql://ocr_platform@localhost:5432/ocr_platform_test`) and a throwaway schema per test, dropped
+at the end; they never touch the app's database.
+
+**Moving from the earlier SQLite version:** stop the backend, then
+`.venv/bin/python -m scripts.migrate_sqlite` copies accounts (same passwords), live sessions, today's
+page charges and unexpired documents and batches from `DATA_DIR/platform.db`. `--dry-run` only
+counts. It is safe to run twice; the SQLite file is only read.
+
+## The tables
 
 ```sql
 CREATE TABLE documents (
   id   TEXT PRIMARY KEY,
-  body TEXT NOT NULL CHECK (json_valid(body))
+  body JSONB NOT NULL CHECK (jsonb_typeof(body) = 'object')
 );
--- expression indexes on json_extract(body, '$.owner' | '$.status' | '$.expires_at' | '$.result_job_id' | '$.batch_id')
+-- expression indexes on (body->>'owner', body->>'created_at'), body->>'status', body->>'expires_at',
+-- body->>'result_job_id', body->>'batch_id'
 
-CREATE TABLE batches (               -- added for large batches; same one-JSON-body design
+CREATE TABLE batches (
   id   TEXT PRIMARY KEY,
-  body TEXT NOT NULL CHECK (json_valid(body))
+  body JSONB NOT NULL CHECK (jsonb_typeof(body) = 'object')
 );
--- index on json_extract(body, '$.owner'), json_extract(body, '$.created_at')
+-- index on (body->>'owner', body->>'created_at')
+
+CREATE TABLE platform_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);  -- documents_schema_version
 ```
 
-Both tables are created with `IF NOT EXISTS`, so an existing database gains the `batches` table and
-the new index on the next start; old job documents without the new fields read as `null`/0.
+`platform_meta` records the document format version (`SCHEMA_VERSION`, now 1). Each body also
+carries `"v"`, so a future format can be read next to the old one. Old job documents without newer
+fields read as `null`/0.
 
-`PRAGMA user_version` records the document format version (`SCHEMA_VERSION`, now 1). Each body also
-carries `"v"`, so a future format can be read next to the old one.
+**Why JSONB:** the OCR result is deeply nested (pages → elements → bounding boxes, tables, formulas,
+pictures, warnings) and is always read and written as a whole. `JSONB` stores it as one object, checks
+that it is valid JSON, and still lets the queries and indexes reach fields inside it
+(`body->>'owner'`). Two details differ from plain JSON text: key order is not kept (nothing depends
+on it), and the NUL character (U+0000) cannot be stored, so it is removed from strings before saving
+(`json_safe`; OCR text practically never contains it).
 
 ### One job document
 
@@ -92,15 +122,16 @@ expired batch once it has no documents left.
 
 | Rule | How |
 |---|---|
-| Users only see their own documents | Every read, write and delete filters on `json_extract(body,'$.owner') = ?`. Another user's job answers 404, never 403, so ids cannot be probed. |
+| Users only see their own documents | Every read, write and delete filters on `body->>'owner' = %s`. Another user's job answers 404, never 403, so ids cannot be probed. |
 | Expired documents are invisible at once | Every read also requires `expires_at > now`, even before the sweeper runs. |
 | A finished job cannot be overwritten | `complete_job` and `fail_job` only change rows whose status is `processing` (the browser's poll and the background poller can safely race). |
-| A queued job is started once | `claim_next` moves it to `processing` and takes its slot in one `BEGIN IMMEDIATE` transaction; a retry only re-queues a `failed` job. |
+| A queued job is started once | `claim_next` moves it to `processing` (only if it is still `queued`) and takes its slot in one transaction holding the `dispatcher` advisory lock; a retry only re-queues a `failed` job. |
 | A document deleted during processing stays deleted | The row is gone, so the late `complete_job` changes nothing; the processing request answers `404 job_not_found` ("deleted while it was being processed"). Tested. |
 | Corrections only on finished jobs | `save_corrections` requires status `done`, the owner, and not expired. |
-| Partial updates are atomic | `UPDATE … SET body = json_set(body, …)` in one statement; writes use `BEGIN IMMEDIATE`. |
+| Partial updates are atomic | `UPDATE … SET body = body \|\| {changed fields}` in one statement. PostgreSQL re-checks the `WHERE` condition after waiting for a concurrent writer of the same row. |
+| Check-then-write limits are atomic | The transaction first takes an advisory lock (`pg_advisory_xact_lock`) on what it checks: the owner (quota, queue, batch totals), the rate-limit key, or the dispatcher. Unrelated users never wait for each other. Race tests send requests at once from threads. |
 | Values are data, never SQL or JSON paths | All values are bound parameters; JSON paths are constants in the code. Tested with hostile values. |
-| No event-loop surprises | Plain `sqlite3`, one reused connection per worker thread (`storage/connections.py`), run through `asyncio.to_thread`. No ORM, no greenlet. |
+| No event-loop surprises | psycopg 3 (synchronous) with a connection pool shared by both stores (`storage/connections.py`), run through `asyncio.to_thread`. No ORM. Broken connections (PostgreSQL restarted) are replaced by the pool. |
 
 ## Identity: signed-in accounts
 
@@ -139,7 +170,8 @@ for every `processing` job,
    processing, and unlinks its file;
 2. deletes stored files no job refers to once older than the retention period (e.g. after a crash
    between deleting a row and its file), and partial uploads (`incoming/*.part`) older than 1 h;
-3. runs `PRAGMA wal_checkpoint(TRUNCATE)` so deleted data does not linger in the WAL file.
+3. if anything was deleted, runs `VACUUM documents, batches`, so the space of deleted results is
+   marked free and reused (PostgreSQL's autovacuum would get there later anyway).
 
 Logs from both carry counts only, never file names or document text.
 
@@ -160,8 +192,10 @@ Logs from both carry counts only, never file names or document text.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `DATA_DIR` | `backend/data` | Database and files (git-ignored). |
-| `DATABASE_PATH` | `DATA_DIR/platform.db` | Override the database file only. |
+| `DATABASE_URL` | *(required)* | `postgresql://USER:PASSWORD@HOST:5432/DATABASE`. Backend only, never logged or sent to the browser. |
+| `DATABASE_SCHEMA` | `public` | Schema for all tables (the e2e backend uses `e2e`, tests a throwaway one). |
+| `DATABASE_POOL_SIZE` | 10 | Most connections the backend keeps open. |
+| `DATA_DIR` | `backend/data` | Uploaded files (git-ignored). |
 | `RETENTION_HOURS` | 24 | Deletion time, counted from upload. |
 | `SWEEPER_INTERVAL_SECONDS` / `SWEEPER_ENABLED` | 300 / true | Retention sweeper. |
 | `JOB_POLL_INTERVAL_SECONDS` / `JOB_POLLER_ENABLED` | 15 / true | Background poller. |
@@ -196,11 +230,22 @@ Sign-in, rate-limit, quota and job-cap settings: [ACCESS_CONTROL.md](ACCESS_CONT
 
 ## Limits and next steps
 
-- **One backend process.** SQLite with WAL is fine for one process and a handful of users. The job
-  queue's dispatcher, the upload gate and the process lock assume exactly one process;
-  a larger deployment would move to a shared database and object storage (S3-compatible) behind the
-  same `DocumentStore` / `FileStore` interface.
-- **Not encrypted at rest.** Protect `DATA_DIR` with disk encryption and file permissions on the server.
-- **Backups** of `DATA_DIR` would keep documents past their deletion time; exclude it or keep backups
-  shorter than the retention period.
+Before real client data is stored, work through the checklist in
+[PRIVACY_AND_SECURITY.md §9](PRIVACY_AND_SECURITY.md#9-before-real-client-data-checklist)
+(database password login, TLS, a limited database user, encryption at rest, backups).
+
+
+- **One backend process.** The job queue's dispatcher, the upload gate and the process lock (a file
+  lock on `DATA_DIR` plus a PostgreSQL advisory lock per schema) assume exactly one process. The
+  database itself could now serve several; running several backends would also need the dispatcher
+  to claim with `FOR UPDATE SKIP LOCKED` instead of one global lock, a shared upload gate, and shared
+  file storage (S3-compatible) behind the same `FileStore` interface.
+- **Not encrypted at rest.** Protect `DATA_DIR` and PostgreSQL's data directory with disk encryption
+  and file permissions on the server. Use a strong password for the database role and, off this
+  machine, TLS (`?sslmode=require` in `DATABASE_URL`).
+- **Deleted data on disk.** A deleted row stays in PostgreSQL's data files (and its write-ahead log)
+  until it is vacuumed and overwritten; the sweeper vacuums after each deletion, but the bytes are not
+  wiped. Disk encryption covers this.
+- **Backups** of `DATA_DIR` or the database (e.g. `pg_dump`) would keep documents past their deletion
+  time; exclude them or keep backups shorter than the retention period.
 - **Accounts are local** to this database (no SSO, no e-mail password reset); see ACCESS_CONTROL.md.

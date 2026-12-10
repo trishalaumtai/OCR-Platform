@@ -6,7 +6,8 @@
     .venv/bin/python -m scripts.users enable alice
     .venv/bin/python -m scripts.users list
 
-The database is the one in backend/.env (DATA_DIR / DATABASE_PATH); pass --data-dir to use another.
+The database is the one in backend/.env (DATABASE_URL, DATABASE_SCHEMA); pass --database-url and
+--schema to use another (e.g. the e2e test backend's).
 For scripts and tests, --password-stdin reads the password from standard input instead of asking.
 Passwords are hashed with Argon2id and never printed or logged.
 """
@@ -16,21 +17,21 @@ from __future__ import annotations
 import argparse
 import getpass
 import sys
-from pathlib import Path
 
 from app.config import Settings
 from app.services.identity import USERNAME_PATTERN, hash_password
 from app.storage.accounts import AccountStore
+from app.storage.connections import Database
 from app.storage.documents import DocumentStore
 
 MIN_PASSWORD_LENGTH = 10
 
 
-def _store(data_dir: str | None) -> AccountStore:
-    settings = Settings(data_dir=Path(data_dir)) if data_dir else Settings()
-    path = settings.resolved_database_path
-    DocumentStore(path, retention_seconds=settings.retention_hours * 3600).prepare()
-    store = AccountStore(path)
+def _store(database_url: str | None, schema: str | None) -> AccountStore:
+    settings = Settings()
+    database = Database(database_url or settings.database_url, schema=schema or settings.database_schema)
+    DocumentStore(database, retention_seconds=settings.retention_hours * 3600).prepare()
+    store = AccountStore(database)
     store.prepare()
     return store
 
@@ -49,7 +50,8 @@ def _read_password(from_stdin: bool) -> str:
 
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="python -m scripts.users", description="Manage OCR platform accounts.")
-    parser.add_argument("--data-dir", help="use this DATA_DIR instead of the one in backend/.env")
+    parser.add_argument("--database-url", help="use this PostgreSQL URL instead of DATABASE_URL in backend/.env")
+    parser.add_argument("--schema", help="use this schema instead of DATABASE_SCHEMA (default public)")
     sub = parser.add_subparsers(dest="command", required=True)
     for name in ("create", "set-password"):
         command = sub.add_parser(name)
@@ -59,7 +61,7 @@ def main(argv: list[str] | None = None) -> None:
         sub.add_parser(name).add_argument("username")
     sub.add_parser("list")
     args = parser.parse_args(argv)
-    store = _store(args.data_dir)
+    store = _store(args.database_url, args.schema)
 
     if args.command == "list":
         for user in store.list_users():

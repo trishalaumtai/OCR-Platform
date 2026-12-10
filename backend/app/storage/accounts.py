@@ -1,13 +1,21 @@
 """Accounts and usage accounting: users, sign-in sessions, rate-limit events, daily page charges,
 processing slots and the job queue's claim/retry steps (see docs/ACCESS_CONTROL.md).
 
-These are operational records, so they are ordinary relational tables in the same SQLite file as the
-document store. OCR results themselves stay nested JSON documents (storage/documents.py).
+These are operational records, so they are ordinary relational tables in the same PostgreSQL
+database as the document store. OCR results themselves stay nested JSON documents
+(storage/documents.py).
 
-Every check-and-write that enforces a limit runs inside one ``BEGIN IMMEDIATE`` transaction, so two
-requests can never both take the last page of a quota or the last job slot. Like the document store,
-this uses plain ``sqlite3`` with one reused connection per worker thread, run through
-``asyncio.to_thread``.
+Every check-and-write that enforces a limit runs in one transaction that first takes an advisory
+lock on what it checks (``Database.transaction(lock=...)``):
+
+- ``owner:<owner>``: a user's daily quota, queue length, batch totals and idempotency keys
+  (``reserve``, ``retry``, and deleting a batch);
+- ``rate:<key>``: one rate-limit window (``hit``);
+- ``dispatcher``: the global and per-user processing caps (``claim_next``).
+
+So two requests can never both take the last page of a quota or the last job slot, while unrelated
+users never wait for each other. Like the document store, the stores' calls run in worker threads
+(``asyncio.to_thread``) on the shared connection pool.
 
 Page charges are deliberately separate from documents: deleting a document, or its 24-hour expiry,
 never gives pages back, except for a document that was still waiting in the queue (it never reached
@@ -19,45 +27,47 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
-import json
 import secrets
-import sqlite3
 import uuid
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
-from pathlib import Path
+from datetime import date, datetime, timedelta, timezone
 from typing import Any, Callable
 
-from .connections import ThreadConnections
-from .documents import format_time, utcnow
+from psycopg import Cursor
+from psycopg.types.json import Jsonb
 
-_SCHEMA = """
+from .connections import Database
+from .documents import format_time, json_safe, utcnow
+
+SCHEMA = """
 CREATE TABLE IF NOT EXISTS users (
     id            TEXT PRIMARY KEY,
-    username      TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    username      TEXT NOT NULL,
     password_hash TEXT NOT NULL,
-    active        INTEGER NOT NULL DEFAULT 1,
-    created_at    TEXT NOT NULL
+    active        BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at    TIMESTAMPTZ NOT NULL
 );
+-- Usernames are unique whatever their case ("Alice" and "alice" are the same account).
+CREATE UNIQUE INDEX IF NOT EXISTS users_username_ci ON users (lower(username));
 CREATE TABLE IF NOT EXISTS sessions (
     token_hash  TEXT PRIMARY KEY,           -- sha256 of the cookie value; the token itself is never stored
     user_id     TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    created_at  TEXT NOT NULL,
-    expires_at  TEXT NOT NULL
+    created_at  TIMESTAMPTZ NOT NULL,
+    expires_at  TIMESTAMPTZ NOT NULL
 );
 CREATE INDEX IF NOT EXISTS sessions_by_user ON sessions (user_id);
 CREATE TABLE IF NOT EXISTS rate_events (
     key  TEXT NOT NULL,                     -- e.g. 'ocr-ip:203.0.113.9', 'ocr-user:<id>', 'login-ip:...'
-    at   REAL NOT NULL                      -- seconds since the epoch
+    at   DOUBLE PRECISION NOT NULL          -- seconds since the epoch
 );
 CREATE INDEX IF NOT EXISTS rate_events_by_key ON rate_events (key, at);
 CREATE TABLE IF NOT EXISTS page_charges (
     job_id     TEXT PRIMARY KEY,
     user_id    TEXT NOT NULL,
-    day        TEXT NOT NULL,               -- UTC date, 'YYYY-MM-DD'
+    day        DATE NOT NULL,               -- UTC date
     pages      INTEGER NOT NULL CHECK (pages > 0),
     idem_key   TEXT,                        -- the client's Idempotency-Key, if it sent one
-    created_at TEXT NOT NULL
+    created_at TIMESTAMPTZ NOT NULL
 );
 CREATE INDEX IF NOT EXISTS page_charges_by_user_day ON page_charges (user_id, day);
 CREATE INDEX IF NOT EXISTS page_charges_by_idem ON page_charges (user_id, idem_key);
@@ -65,15 +75,15 @@ CREATE TABLE IF NOT EXISTS job_slots (
     job_id          TEXT PRIMARY KEY,
     user_id         TEXT NOT NULL,
     service_job_id  TEXT,                   -- set when the OCR service queued the job (long documents)
-    created_at      TEXT NOT NULL,
-    released_at     TEXT                    -- NULL while the job may still be running upstream
+    created_at      TIMESTAMPTZ NOT NULL,
+    released_at     TIMESTAMPTZ             -- NULL while the job may still be running upstream
 );
 CREATE INDEX IF NOT EXISTS job_slots_active ON job_slots (user_id) WHERE released_at IS NULL;
 """
 
 
-def utc_day(moment: datetime) -> str:
-    return moment.strftime("%Y-%m-%d")
+def utc_day(moment: datetime) -> date:
+    return moment.astimezone(timezone.utc).date()
 
 
 def next_utc_midnight(moment: datetime) -> datetime:
@@ -109,93 +119,72 @@ class Reservation:
     batch: dict | None = None  # the batch's totals, for batch refusals
 
 
-# A job counts against the per-user queue while it waits or runs.
-_OPEN = "json_extract(body, '$.status') IN ('queued', 'processing')"
-
-
 class AccountStore:
-    def __init__(self, path: Path | str, *, clock: Callable[[], datetime] = utcnow) -> None:
-        self.path = Path(path)
+    def __init__(self, database: Database, *, clock: Callable[[], datetime] = utcnow) -> None:
+        self.database = database
         self._clock = clock
-        self._connections = ThreadConnections(self._open_connection)
 
     def prepare(self) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        with self._connect() as connection:
-            connection.executescript(_SCHEMA)
-
-    def close(self) -> None:
-        """Close every connection the store has opened (at shutdown)."""
-        self._connections.close()
+        self.database.prepare(SCHEMA)
 
     def now(self) -> datetime:
         return self._clock()
 
     # ── plumbing ──────────────────────────────────────────────────────────────
 
-    def _open_connection(self) -> sqlite3.Connection:
-        connection = sqlite3.connect(self.path, timeout=5.0, isolation_level=None, check_same_thread=False)
-        connection.execute("PRAGMA busy_timeout=5000")
-        connection.execute("PRAGMA foreign_keys=ON")
-        connection.row_factory = sqlite3.Row
-        return connection
+    def _transaction(self, work: Callable[[Cursor], Any], *, lock: str | None = None) -> Any:
+        return self.database.run(work, lock=lock)
 
-    def _connect(self):  # noqa: ANN202
-        """This thread's connection (storage/connections.py), never inside a transaction."""
-        return self._connections.use()
+    def _read(self, query: str, params: tuple = ()) -> list[dict]:
+        return self.database.execute(query, params)
 
-    def _transaction(self, work: Callable[[sqlite3.Connection], Any]) -> Any:
-        with self._connect() as connection:
-            connection.execute("BEGIN IMMEDIATE")  # take the write lock before reading
-            try:
-                result = work(connection)
-                connection.execute("COMMIT")
-                return result
-            except BaseException:
-                if connection.in_transaction:
-                    connection.execute("ROLLBACK")
-                raise
+    async def _run(self, function: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
+        return await asyncio.to_thread(function, *args, **kwargs)
 
-    def _read(self, sql: str, params: tuple = ()) -> list[sqlite3.Row]:
-        with self._connect() as connection:
-            return connection.execute(sql, params).fetchall()
-
-    async def _run(self, function: Callable[..., Any], *args: Any) -> Any:
-        return await asyncio.to_thread(function, *args)
+    @staticmethod
+    def _rowcount(cursor: Cursor, query: str, params: tuple) -> int:
+        cursor.execute(query, params)
+        return cursor.rowcount
 
     # ── users (provisioned by an administrator: scripts/users.py) ─────────────
 
     def create_user(self, username: str, password_hash: str) -> str:
         user_id = uuid.uuid4().hex
-        self._transaction(
-            lambda c: c.execute(
-                "INSERT INTO users (id, username, password_hash, active, created_at) VALUES (?, ?, ?, 1, ?)",
-                (user_id, username, password_hash, format_time(self._clock())),
-            )
+        self._read(
+            "INSERT INTO users (id, username, password_hash, active, created_at) VALUES (%s, %s, %s, TRUE, %s)",
+            (user_id, username, password_hash, self._clock()),
         )
         return user_id
 
     def find_user(self, username: str) -> dict | None:
-        rows = self._read("SELECT * FROM users WHERE username = ?", (username,))
-        return dict(rows[0]) if rows else None
+        rows = self._read("SELECT * FROM users WHERE lower(username) = lower(%s)", (username,))
+        return rows[0] if rows else None
 
     def list_users(self) -> list[dict]:
-        return [dict(r) for r in self._read("SELECT id, username, active, created_at FROM users ORDER BY username")]
+        return self._read("SELECT id, username, active, created_at FROM users ORDER BY lower(username)")
 
     def set_active(self, username: str, active: bool) -> bool:
-        def work(c: sqlite3.Connection) -> bool:
-            changed = c.execute("UPDATE users SET active = ? WHERE username = ?", (int(active), username)).rowcount
+        def work(c: Cursor) -> bool:
+            changed = self._rowcount(c, "UPDATE users SET active = %s WHERE lower(username) = lower(%s)", (active, username))
             if changed and not active:  # disabling signs the user out everywhere
-                c.execute("DELETE FROM sessions WHERE user_id = (SELECT id FROM users WHERE username = ?)", (username,))
+                c.execute(
+                    "DELETE FROM sessions WHERE user_id = (SELECT id FROM users WHERE lower(username) = lower(%s))",
+                    (username,),
+                )
             return changed > 0
 
         return self._transaction(work)
 
     def set_password(self, username: str, password_hash: str) -> bool:
-        def work(c: sqlite3.Connection) -> bool:
-            changed = c.execute("UPDATE users SET password_hash = ? WHERE username = ?", (password_hash, username)).rowcount
+        def work(c: Cursor) -> bool:
+            changed = self._rowcount(
+                c, "UPDATE users SET password_hash = %s WHERE lower(username) = lower(%s)", (password_hash, username)
+            )
             if changed:  # a new password ends every existing session
-                c.execute("DELETE FROM sessions WHERE user_id = (SELECT id FROM users WHERE username = ?)", (username,))
+                c.execute(
+                    "DELETE FROM sessions WHERE user_id = (SELECT id FROM users WHERE lower(username) = lower(%s))",
+                    (username,),
+                )
             return changed > 0
 
         return self._transaction(work)
@@ -205,10 +194,7 @@ class AccountStore:
 
     async def update_password_hash(self, user_id: str, password_hash: str) -> None:
         """Re-hash on sign-in when the hashing parameters changed (sessions are kept)."""
-        await self._run(
-            self._transaction,
-            lambda c: c.execute("UPDATE users SET password_hash = ? WHERE id = ?", (password_hash, user_id)),
-        )
+        await self._run(self._read, "UPDATE users SET password_hash = %s WHERE id = %s", (password_hash, user_id))
 
     # ── sessions ──────────────────────────────────────────────────────────────
 
@@ -217,29 +203,25 @@ class AccountStore:
         now = self._clock()
         expires = now + ttl
         await self._run(
-            self._transaction,
-            lambda c: c.execute(
-                "INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
-                (hash_token(token), user_id, format_time(now), format_time(expires)),
-            ),
+            self._read,
+            "INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (%s, %s, %s, %s)",
+            (hash_token(token), user_id, now, expires),
         )
         return token, expires
 
     async def session_user(self, token: str) -> dict | None:
         """The signed-in user for a session token, or None (unknown or expired session). Disabled
-        users are returned with ``active = 0`` so the caller can say so."""
+        users are returned with ``active = False`` so the caller can say so."""
         rows = await self._run(
             self._read,
             "SELECT u.id, u.username, u.active FROM sessions s JOIN users u ON u.id = s.user_id "
-            "WHERE s.token_hash = ? AND s.expires_at > ?",
-            (hash_token(token), format_time(self._clock())),
+            "WHERE s.token_hash = %s AND s.expires_at > %s",
+            (hash_token(token), self._clock()),
         )
-        return dict(rows[0]) if rows else None
+        return rows[0] if rows else None
 
     async def end_session(self, token: str) -> None:
-        await self._run(
-            self._transaction, lambda c: c.execute("DELETE FROM sessions WHERE token_hash = ?", (hash_token(token),))
-        )
+        await self._run(self._read, "DELETE FROM sessions WHERE token_hash = %s", (hash_token(token),))
 
     # ── rate limits (sliding window over persisted events) ────────────────────
 
@@ -248,16 +230,17 @@ class AccountStore:
         Returns None if allowed, otherwise the seconds until the next event would be allowed."""
         now = self._clock().timestamp()
 
-        def work(c: sqlite3.Connection) -> float | None:
+        def work(c: Cursor) -> float | None:
             since = now - window_seconds
-            c.execute("DELETE FROM rate_events WHERE key = ? AND at <= ?", (key, since))
-            rows = c.execute("SELECT at FROM rate_events WHERE key = ? ORDER BY at", (key,)).fetchall()
+            c.execute("DELETE FROM rate_events WHERE key = %s AND at <= %s", (key, since))
+            c.execute("SELECT at FROM rate_events WHERE key = %s ORDER BY at", (key,))
+            rows = c.fetchall()
             if len(rows) >= limit:
                 return max(1.0, rows[len(rows) - limit]["at"] + window_seconds - now)
-            c.execute("INSERT INTO rate_events (key, at) VALUES (?, ?)", (key, now))
+            c.execute("INSERT INTO rate_events (key, at) VALUES (%s, %s)", (key, now))
             return None
 
-        return await self._run(self._transaction, work)
+        return await self._run(self._transaction, work, lock=f"rate:{key}")
 
     # ── daily page quota and active-job slots ────────────────────────────────
 
@@ -281,15 +264,16 @@ class AccountStore:
         day = utc_day(now)
         stamp = format_time(now)
 
-        def work(c: sqlite3.Connection) -> Reservation:
+        def work(c: Cursor) -> Reservation:
             if idem_key:
-                row = c.execute(
+                c.execute(
                     "SELECT d.id FROM page_charges p JOIN documents d ON d.id = p.job_id "
-                    "WHERE p.user_id = ? AND p.idem_key = ? AND json_extract(d.body, '$.owner') = ? "
-                    "AND json_extract(d.body, '$.status') IN ('queued', 'processing', 'done') "
-                    "AND json_extract(d.body, '$.expires_at') > ? ORDER BY p.created_at DESC LIMIT 1",
+                    "WHERE p.user_id = %s AND p.idem_key = %s AND d.body->>'owner' = %s "
+                    "AND d.body->>'status' IN ('queued', 'processing', 'done') "
+                    "AND d.body->>'expires_at' > %s ORDER BY p.created_at DESC LIMIT 1",
                     (user_id, idem_key, owner, stamp),
-                ).fetchone()
+                )
+                row = c.fetchone()
                 if row:
                     return Reservation("existing", job_id=row["id"])
             used = self._pages_used(c, user_id, day)
@@ -310,41 +294,48 @@ class AccountStore:
                     return Reservation("batch_pages", batch=totals)
             job_id = job_document["id"]
             c.execute(
-                "INSERT INTO page_charges (job_id, user_id, day, pages, idem_key, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-                (job_id, user_id, day, pages, idem_key, stamp),
+                "INSERT INTO page_charges (job_id, user_id, day, pages, idem_key, created_at) "
+                "VALUES (%s, %s, %s, %s, %s, %s)",
+                (job_id, user_id, day, pages, idem_key, now),
             )
-            c.execute("INSERT INTO documents (id, body) VALUES (?, ?)", (job_id, json.dumps(job_document)))
+            c.execute("INSERT INTO documents (id, body) VALUES (%s, %s)", (job_id, Jsonb(json_safe(job_document))))
             if batch_id:  # the batch lasts as long as its newest document
                 c.execute(
-                    "UPDATE batches SET body = json_set(body, '$.expires_at', ?) WHERE id = ? "
-                    "AND json_extract(body, '$.expires_at') < ?",
+                    "UPDATE batches SET body = jsonb_set(body, '{expires_at}', to_jsonb(%s::text)) "
+                    "WHERE id = %s AND body->>'expires_at' < %s",
                     (job_document["expires_at"], batch_id, job_document["expires_at"]),
                 )
             return Reservation("reserved", job_id=job_id, pages_used=used + pages, open_jobs=open_jobs + 1)
 
-        return await self._run(self._transaction, work)
+        return await self._run(self._transaction, work, lock=f"owner:{owner}")
 
     @staticmethod
-    def _pages_used(c: sqlite3.Connection, user_id: str, day: str) -> int:
-        return c.execute(
-            "SELECT COALESCE(SUM(pages), 0) FROM page_charges WHERE user_id = ? AND day = ?", (user_id, day)
-        ).fetchone()[0]
+    def _pages_used(c: Cursor, user_id: str, day: date) -> int:
+        c.execute(
+            "SELECT COALESCE(SUM(pages), 0)::bigint AS used FROM page_charges WHERE user_id = %s AND day = %s",
+            (user_id, day),
+        )
+        return c.fetchone()["used"]
 
     @staticmethod
-    def _open_jobs(c: sqlite3.Connection, owner: str) -> int:
-        return c.execute(
-            f"SELECT COUNT(*) FROM documents WHERE json_extract(body, '$.owner') = ? AND {_OPEN}", (owner,)
-        ).fetchone()[0]
+    def _open_jobs(c: Cursor, owner: str) -> int:
+        c.execute(
+            "SELECT COUNT(*) AS n FROM documents WHERE body->>'owner' = %s "
+            "AND body->>'status' IN ('queued', 'processing')",
+            (owner,),
+        )
+        return c.fetchone()["n"]
 
     @staticmethod
-    def _batch_totals(c: sqlite3.Connection, batch_id: str, stamp: str) -> dict:
-        row = c.execute(
-            "SELECT COUNT(*) AS documents, COALESCE(SUM(json_extract(body, '$.file.size_bytes')), 0) AS size_bytes, "
-            "COALESCE(SUM(json_extract(body, '$.pages')), 0) AS pages FROM documents "
-            "WHERE json_extract(body, '$.batch_id') = ? AND json_extract(body, '$.expires_at') > ?",
+    def _batch_totals(c: Cursor, batch_id: str, stamp: str) -> dict:
+        c.execute(
+            "SELECT COUNT(*) AS documents, "
+            "COALESCE(SUM((body->'file'->>'size_bytes')::bigint), 0)::bigint AS size_bytes, "
+            "COALESCE(SUM((body->>'pages')::int), 0)::bigint AS pages FROM documents "
+            "WHERE body->>'batch_id' = %s AND body->>'expires_at' > %s",
             (batch_id, stamp),
-        ).fetchone()
-        return dict(row)
+        )
+        return dict(c.fetchone())
 
     async def claim_next(self, limits: Limits, *, now: datetime | None = None) -> dict | None:
         """Start the next waiting document, if the platform and its owner have a free processing slot.
@@ -354,53 +345,55 @@ class AccountStore:
         takes a slot and counts one more attempt. Returns the job, or None if nothing can start now.
         ``now`` is the document store's time (job timestamps and expiry are in its clock).
         """
-        stamp = format_time(now or self._clock())
+        moment = now or self._clock()
+        stamp = format_time(moment)
 
-        def work(c: sqlite3.Connection) -> dict | None:
+        def work(c: Cursor) -> dict | None:
             if limits.max_active_global is not None:
-                running = c.execute("SELECT COUNT(*) FROM job_slots WHERE released_at IS NULL").fetchone()[0]
-                if running >= limits.max_active_global:
+                c.execute("SELECT COUNT(*) AS n FROM job_slots WHERE released_at IS NULL")
+                if c.fetchone()["n"] >= limits.max_active_global:
                     return None
             # Per user, documents still being processed count (also deleted ones: the service has no
             # cancel, so it is still working on them). A slot kept after a failure
             # (a timeout, a restart mid-request: the service may still be working) counts towards
             # the global cap, which protects the OCR service, but does not hold up the user's queue.
-            busy = {
-                row["user_id"]
-                for row in c.execute(
-                    "SELECT s.user_id FROM job_slots s LEFT JOIN documents d ON d.id = s.job_id "
-                    "WHERE s.released_at IS NULL "
-                    "AND (d.id IS NULL OR json_extract(d.body, '$.status') = 'processing') "
-                    "GROUP BY s.user_id HAVING COUNT(*) >= ?",
-                    (limits.max_active_jobs,),
-                )
-            }
-            for row in c.execute(
-                "SELECT body FROM documents WHERE json_extract(body, '$.status') = 'queued' "
-                "AND json_extract(body, '$.user_id') IS NOT NULL "
-                "AND json_extract(body, '$.expires_at') > ? ORDER BY json_extract(body, '$.queued_at'), "
-                "json_extract(body, '$.created_at')",
+            c.execute(
+                "SELECT s.user_id FROM job_slots s LEFT JOIN documents d ON d.id = s.job_id "
+                "WHERE s.released_at IS NULL AND (d.id IS NULL OR d.body->>'status' = 'processing') "
+                "GROUP BY s.user_id HAVING COUNT(*) >= %s",
+                (limits.max_active_jobs,),
+            )
+            busy = {row["user_id"] for row in c.fetchall()}
+            c.execute(
+                "SELECT body FROM documents WHERE body->>'status' = 'queued' AND body->>'user_id' IS NOT NULL "
+                "AND body->>'expires_at' > %s ORDER BY body->>'queued_at', body->>'created_at'",
                 (stamp,),
-            ).fetchall():
-                job = json.loads(row["body"])
+            )
+            for row in c.fetchall():
+                job = row["body"]
                 if job.get("user_id") in busy:
                     continue
-                job.update(status="processing", started_at=stamp, updated_at=stamp, attempts=job.get("attempts", 0) + 1)
+                attempts = job.get("attempts", 0) + 1
+                changes = {"status": "processing", "started_at": stamp, "updated_at": stamp, "attempts": attempts}
                 c.execute(
-                    "UPDATE documents SET body = json_set(body, '$.status', 'processing', '$.started_at', ?, "
-                    "'$.updated_at', ?, '$.attempts', ?) WHERE id = ? AND json_extract(body, '$.status') = 'queued'",
-                    (stamp, stamp, job["attempts"], job["id"]),
+                    "UPDATE documents SET body = body || %s WHERE id = %s AND body->>'status' = 'queued'",
+                    (Jsonb(changes), job["id"]),
                 )
+                if c.rowcount == 0:  # deleted (or changed) since it was read: try the next one
+                    continue
                 # A retried job may have an old, released slot row: replace it.
                 c.execute(
-                    "INSERT OR REPLACE INTO job_slots (job_id, user_id, service_job_id, created_at, released_at) "
-                    "VALUES (?, ?, NULL, ?, NULL)",
-                    (job["id"], job.get("user_id"), stamp),
+                    "INSERT INTO job_slots (job_id, user_id, service_job_id, created_at, released_at) "
+                    "VALUES (%s, %s, NULL, %s, NULL) ON CONFLICT (job_id) DO UPDATE SET "
+                    "user_id = EXCLUDED.user_id, service_job_id = NULL, created_at = EXCLUDED.created_at, "
+                    "released_at = NULL",
+                    (job["id"], job.get("user_id"), moment),
                 )
+                job.update(changes)
                 return job
             return None
 
-        return await self._run(self._transaction, work)
+        return await self._run(self._transaction, work, lock="dispatcher")
 
     async def retry(self, *, job_id: str, user_id: str, owner: str, limits: Limits) -> Reservation:
         """Put a failed document back in the queue, in one transaction.
@@ -412,52 +405,49 @@ class AccountStore:
         stamp = format_time(now)
         day = utc_day(now)
 
-        def work(c: sqlite3.Connection) -> Reservation:
-            row = c.execute(
-                "SELECT body FROM documents WHERE id = ? AND json_extract(body, '$.owner') = ? "
-                "AND json_extract(body, '$.expires_at') > ?",
+        def work(c: Cursor) -> Reservation:
+            c.execute(
+                "SELECT body FROM documents WHERE id = %s AND body->>'owner' = %s AND body->>'expires_at' > %s "
+                "FOR UPDATE",
                 (job_id, owner, stamp),
-            ).fetchone()
+            )
+            row = c.fetchone()
             if row is None:
                 return Reservation("missing")
-            job = json.loads(row["body"])
+            job = row["body"]
             if job["status"] != "failed" or not (job.get("file") or {}).get("stored_as"):
                 return Reservation("not_retryable", job_id=job_id)
             if job.get("attempts", 1) >= limits.max_job_attempts:
                 return Reservation("attempts", job_id=job_id)
-            held = c.execute(
-                "SELECT 1 FROM job_slots WHERE job_id = ? AND released_at IS NULL", (job_id,)
-            ).fetchone()
-            if held:  # e.g. after a timeout the service may still be working on the first try
+            c.execute("SELECT 1 FROM job_slots WHERE job_id = %s AND released_at IS NULL", (job_id,))
+            if c.fetchone():  # e.g. after a timeout the service may still be working on the first try
                 return Reservation("still_running", job_id=job_id)
             used = self._pages_used(c, user_id, day)
             open_jobs = self._open_jobs(c, owner)
             if open_jobs >= limits.max_queued_jobs:
                 return Reservation("queue_full", pages_used=used, open_jobs=open_jobs)
-            charged = c.execute("SELECT 1 FROM page_charges WHERE job_id = ?", (job_id,)).fetchone()
-            if not charged:
+            c.execute("SELECT 1 FROM page_charges WHERE job_id = %s", (job_id,))
+            if not c.fetchone():
                 pages = job.get("pages") or 1
                 if used + pages > limits.daily_pages:
                     return Reservation("quota", pages_used=used, open_jobs=open_jobs)
                 c.execute(
-                    "INSERT INTO page_charges (job_id, user_id, day, pages, idem_key, created_at) VALUES (?, ?, ?, ?, NULL, ?)",
-                    (job_id, user_id, day, pages, stamp),
+                    "INSERT INTO page_charges (job_id, user_id, day, pages, idem_key, created_at) "
+                    "VALUES (%s, %s, %s, %s, NULL, %s)",
+                    (job_id, user_id, day, pages, now),
                 )
-            c.execute(
-                "UPDATE documents SET body = json_set(body, '$.status', 'queued', '$.error', NULL, "
-                "'$.queued_at', ?, '$.started_at', NULL, '$.updated_at', ?) WHERE id = ?",
-                (stamp, stamp, job_id),
-            )
+            changes = {"status": "queued", "error": None, "queued_at": stamp, "started_at": None, "updated_at": stamp}
+            c.execute("UPDATE documents SET body = body || %s WHERE id = %s", (Jsonb(changes), job_id))
             return Reservation("reserved", job_id=job_id)
 
-        return await self._run(self._transaction, work)
+        return await self._run(self._transaction, work, lock=f"owner:{owner}")
 
     async def refund(self, job_id: str) -> None:
         """Give the pages back and free the slot: only when the OCR service provably never got the job."""
 
-        def work(c: sqlite3.Connection) -> None:
-            c.execute("DELETE FROM page_charges WHERE job_id = ?", (job_id,))
-            c.execute("DELETE FROM job_slots WHERE job_id = ?", (job_id,))
+        def work(c: Cursor) -> None:
+            c.execute("DELETE FROM page_charges WHERE job_id = %s", (job_id,))
+            c.execute("DELETE FROM job_slots WHERE job_id = %s", (job_id,))
 
         await self._run(self._transaction, work)
 
@@ -465,32 +455,27 @@ class AccountStore:
         """Free a job's slot once the job is known to be finished (or can no longer run)."""
         changed = await self._run(
             self._transaction,
-            lambda c: c.execute(
-                "UPDATE job_slots SET released_at = ? WHERE job_id = ? AND released_at IS NULL",
-                (format_time(self._clock()), job_id),
-            ).rowcount,
+            lambda c: self._rowcount(
+                c, "UPDATE job_slots SET released_at = %s WHERE job_id = %s AND released_at IS NULL",
+                (self._clock(), job_id),
+            ),
         )
         return changed > 0
 
     async def set_slot_service_job(self, job_id: str, service_job_id: str) -> None:
-        await self._run(
-            self._transaction,
-            lambda c: c.execute("UPDATE job_slots SET service_job_id = ? WHERE job_id = ?", (service_job_id, job_id)),
-        )
+        await self._run(self._read, "UPDATE job_slots SET service_job_id = %s WHERE job_id = %s", (service_job_id, job_id))
 
     async def active_slots(self) -> list[dict]:
-        rows = await self._run(self._read, "SELECT * FROM job_slots WHERE released_at IS NULL")
-        return [dict(r) for r in rows]
+        return await self._run(self._read, "SELECT * FROM job_slots WHERE released_at IS NULL")
 
     async def usage(self, user_id: str) -> tuple[int, int, int, datetime]:
         """(pages used today, documents processing, documents waiting, when today's quota resets)."""
         now = self._clock()
         rows = await self._run(
             self._read,
-            "SELECT (SELECT COALESCE(SUM(pages), 0) FROM page_charges WHERE user_id = ? AND day = ?) AS used, "
-            "(SELECT COUNT(*) FROM job_slots WHERE user_id = ? AND released_at IS NULL) AS active, "
-            "(SELECT COUNT(*) FROM documents WHERE json_extract(body, '$.user_id') = ? "
-            "AND json_extract(body, '$.status') = 'queued') AS queued",
+            "SELECT (SELECT COALESCE(SUM(pages), 0)::bigint FROM page_charges WHERE user_id = %s AND day = %s) AS used, "
+            "(SELECT COUNT(*) FROM job_slots WHERE user_id = %s AND released_at IS NULL) AS active, "
+            "(SELECT COUNT(*) FROM documents WHERE body->>'user_id' = %s AND body->>'status' = 'queued') AS queued",
             (user_id, utc_day(now), user_id, user_id),
         )
         return rows[0]["used"], rows[0]["active"], rows[0]["queued"], next_utc_midnight(now)
@@ -502,19 +487,19 @@ class AccountStore:
         charges from before yesterday (UTC), released slots older than two days."""
         now = self._clock()
 
-        def work(c: sqlite3.Connection) -> dict:
+        def work(c: Cursor) -> dict:
             return {
-                "sessions": c.execute("DELETE FROM sessions WHERE expires_at <= ?", (format_time(now),)).rowcount,
-                "rate_events": c.execute(
-                    "DELETE FROM rate_events WHERE at <= ?", (now.timestamp() - rate_window_seconds * 2,)
-                ).rowcount,
-                "page_charges": c.execute(
-                    "DELETE FROM page_charges WHERE day < ?", (utc_day(now - timedelta(days=1)),)
-                ).rowcount,
-                "job_slots": c.execute(
-                    "DELETE FROM job_slots WHERE released_at IS NOT NULL AND released_at <= ?",
-                    (format_time(now - timedelta(days=2)),),
-                ).rowcount,
+                "sessions": self._rowcount(c, "DELETE FROM sessions WHERE expires_at <= %s", (now,)),
+                "rate_events": self._rowcount(
+                    c, "DELETE FROM rate_events WHERE at <= %s", (now.timestamp() - rate_window_seconds * 2,)
+                ),
+                "page_charges": self._rowcount(
+                    c, "DELETE FROM page_charges WHERE day < %s", (utc_day(now - timedelta(days=1)),)
+                ),
+                "job_slots": self._rowcount(
+                    c, "DELETE FROM job_slots WHERE released_at IS NOT NULL AND released_at <= %s",
+                    (now - timedelta(days=2),),
+                ),
             }
 
         return await self._run(self._transaction, work)

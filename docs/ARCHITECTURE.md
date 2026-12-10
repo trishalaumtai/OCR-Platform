@@ -204,7 +204,7 @@ DocumentPreview(file)                      keyed per file: zoom/page reset on a 
    needed a signed-in user; before the options it passed the per-IP and per-user rate limits. Now
    `page_count` counts the pages of the validated file (pypdf, TIFF image directories, 1 for other
    images; at most `MAX_PAGES_PER_DOCUMENT`), Pillow checks image dimensions from the header, and one
-   SQLite transaction checks the idempotency key, batch limits, queue length and daily page quota,
+   PostgreSQL transaction checks the idempotency key, batch limits, queue length and daily page quota,
    then charges the pages and stores the job as `queued`. A refusal is a `4xx` with `details`, and
    nothing reaches the OCR client. The request answers `202` here.
 5. The dispatcher (§5.13) starts the job when the per-user and global caps allow, taking a slot.
@@ -430,18 +430,18 @@ which ignores anything else, so a result can never make the browser load an arbi
 
 Full description: [DATABASE.md](DATABASE.md). In short:
 
-- `storage/documents.py`: `DocumentStore`, one SQLite file in WAL mode with **one JSON document per job**
-  (`documents(id, body)`, expression indexes on owner, status, expiry and result job id). Plain
-  `sqlite3` through `asyncio.to_thread`; conditional `json_set` updates, so the browser's poll and the
-  background poller can race safely. `storage/files.py`: the upload, streamed to `DATA_DIR/files/`.
+- `storage/documents.py`: `DocumentStore`, PostgreSQL with **one nested JSON document per job**
+  (`documents(id, body JSONB)`, expression indexes on owner, status, expiry, result job id and batch).
+  psycopg 3 through `asyncio.to_thread`; conditional `body || {…}` updates, so the browser's poll and
+  the background poller can race safely. `storage/files.py`: the upload, streamed to `DATA_DIR/files/`.
 - `services/identity.py`: sign-in with administrator-created accounts (Argon2id), server-side
   sessions in an HttpOnly cookie; the owner is `user:<id>`. Every query is scoped to the owner;
   another user's job is a `404`. See §5.12.
-- Both stores keep one SQLite connection per worker thread (`storage/connections.py`) instead of
-  opening one per call: under e2e load, opening and closing WAL connections in parallel hung the
-  backend inside SQLite 3.51.0.
+- Both stores share one connection pool (`storage/connections.py`, `psycopg_pool`). Limits that
+  check and then write take an advisory lock first (per user, per rate-limit key, or the
+  dispatcher's), so they stay atomic without serialising unrelated users.
 - `services/job_poller.py` (15 s) finishes or fails processing jobs; `services/retention.py` (5 min)
-  deletes jobs and files 24 h after upload, orphaned files and partial uploads, then checkpoints the WAL.
+  deletes jobs and files 24 h after upload, orphaned files and partial uploads, then vacuums the tables.
 - Endpoints: `GET /ocr/jobs`, `GET /ocr/jobs/{id}`, `GET /ocr/jobs/{id}/file`,
   `PUT /ocr/jobs/{id}/corrections`, `DELETE /ocr/jobs/{id}` (immediate, no recovery).
 - Frontend: `/review/{job_id}` opens a stored document (`openDocument` in the session provider);
@@ -491,7 +491,7 @@ start a second backend on the same data folder.
 
 ```
 upload / retry / slot freed ─▶ notify() ─┐
-every DISPATCH_INTERVAL_SECONDS (2 s) ───┴▶ claim_next (one BEGIN IMMEDIATE):
+every DISPATCH_INTERVAL_SECONDS (2 s) ───┴▶ claim_next (one transaction, `dispatcher` advisory lock):
       oldest queued job whose owner is under MAX_CONCURRENT_JOBS_PER_USER, while the global cap has room
       → status processing, slot taken ─▶ asyncio task: run_job ─▶ done | failed | service job (poller follows)
 ```
@@ -649,10 +649,10 @@ panel on open and back to the launcher on close.
 | Mock applies the picture options to fixtures | So "Just the text" never shows picture descriptions the real service would not have produced |
 | Form fields to the platform; query parameters to the service | Simple for the browser (one multipart form); exactly what the service expects |
 | `GET /api/ocr/options` endpoint | The UI reads supported formats, size limit and mock scenarios from the backend instead of duplicating them |
-| Uploads stored for 24 h, then deleted (or at once with Delete) | Supervisor's request (technical advice item 2): results survive a reload and a closed tab. Retention is counted from upload; an orphan sweep and WAL checkpoint keep the promise after crashes |
-| SQLite with one JSON document per job, no ORM or migrations | The supervisor asked for object-style ("not tabular") storage; a job is read and written as a whole, so a document fits. Stdlib `sqlite3` avoids async-driver and greenlet problems; `CHECK(json_valid)` and expression indexes keep it safe and fast |
+| Uploads stored for 24 h, then deleted (or at once with Delete) | Supervisor's request (technical advice item 2): results survive a reload and a closed tab. Retention is counted from upload; an orphan sweep keeps the promise after crashes, and a vacuum after deletions frees the space |
+| PostgreSQL with one nested JSON (`JSONB`) document per job, no ORM | The supervisor asked for object-style ("not tabular") storage; a job is read and written as a whole, so a document fits. Moved from SQLite to PostgreSQL (10 December) for a real database server: concurrent writers, row locks, connection pooling and a path to several processes. `JSONB` validates the JSON and lets expression indexes reach fields inside it. Synchronous psycopg 3 in worker threads, as before, so nothing is tied to an event loop |
 | Administrator-created accounts, server-side sessions in an HttpOnly cookie | The supervisor required sign-in and per-user limits; no public sign-up, so nobody can mint accounts to escape the quota. Server-side sessions can be revoked at once (disable, password change) |
-| Limits and accounting in relational SQLite tables, OCR results still JSON documents | Quotas need uniqueness, sums and one atomic check-and-charge; results stay object-style as the supervisor asked |
+| Limits and accounting in relational tables, OCR results still JSON documents | Quotas need uniqueness, sums and one atomic check-and-charge; results stay object-style as the supervisor asked |
 | Pages counted by the server, charged before dispatch, refunded only if the service was never reached | The client cannot lie about size; deleting a document cannot buy back GPU time |
 | Client IP from the TCP peer unless the peer is a configured proxy (`--no-proxy-headers`) | A forged `X-Forwarded-For` must not reset the per-IP limit |
 | Magic-byte sniffing and cheap structure checks; pypdf only to count pages | Catches renamed, truncated and fake files cheaply; full decoding is the OCR service's job. The page count must come from the server, so PDFs are opened just far enough to count pages |

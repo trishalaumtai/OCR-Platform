@@ -5,7 +5,7 @@ Every upload goes through ``UploadGate`` (simultaneous uploads per user), ``admi
 before it is queued. Concurrency caps (per user and global) are applied later, by the dispatcher
 (services/dispatcher.py), which only starts a queued job when a slot is free. ``refusal`` turns a
 refused reservation or retry into the error the user sees. Quota, queue and slot state lives in
-SQLite (storage/accounts.py), so it survives restarts.
+PostgreSQL (storage/accounts.py), so it survives restarts.
 """
 
 from __future__ import annotations

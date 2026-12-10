@@ -16,14 +16,14 @@ Browser (signed in)
 FastAPI backend ── checks: sign-in, rate limits, file type/size/signature, page quota
   │
   ├─▶ DATA_DIR/files/…            original file, under a generated name (never the user's file name)
-  ├─▶ DATA_DIR/platform.db        the job as one nested JSON object: result, corrections, file name
+  ├─▶ PostgreSQL (DATABASE_URL)  the job as one nested JSON object: result, corrections, file name
   │
   ▼
 OCR service ─────────────────────── mock mode: none (sample results, nothing leaves the backend)
                                     live mode: the supervisor's OCR service on the private network
   │  result
   ▼
-SQLite (nested JSON) ─▶ review in the browser ─▶ exports built in the browser, saved on the user's device
+PostgreSQL (nested JSON) ─▶ review in the browser ─▶ exports built in the browser, saved on the user's device
 
 AI assistant, ONLY when the user ticks "Allow assistant to use extracted document text":
   text the browser already shows ─▶ include_document_context=true ─▶ backend ─▶ LLM (Ollama)
@@ -33,7 +33,7 @@ AI assistant, ONLY when the user ticks "Allow assistant to use extracted documen
 |---|---|---|
 | Browser app (React) | The user's device | This project |
 | Backend (FastAPI) | The platform server | This project |
-| Files and SQLite database (`DATA_DIR`) | The platform server's disk, not encrypted at rest | This project; disk security is the server's |
+| Files (`DATA_DIR`) and the PostgreSQL database | The platform server's disk, not encrypted at rest. The database password is in `backend/.env` only | This project; disk security is the server's |
 | OCR service | Mock mode: nowhere. Live: the supervisor's GPU server, reached over a private network | The supervisor (`ocr-service-main`, read-only for this project) |
 | AI model | Ollama at `LLM_BASE_URL` (default `http://localhost:11434`, the platform server itself). Disabled unless `LLM_ENABLED=true` | Whoever runs the platform server |
 | HTTPS / TLS | A reverse proxy in front of the platform | The supervisor's deployment (not verified) |
@@ -64,7 +64,7 @@ falls back to another OCR or AI provider when one is unavailable (tested).
 - **`RETENTION_HOURS`** (default **24**) is counted from upload. The retention sweeper runs at
   startup and every `SWEEPER_INTERVAL_SECONDS` (300). It removes the job (result, corrections, file
   name) and its stored file. It also removes orphaned files and abandoned partial uploads
-  (`incoming/*.part`, after 1 h), then checkpoints the WAL so deleted data doesn't linger. Expired
+  (`incoming/*.part`, after 1 h), then vacuums the tables so the space is reused (the deleted bytes are not wiped from disk until overwritten: disk encryption covers that). Expired
   documents are hidden from every endpoint even before the sweeper runs. Details:
   [DATABASE.md](DATABASE.md).
 - **Delete** (My documents, or the review page) removes the row and the file at once, for the
@@ -171,3 +171,25 @@ Not done here and not claimed:
 - **Identity:** SSO.
 - **Legal:** a legal privacy policy, a PDPA/GDPR determination, data-processing agreements and
   certification.
+
+## 9. Before real client data: checklist
+
+The platform will be connected to the GPU OCR service and hold clients' documents. The application
+side (per-user access, hashed passwords and sessions, 24 h deletion, limits that protect the GPU) is
+in place. These items are **not**, and each one must be done on the production server before the
+first real client document is uploaded:
+
+| # | Item | Why | Where it is set | Owner |
+|---|---|---|---|---|
+| 1 | **Password login for PostgreSQL.** Homebrew's development setup lets any local program connect without a password ("trust" in `pg_hba.conf`). Production must use `scram-sha-256` | Anyone with an account on the server could otherwise read every client document | `pg_hba.conf` on the database server; a strong password in `DATABASE_URL` (in `backend/.env` only) | Deployment |
+| 2 | **TLS to the database** if it runs on another machine | Documents and results would otherwise cross the network unencrypted | `?sslmode=require` (or `verify-full`) in `DATABASE_URL`, a certificate on the database server | Deployment |
+| 3 | **A limited database user for the app.** One role owns and creates the tables; the backend connects as a role that can only read and write rows | Limits what a compromised backend can do (no dropping tables, no other databases) | Two PostgreSQL roles; not built yet | This project (next step) |
+| 4 | **Encryption at rest** for PostgreSQL's data directory and `DATA_DIR` (uploaded files) | Deleted rows and files stay on disk until overwritten (DATABASE.md, "Deleted data on disk") | Disk encryption on the server | Deployment |
+| 5 | **Backups that respect the 24 h deletion** | A normal nightly backup keeps "deleted" documents for weeks | Either no backup of `documents`, `batches` and `DATA_DIR/files`, or backups kept under 24 h; accounts can be backed up normally | Supervisor decision |
+| 6 | **HTTPS for the website** (§6) | Sessions and documents would otherwise travel in plain text; the session cookie needs it | Reverse proxy and certificate; `TRUSTED_PROXY_IPS` | Deployment |
+| 7 | **OCR service reachable only from the backend** | Users must not bypass the platform's limits or reach the GPU directly | Private network or firewall; the service's API key only in `backend/.env` | Deployment |
+| 8 | **File permissions** on `backend/.env` (`600`) and `DATA_DIR` (backend user only) | The `.env` holds the database password and the OCR service key | The server | Deployment |
+| 9 | **Real limit values** (daily pages, per-user and global GPU caps) | The defaults are illustrative (ACCESS_CONTROL.md §9) | `backend/.env` | Supervisor decision |
+| 10 | **A legal privacy notice and a PDPA determination** for client personal data | The in-app notice (§2) is not a legal policy | Organisation | Supervisor / organisation |
+
+Until items 1, 2 (if applicable), 4, 6 and 7 are done, use the platform with test or sample documents only.

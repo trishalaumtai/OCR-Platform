@@ -1,12 +1,10 @@
-"""Persistence: the SQLite JSON-document store, files on disk, cookie identity, the background job
-poller and the retention sweeper, and the endpoints built on them."""
+"""Persistence: the PostgreSQL JSON-document store, files on disk, cookie identity, the background
+job poller and the retention sweeper, and the endpoints built on them."""
 
 from __future__ import annotations
 
 import asyncio
-import json
 import os
-import sqlite3
 import time
 from datetime import datetime, timedelta, timezone
 
@@ -19,9 +17,10 @@ from app.schemas.platform import MockScenario
 from app.services.live_ocr import LiveOcrClient
 from app.services.mock_ocr import SCENARIOS, MockOcrClient, load_fixture_json
 from app.services.retention import RetentionSweeper
+from app.storage.connections import Database
 from app.storage.documents import DocumentStore, parse_time
 
-from .conftest import UserClient, SAMPLE_BYTES, TEST_DATA_DIR, make_settings, follow
+from .conftest import TEST_DATABASE_URL, UserClient, SAMPLE_BYTES, TEST_DATA_DIR, make_settings, follow, run_sql
 from .test_jobs import FakeService
 
 
@@ -62,11 +61,15 @@ def app_clock():
 
 
 @pytest.fixture
-def store(tmp_path):
+def store():
     clock = Clock()
-    document_store = DocumentStore(tmp_path / "db.sqlite", retention_seconds=24 * 3600, clock=clock)
+    settings = make_settings()
+    database = Database(settings.database_url, schema=settings.database_schema)
+    document_store = DocumentStore(database, retention_seconds=24 * 3600, clock=clock)
     document_store.prepare()
-    return document_store, clock
+    document_store.settings = settings  # for run_sql
+    yield document_store, clock
+    database.close()
 
 
 # ── The document store ──────────────────────────────────────────────────────
@@ -75,11 +78,14 @@ def store(tmp_path):
 def test_one_json_document_per_job(store):
     documents, _ = store
     run(documents.create_job(documents.new_job("job-1", owner="alice", file={"name": "a.pdf"})))
-    with sqlite3.connect(documents.path) as connection:
-        assert [row[1] for row in connection.execute("PRAGMA table_info(documents)")] == ["id", "body"]
-        assert connection.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
-        (body,) = connection.execute("SELECT body FROM documents WHERE id = 'job-1'").fetchone()
-    stored = json.loads(body)
+    columns = run_sql(
+        documents.settings,
+        "SELECT column_name, data_type FROM information_schema.columns "
+        "WHERE table_schema = current_schema() AND table_name = 'documents' ORDER BY ordinal_position",
+    )
+    assert [(c["column_name"], c["data_type"]) for c in columns] == [("id", "text"), ("body", "jsonb")]
+    (row,) = run_sql(documents.settings, "SELECT body FROM documents WHERE id = 'job-1'")
+    stored = row["body"]  # one nested JSON object, read back as a dict
     # A new job waits in the queue until the dispatcher starts it (services/dispatcher.py).
     assert stored["owner"] == "alice" and stored["status"] == "queued" and stored["corrections"] == {}
     assert stored["queued_at"] == stored["created_at"] and stored["started_at"] is None and stored["attempts"] == 0
@@ -124,8 +130,9 @@ def test_expired_jobs_are_hidden_then_taken(store):
     run(documents.create_job(documents.new_job("old", owner="alice", status="done")))
     clock.advance(hours=1)
     run(documents.create_job(documents.new_job("new", owner="alice", status="done")))
+    clock.advance(seconds=1)
     run(documents.create_job(documents.new_job("busy", owner="alice", status="processing")))
-    clock.advance(hours=23, seconds=1)
+    clock.advance(hours=23)
     assert run(documents.get_job("old")) is None
     assert [job["id"] for job in run(documents.list_jobs("alice"))] == ["busy", "new"]
     # A job still processing is left for the poller to finish or fail first.
@@ -233,8 +240,7 @@ def test_delete_removes_the_job_and_its_file_at_once(client):
     assert client.get("/api/ocr/jobs").json() == []
     assert client.delete(f"/api/ocr/jobs/{job['job_id']}").status_code == 404
     # Gone from the database too, not just hidden.
-    with sqlite3.connect(client.app.state.store.path) as connection:
-        assert connection.execute("SELECT count(*) FROM documents").fetchone()[0] == 0
+    assert run_sql(client.app, "SELECT count(*) AS n FROM documents")[0]["n"] == 0
 
 
 def test_expired_documents_disappear_from_every_endpoint(app_clock):
@@ -337,7 +343,7 @@ def test_the_sweeper_deletes_expired_jobs_and_their_files(app_clock):
     clock.advance(hours=12, seconds=1)
     summary = run(sweeper(client.app).sweep_once())
     assert summary["expired_jobs_deleted"] == 1 and summary["files_unlinked"] == 1
-    assert summary["wal_checkpoint"] in ("ok", "busy")
+    assert summary["vacuum"] in ("ok", "busy")
     assert not old_path.exists()
     assert [d["job_id"] for d in client.get("/api/ocr/jobs").json()] == [new["job_id"]]
 
@@ -365,8 +371,11 @@ def test_the_sweeper_removes_orphans_and_abandoned_uploads(client):
     assert kept.exists() and fresh_orphan.exists()
 
 
-def test_test_data_stays_out_of_the_real_data_folder(client):
-    assert TEST_DATA_DIR in client.app.state.store.path.parents
+def test_test_data_stays_out_of_the_real_data_folder_and_database(client):
+    settings = client.app.state.settings
+    assert TEST_DATA_DIR in settings.data_dir.parents
+    assert settings.database_url == TEST_DATABASE_URL and settings.database_schema.startswith("t_")
+    assert client.app.state.store.database.schema == settings.database_schema
 
 
 # ── Restarts ────────────────────────────────────────────────────────────────
@@ -412,17 +421,14 @@ def test_the_sweeper_runs_once_at_startup():
     store = first.state.store
     stored = run(store.get_job(job["job_id"]))
     path = first.state.file_store.path_of(stored["file"]["stored_as"])
-    with sqlite3.connect(store.path) as connection:  # make it expire while the backend is "off"
-        connection.execute(
-            "UPDATE documents SET body = json_set(body, '$.expires_at', '2000-01-01T00:00:00.000000Z')"
-        )
+    # make it expire while the backend is "off"
+    run_sql(first, "UPDATE documents SET body = body || '{\"expires_at\": \"2000-01-01T00:00:00.000000Z\"}'")
     with UserClient(restarted(first, sweeper_enabled=True, sweeper_interval_seconds=3600)) as client:
         for _ in range(100):
             if not path.exists():
                 break
             time.sleep(0.02)
-        with sqlite3.connect(store.path) as connection:
-            rows = connection.execute("SELECT count(*) FROM documents").fetchone()[0]
+        rows = run_sql(first, "SELECT count(*) AS n FROM documents")[0]["n"]
     assert rows == 0 and not path.exists()
 
 
@@ -446,8 +452,7 @@ def test_a_document_deleted_while_processing_stays_deleted():
         # The result that arrives afterwards is not stored: the document stays deleted.
         assert response.status_code == 404 and response.json()["error"]["code"] == "job_not_found"
         assert client.get("/api/ocr/jobs").json() == []
-        with sqlite3.connect(app.state.store.path) as connection:
-            assert connection.execute("SELECT count(*) FROM documents").fetchone()[0] == 0
+        assert run_sql(app, "SELECT count(*) AS n FROM documents")[0]["n"] == 0
 
 
 # ── The OCR result is stored as one nested object, unchanged ────────────────
@@ -463,10 +468,9 @@ def test_every_result_shape_round_trips_unchanged(scenario):
         job_id = first.json()["job_id"]
         clock.now += 10  # long documents: let the mock job finish
         result = client.get(f"/api/ocr/jobs/{job_id}").json()["result"]
-        with sqlite3.connect(app.state.store.path) as connection:
-            (body,) = connection.execute("SELECT body FROM documents WHERE id = ?", (job_id,)).fetchone()
+        (row,) = run_sql(app, "SELECT body FROM documents WHERE id = %s", (job_id,))
     expected = load_fixture_json(SCENARIOS[scenario].fixture)
-    stored = json.loads(body)["result"]
+    stored = row["body"]["result"]
     # Stored as one nested document (pages -> elements -> bbox, tables, formulas, pictures, warnings),
     # read back exactly as stored. The mock's picture options can drop picture descriptions; nothing else changes.
     assert stored == result
@@ -505,3 +509,13 @@ def test_paths_cannot_leave_the_storage_folder(client, path):
     response = client.get(path.format(job=job["job_id"]))
     assert response.status_code in (404, 405, 422)
     assert b"SQLite format" not in response.content and SAMPLE_BYTES["pdf"] not in response.content
+
+
+def test_a_result_with_a_nul_character_is_still_stored(store):
+    """PostgreSQL's JSONB cannot hold U+0000; OCR text could (rarely) contain one. It is dropped."""
+    documents, _ = store
+    run(documents.create_job(documents.new_job("job-nul", owner="alice", status="processing")))
+    result = {"pages": [{"elements": [{"text": "INVOICE\x00 2291", "bbox": {"xmin": 0.1}}]}]}
+    assert run(documents.complete_job("job-nul", result=result, result_job_id="r1")) is True
+    stored = run(documents.get_job("job-nul"))["result"]
+    assert stored == {"pages": [{"elements": [{"text": "INVOICE 2291", "bbox": {"xmin": 0.1}}]}]}

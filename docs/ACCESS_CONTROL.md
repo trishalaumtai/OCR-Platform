@@ -56,7 +56,7 @@ Code: `backend/app/services/identity.py` (sign-in, sessions, client IP, origin c
 
 ## 2. Rate limits
 
-Each limit is a sliding one-minute window. Events are stored in SQLite (`rate_events`), so the
+Each limit is a sliding one-minute window. Events are stored in PostgreSQL (`rate_events`), so the
 limits survive a restart and apply across all workers that share the database. There are no
 in-memory counters.
 
@@ -98,8 +98,9 @@ OCR pages.
   `429 daily_page_quota_exceeded`. The details include `limit`, `used`, `requested`, `remaining`,
   `resets_at` and `retry_after_seconds`, and `Retry-After` is the time left until midnight UTC.
 - **Atomic.** The quota check, the page charge (`page_charges`), the slot and the job document are
-  written in one `BEGIN IMMEDIATE` transaction. Two parallel requests can never both take the last
-  pages. The race tests send both requests at once from threads.
+  written in one transaction that first takes the user's advisory lock (`owner:<owner>`). Two
+  parallel requests can never both take the last pages. The race tests send both requests at once
+  from threads.
 - **Never refunded** when a job is deleted, expires or fails after it was sent to the service. The
   GPU work has already happened. The single refund case is in §5.
 - `GET /api/account/usage` returns `daily_page_limit`, `pages_used`, `pages_remaining`, `resets_at`,
@@ -129,7 +130,7 @@ the oldest queued document whose owner is under the per-user cap, while the glob
   - Timed out, or interrupted by a backend restart: **kept** until `OCR_REQUEST_TIMEOUT + 60 s`
     after it started, because the service may still be working on it. Such a slot counts toward
     the **global** cap only, so the user's other documents can continue.
-  - Restart: slots live in SQLite and are freed by the same rules as above.
+  - Restart: slots live in the database and are freed by the same rules as above.
 
 ## 5. Order of checks, and when pages come back
 
@@ -191,18 +192,19 @@ removed.
 
 ## 7. Database
 
-Five relational tables were added to the same `DATA_DIR/platform.db`, next to the unchanged
-`documents` table. OCR results stay nested JSON documents. Accounting is relational because it needs
-uniqueness, sums and atomic checks.
+Five relational tables in the same PostgreSQL database as the `documents` table (see
+[DATABASE.md](DATABASE.md)). OCR results stay nested JSON documents (`JSONB`). Accounting is
+relational because it needs uniqueness, sums and atomic checks.
 
-- `users(id, username UNIQUE NOCASE, password_hash, active, created_at)`
-- `sessions(token_hash PK, user_id → users ON DELETE CASCADE, created_at, expires_at)`
-- `rate_events(key, at)`
-- `page_charges(job_id PK, user_id, day, pages CHECK > 0, idem_key, created_at)`
-- `job_slots(job_id PK, user_id, service_job_id, created_at, released_at)`
+- `users(id, username, password_hash, active BOOLEAN, created_at TIMESTAMPTZ)`, with a unique index
+  on `lower(username)` (usernames are not case-sensitive)
+- `sessions(token_hash PK, user_id → users ON DELETE CASCADE, created_at, expires_at TIMESTAMPTZ)`
+- `rate_events(key, at DOUBLE PRECISION)`
+- `page_charges(job_id PK, user_id, day DATE, pages CHECK > 0, idem_key, created_at)`
+- `job_slots(job_id PK, user_id, service_job_id, created_at, released_at TIMESTAMPTZ)`
 
-The tables are created with `CREATE TABLE IF NOT EXISTS` at startup. This is not a destructive
-migration: existing jobs are untouched. The retention sweeper prunes expired sessions, old rate
+The tables are created with `CREATE TABLE IF NOT EXISTS` at startup. Data from the earlier SQLite
+version is copied once with `scripts/migrate_sqlite.py`. The retention sweeper prunes expired sessions, old rate
 events, page charges from before yesterday (UTC) and slots released more than two days ago.
 
 ## 8. Deployment notes
@@ -212,8 +214,9 @@ events, page charges from before yesterday (UTC) and slots released more than tw
 - The OCR service (hgpu122) must **not** be reachable directly by users. These limits protect the
   GPUs only if every request goes through this backend. Keep the service on the private network,
   with its API key held only by the backend.
-- Run one backend process per `DATA_DIR`. The limits are correct across several workers that share
-  the database file, but the background poller and sweeper should run only once.
+- Run one backend process per database and `DATA_DIR` (a second one refuses to start). The limits
+  themselves are atomic in the database, but the queue's dispatcher and the upload gate live in the
+  process.
 
 ## 9. Open decisions for the supervisor
 

@@ -1,70 +1,66 @@
-"""The document store: every job, and every batch of jobs, is one JSON object in SQLite.
+"""The document store: every job, and every batch of jobs, is one nested JSON object in PostgreSQL.
 
 Layout (two tables of the same shape):
 
-    documents(id TEXT PRIMARY KEY, body TEXT CHECK (json_valid(body)))
-    batches  (id TEXT PRIMARY KEY, body TEXT CHECK (json_valid(body)))
+    documents(id TEXT PRIMARY KEY, body JSONB NOT NULL)
+    batches  (id TEXT PRIMARY KEY, body JSONB NOT NULL)
 
 A job's ``body`` is the whole job as one object (see ``new_job``): owner, status (queued ->
 processing -> done | failed), goal, options, the stored file's details, page count, batch, attempts,
-the OCR result, the user's corrections and the timestamps. A batch's ``body`` (``new_batch``) holds
-only what its documents share: owner, goal and timestamps; its documents point to it with
-``batch_id``, so its counts are always computed from them, never kept twice. Lookups that
-need to be fast ("this user's documents", "jobs still processing", "expired jobs", "which job
-returned this picture") use indexes on fields *inside* the JSON (``json_extract``), so there are no
-extra columns or tables to keep in step.
+the OCR result (nested exactly as the OCR service returned it), the user's corrections and the
+timestamps. A batch's ``body`` (``new_batch``) holds only what its documents share: owner, goal and
+timestamps; its documents point to it with ``batch_id``, so its counts are always computed from
+them, never kept twice. Lookups that need to be fast ("this user's documents", "jobs still
+processing", "expired jobs", "which job returned this picture") use expression indexes on fields
+*inside* the JSON (``body->>'owner'``), so there are no extra columns to keep in step.
 
-Writes that change one part of a job use ``json_set`` in a single UPDATE, and status changes are
-conditional (only a job still ``processing`` can complete or fail). Two writers therefore never
-overwrite each other's changes, and no read-modify-write cycle is needed.
+Writes that change part of a job merge the changed top-level fields into the body in a single UPDATE
+(``body || {...}``), and status changes are conditional (only a job still ``processing`` can complete
+or fail). PostgreSQL re-checks the condition after waiting for a concurrent writer, so two writers
+never overwrite each other's changes and no read-modify-write cycle is needed.
 
-Plain ``sqlite3`` from the standard library, one reused connection per worker thread
-(``storage/connections.py``), calls run in a worker thread (``asyncio.to_thread``): nothing is tied to an event loop, so request handlers, the background
-tasks and the tests can all use the same store. WAL mode lets readers work while one writer writes.
-Uploaded files are not stored here: they stay on disk (``storage/files.py``) and the job records
-where (``file.stored_as``).
+Times inside the JSON are ISO 8601 text of fixed width (``TIME_FORMAT``), so text order is time
+order and they compare correctly in SQL. Uploaded files are not stored here: they stay on disk
+(``storage/files.py``) and the job records where (``file.stored_as``).
 """
 
 from __future__ import annotations
 
 import asyncio
-import json
-import sqlite3
 from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 from typing import Any
 
-from .connections import ThreadConnections
+from psycopg.types.json import Jsonb
+
+from .connections import Database
 
 SCHEMA_VERSION = 1
 TIME_FORMAT = "%Y-%m-%dT%H:%M:%S.%fZ"  # fixed width, so text order = time order
 
-_SCHEMA = """
+SCHEMA = """
 CREATE TABLE IF NOT EXISTS documents (
     id   TEXT PRIMARY KEY,
-    body TEXT NOT NULL CHECK (json_valid(body))
+    body JSONB NOT NULL CHECK (jsonb_typeof(body) = 'object')
 );
-CREATE INDEX IF NOT EXISTS documents_by_owner
-    ON documents (json_extract(body, '$.owner'), json_extract(body, '$.created_at'));
-CREATE INDEX IF NOT EXISTS documents_by_status
-    ON documents (json_extract(body, '$.status'));
-CREATE INDEX IF NOT EXISTS documents_by_expiry
-    ON documents (json_extract(body, '$.expires_at'));
-CREATE INDEX IF NOT EXISTS documents_by_result_job
-    ON documents (json_extract(body, '$.result_job_id'));
-CREATE INDEX IF NOT EXISTS documents_by_batch
-    ON documents (json_extract(body, '$.batch_id'));
+CREATE INDEX IF NOT EXISTS documents_by_owner ON documents ((body->>'owner'), (body->>'created_at'));
+CREATE INDEX IF NOT EXISTS documents_by_status ON documents ((body->>'status'));
+CREATE INDEX IF NOT EXISTS documents_by_expiry ON documents ((body->>'expires_at'));
+CREATE INDEX IF NOT EXISTS documents_by_result_job ON documents ((body->>'result_job_id'));
+CREATE INDEX IF NOT EXISTS documents_by_batch ON documents ((body->>'batch_id'));
 CREATE TABLE IF NOT EXISTS batches (
     id   TEXT PRIMARY KEY,
-    body TEXT NOT NULL CHECK (json_valid(body))
+    body JSONB NOT NULL CHECK (jsonb_typeof(body) = 'object')
 );
-CREATE INDEX IF NOT EXISTS batches_by_owner
-    ON batches (json_extract(body, '$.owner'), json_extract(body, '$.created_at'));
+CREATE INDEX IF NOT EXISTS batches_by_owner ON batches ((body->>'owner'), (body->>'created_at'));
+CREATE TABLE IF NOT EXISTS platform_meta (
+    key   TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
 """
 
 # The fields listed for "My documents": everything except the (possibly large) result.
-_SUMMARY = "json_remove(body, '$.result', '$.corrections')"
+SUMMARY = "body - 'result' - 'corrections'"
 
 
 def utcnow() -> datetime:
@@ -79,65 +75,61 @@ def parse_time(text: str) -> datetime:
     return datetime.strptime(text, TIME_FORMAT).replace(tzinfo=timezone.utc)
 
 
+def json_safe(value: Any) -> Any:
+    """PostgreSQL's JSONB cannot hold the NUL character (U+0000); OCR text very rarely contains
+    one. Drop it from every string (keys too) so such a result can still be stored."""
+    if isinstance(value, str):
+        return value.replace("\x00", "") if "\x00" in value else value
+    if isinstance(value, dict):
+        return {json_safe(k): json_safe(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [json_safe(v) for v in value]
+    return value
+
+
 class DocumentStore:
     def __init__(
         self,
-        path: Path | str,
+        database: Database,
         *,
         retention_seconds: float,
         clock: Callable[[], datetime] = utcnow,
     ) -> None:
-        self.path = Path(path)
+        self.database = database
         self.retention_seconds = retention_seconds
         self._clock = clock
-        self._connections = ThreadConnections(self._open_connection)
-
-    def close(self) -> None:
-        """Close every connection the store has opened (at shutdown)."""
-        self._connections.close()
 
     # ── set-up ────────────────────────────────────────────────────────────────
 
     def prepare(self) -> None:
-        """Create the table and indexes, switch the file to WAL (once, at startup)."""
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        with self._connect() as connection:
-            connection.execute("PRAGMA journal_mode=WAL")
-            connection.executescript(_SCHEMA)
-            connection.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
-
-    def _open_connection(self) -> sqlite3.Connection:
-        # isolation_level=None: no hidden transactions; writes open BEGIN IMMEDIATE themselves.
-        connection = sqlite3.connect(self.path, timeout=5.0, isolation_level=None, check_same_thread=False)
-        connection.execute("PRAGMA busy_timeout=5000")
-        connection.execute("PRAGMA synchronous=NORMAL")
-        return connection
-
-    def _connect(self):  # noqa: ANN202 (a context manager yielding this thread's connection)
-        return self._connections.use()
+        """Create the tables and indexes (once, at startup; safe to repeat)."""
+        self.database.prepare(SCHEMA)
+        self.database.execute(
+            "INSERT INTO platform_meta (key, value) VALUES ('documents_schema_version', %s) "
+            "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value",
+            (str(SCHEMA_VERSION),),
+        )
 
     def now(self) -> datetime:
         return self._clock()
 
     # ── low-level helpers (run in a worker thread) ───────────────────────────
 
-    def _read(self, sql: str, params: tuple = ()) -> list[tuple]:
-        with self._connect() as connection:
-            return connection.execute(sql, params).fetchall()
+    def _read(self, query: str, params: tuple = ()) -> list[dict]:
+        return self.database.execute(query, params)
 
-    def _write(self, sql: str, params: tuple = ()) -> int:
-        with self._connect() as connection:
-            connection.execute("BEGIN IMMEDIATE")
-            try:
-                changed = connection.execute(sql, params).rowcount
-                connection.execute("COMMIT")
-            except BaseException:
-                connection.execute("ROLLBACK")
-                raise
-            return changed
+    def _write(self, query: str, params: tuple = ()) -> int:
+        def work(cursor) -> int:
+            cursor.execute(query, params)
+            return cursor.rowcount
+
+        return self.database.run(work)
 
     async def _run(self, function: Callable[..., Any], *args: Any) -> Any:
         return await asyncio.to_thread(function, *args)
+
+    def _stamp(self) -> str:
+        return format_time(self._clock())
 
     # ── jobs ──────────────────────────────────────────────────────────────────
 
@@ -168,65 +160,67 @@ class DocumentStore:
         }
 
     async def create_job(self, job: dict) -> None:
-        await self._run(
-            self._write, "INSERT INTO documents (id, body) VALUES (?, ?)", (job["id"], json.dumps(job))
-        )
+        await self._run(self._write, "INSERT INTO documents (id, body) VALUES (%s, %s)", (job["id"], Jsonb(json_safe(job))))
 
     async def get_job(self, job_id: str, *, owner: str | None = None) -> dict | None:
         """A live job (not expired), or None. With ``owner``, only that user's job."""
-        sql = "SELECT body FROM documents WHERE id = ? AND json_extract(body, '$.expires_at') > ?"
-        params: tuple = (job_id, format_time(self._clock()))
+        query = "SELECT body FROM documents WHERE id = %s AND body->>'expires_at' > %s"
+        params: tuple = (job_id, self._stamp())
         if owner is not None:
-            sql += " AND json_extract(body, '$.owner') = ?"
+            query += " AND body->>'owner' = %s"
             params += (owner,)
-        rows = await self._run(self._read, sql, params)
-        return json.loads(rows[0][0]) if rows else None
+        rows = await self._run(self._read, query, params)
+        return rows[0]["body"] if rows else None
 
     async def find_by_result_job(self, result_job_id: str, *, owner: str) -> dict | None:
         """The user's live job whose OCR result carries this job id (pictures use it)."""
         rows = await self._run(
             self._read,
-            f"SELECT {_SUMMARY} FROM documents WHERE json_extract(body, '$.result_job_id') = ? "
-            "AND json_extract(body, '$.owner') = ? AND json_extract(body, '$.expires_at') > ? LIMIT 1",
-            (result_job_id, owner, format_time(self._clock())),
+            f"SELECT {SUMMARY} AS body FROM documents WHERE body->>'result_job_id' = %s "
+            "AND body->>'owner' = %s AND body->>'expires_at' > %s LIMIT 1",
+            (result_job_id, owner, self._stamp()),
         )
-        return json.loads(rows[0][0]) if rows else None
+        return rows[0]["body"] if rows else None
 
     async def list_jobs(self, owner: str) -> list[dict]:
         """The user's live jobs, newest first, without results (for "My documents")."""
         rows = await self._run(
             self._read,
-            f"SELECT {_SUMMARY} FROM documents WHERE json_extract(body, '$.owner') = ? "
-            "AND json_extract(body, '$.expires_at') > ? ORDER BY json_extract(body, '$.created_at') DESC",
-            (owner, format_time(self._clock())),
+            f"SELECT {SUMMARY} AS body FROM documents WHERE body->>'owner' = %s "
+            "AND body->>'expires_at' > %s ORDER BY body->>'created_at' DESC, id DESC",
+            (owner, self._stamp()),
         )
-        return [json.loads(row[0]) for row in rows]
+        return [row["body"] for row in rows]
 
     async def processing_jobs(self) -> list[dict]:
         """Jobs still waiting for the OCR service (the background poller checks these)."""
         rows = await self._run(
-            self._read,
-            f"SELECT {_SUMMARY} FROM documents WHERE json_extract(body, '$.status') = 'processing'",
+            self._read, f"SELECT {SUMMARY} AS body FROM documents WHERE body->>'status' = 'processing'"
         )
-        return [json.loads(row[0]) for row in rows]
+        return [row["body"] for row in rows]
 
     async def fail_interrupted(self) -> int:
         """At startup: fail jobs a previous run left mid-request. A job without a service job id was a
         synchronous OCR request inside the old process, which cannot finish any more. (Jobs with a
         service job id are still checked by the poller: the OCR service may have finished them.)
-        Assumes one backend process per database."""
+        Assumes one backend process per database (the process lock makes sure)."""
+        changes = {
+            "status": "failed",
+            "error": {"code": "job_not_submitted", "detail": "interrupted by a restart"},
+            "updated_at": self._stamp(),
+        }
         return await self._run(
             self._write,
-            "UPDATE documents SET body = json_set(body, '$.status', 'failed', '$.error', json(?), '$.updated_at', ?) "
-            "WHERE json_extract(body, '$.status') = 'processing' AND json_extract(body, '$.service_job_id') IS NULL",
-            (json.dumps({"code": "job_not_submitted", "detail": "interrupted by a restart"}), format_time(self._clock())),
+            "UPDATE documents SET body = body || %s WHERE body->>'status' = 'processing' "
+            "AND body->>'service_job_id' IS NULL",
+            (Jsonb(changes),),
         )
 
     async def set_service_job(self, job_id: str, service_job_id: str) -> None:
         await self._run(
             self._write,
-            "UPDATE documents SET body = json_set(body, '$.service_job_id', ?, '$.updated_at', ?) WHERE id = ?",
-            (service_job_id, format_time(self._clock()), job_id),
+            "UPDATE documents SET body = body || %s WHERE id = %s",
+            (Jsonb({"service_job_id": service_job_id, "updated_at": self._stamp()}), job_id),
         )
 
     async def complete_job(
@@ -234,14 +228,20 @@ class DocumentStore:
     ) -> bool:
         """Store the result. Only a job still processing can complete (first writer wins).
         ``mock_scenario``: the sample the mock client chose, if the job did not name one."""
-        now = format_time(self._clock())
+        now = self._stamp()
+        changes = {
+            "status": "done",
+            "result": json_safe(result),
+            "result_job_id": result_job_id,
+            "completed_at": now,
+            "updated_at": now,
+        }
         changed = await self._run(
             self._write,
-            "UPDATE documents SET body = json_set(body, '$.status', 'done', '$.result', json(?), "
-            "'$.result_job_id', ?, '$.completed_at', ?, '$.updated_at', ?, "
-            "'$.mock_scenario', COALESCE(json_extract(body, '$.mock_scenario'), ?)) "
-            "WHERE id = ? AND json_extract(body, '$.status') = 'processing'",
-            (json.dumps(result), result_job_id, now, now, mock_scenario, job_id),
+            "UPDATE documents SET body = body || %s || jsonb_build_object('mock_scenario', "
+            "COALESCE(NULLIF(body->'mock_scenario', 'null'::jsonb), to_jsonb(%s::text))) "
+            "WHERE id = %s AND body->>'status' = 'processing'",
+            (Jsonb(changes), mock_scenario, job_id),
         )
         return changed > 0
 
@@ -251,20 +251,19 @@ class DocumentStore:
         error = {"code": code, "detail": detail, **({"status": status} if status else {})}
         changed = await self._run(
             self._write,
-            "UPDATE documents SET body = json_set(body, '$.status', 'failed', '$.error', json(?), '$.updated_at', ?) "
-            "WHERE id = ? AND json_extract(body, '$.status') = 'processing'",
-            (json.dumps(error), format_time(self._clock()), job_id),
+            "UPDATE documents SET body = body || %s WHERE id = %s AND body->>'status' = 'processing'",
+            (Jsonb(json_safe({"status": "failed", "error": error, "updated_at": self._stamp()})), job_id),
         )
         return changed > 0
 
     async def save_corrections(self, job_id: str, *, owner: str, corrections: dict[str, str]) -> bool:
         """Replace the user's corrections of a finished job (one field, one atomic write)."""
+        now = self._stamp()
         changed = await self._run(
             self._write,
-            "UPDATE documents SET body = json_set(body, '$.corrections', json(?), '$.updated_at', ?) "
-            "WHERE id = ? AND json_extract(body, '$.owner') = ? AND json_extract(body, '$.status') = 'done' "
-            "AND json_extract(body, '$.expires_at') > ?",
-            (json.dumps(corrections), format_time(self._clock()), job_id, owner, format_time(self._clock())),
+            "UPDATE documents SET body = body || %s WHERE id = %s AND body->>'owner' = %s "
+            "AND body->>'status' = 'done' AND body->>'expires_at' > %s",
+            (Jsonb(json_safe({"corrections": corrections, "updated_at": now})), job_id, owner, now),
         )
         return changed > 0
 
@@ -283,46 +282,42 @@ class DocumentStore:
         }
 
     async def create_batch(self, batch: dict) -> None:
-        await self._run(
-            self._write, "INSERT INTO batches (id, body) VALUES (?, ?)", (batch["id"], json.dumps(batch))
-        )
+        await self._run(self._write, "INSERT INTO batches (id, body) VALUES (%s, %s)", (batch["id"], Jsonb(batch)))
 
     async def get_batch(self, batch_id: str, *, owner: str) -> dict | None:
         """The user's batch, or None (unknown, expired, deleted or someone else's)."""
         rows = await self._run(
             self._read,
-            "SELECT body FROM batches WHERE id = ? AND json_extract(body, '$.owner') = ? "
-            "AND json_extract(body, '$.expires_at') > ?",
-            (batch_id, owner, format_time(self._clock())),
+            "SELECT body FROM batches WHERE id = %s AND body->>'owner' = %s AND body->>'expires_at' > %s",
+            (batch_id, owner, self._stamp()),
         )
-        return json.loads(rows[0][0]) if rows else None
+        return rows[0]["body"] if rows else None
 
     async def list_batches(self, owner: str) -> list[dict]:
         """The user's live batches, newest first."""
         rows = await self._run(
             self._read,
-            "SELECT body FROM batches WHERE json_extract(body, '$.owner') = ? AND json_extract(body, '$.expires_at') > ? "
-            "ORDER BY json_extract(body, '$.created_at') DESC",
-            (owner, format_time(self._clock())),
+            "SELECT body FROM batches WHERE body->>'owner' = %s AND body->>'expires_at' > %s "
+            "ORDER BY body->>'created_at' DESC, id DESC",
+            (owner, self._stamp()),
         )
-        return [json.loads(row[0]) for row in rows]
+        return [row["body"] for row in rows]
 
     async def batch_jobs(self, batch_id: str, *, owner: str) -> list[dict]:
         """The batch's live documents, in upload order, without results."""
         rows = await self._run(
             self._read,
-            f"SELECT {_SUMMARY} FROM documents WHERE json_extract(body, '$.batch_id') = ? "
-            "AND json_extract(body, '$.owner') = ? AND json_extract(body, '$.expires_at') > ? "
-            "ORDER BY json_extract(body, '$.created_at')",
-            (batch_id, owner, format_time(self._clock())),
+            f"SELECT {SUMMARY} AS body FROM documents WHERE body->>'batch_id' = %s "
+            "AND body->>'owner' = %s AND body->>'expires_at' > %s ORDER BY body->>'created_at', id",
+            (batch_id, owner, self._stamp()),
         )
-        return [json.loads(row[0]) for row in rows]
+        return [row["body"] for row in rows]
 
     async def finish_batch_uploads(self, batch_id: str, *, owner: str) -> dict | None:
         changed = await self._run(
             self._write,
-            "UPDATE batches SET body = json_set(body, '$.uploads_finished', json('true')) "
-            "WHERE id = ? AND json_extract(body, '$.owner') = ?",
+            "UPDATE batches SET body = body || '{\"uploads_finished\": true}'::jsonb "
+            "WHERE id = %s AND body->>'owner' = %s",
             (batch_id, owner),
         )
         return await self.get_batch(batch_id, owner=owner) if changed else None
@@ -330,85 +325,65 @@ class DocumentStore:
     async def delete_batch(self, batch_id: str, *, owner: str) -> list[dict] | None:
         """Delete the user's batch and all its documents now. Returns the deleted documents (for
         their files and page refunds), or None if there was no such batch."""
-        return await self._run(self._delete_batch, batch_id, owner)
 
-    def _delete_batch(self, batch_id: str, owner: str) -> list[dict] | None:
-        with self._connect() as connection:
-            connection.execute("BEGIN IMMEDIATE")
-            try:
-                found = connection.execute(
-                    "SELECT 1 FROM batches WHERE id = ? AND json_extract(body, '$.owner') = ?", (batch_id, owner)
-                ).fetchone()
-                rows = []
-                if found:
-                    where = "json_extract(body, '$.batch_id') = ? AND json_extract(body, '$.owner') = ?"
-                    rows = connection.execute(f"SELECT {_SUMMARY} FROM documents WHERE {where}", (batch_id, owner)).fetchall()
-                    connection.execute(f"DELETE FROM documents WHERE {where}", (batch_id, owner))
-                    connection.execute("DELETE FROM batches WHERE id = ?", (batch_id,))
-                connection.execute("COMMIT")
-            except BaseException:
-                connection.execute("ROLLBACK")
-                raise
-        return [json.loads(row[0]) for row in rows] if found else None
+        def work(cursor) -> list[dict] | None:
+            cursor.execute("DELETE FROM batches WHERE id = %s AND body->>'owner' = %s RETURNING id", (batch_id, owner))
+            if cursor.fetchone() is None:
+                return None
+            cursor.execute(
+                f"DELETE FROM documents WHERE body->>'batch_id' = %s AND body->>'owner' = %s RETURNING {SUMMARY} AS body",
+                (batch_id, owner),
+            )
+            return [row["body"] for row in cursor.fetchall()]
+
+        # The owner's lock: an upload into this batch (accounts.reserve) waits until it is gone.
+        return await self._run(lambda: self.database.run(work, lock=f"owner:{owner}"))
 
     # ── deletion ──────────────────────────────────────────────────────────────
 
     async def delete_job(self, job_id: str, *, owner: str) -> dict | None:
         """Delete the user's job now. Returns what was deleted (so its file can be removed)."""
-        return await self._run(self._delete_job, job_id, owner)
-
-    def _delete_job(self, job_id: str, owner: str) -> dict | None:
-        with self._connect() as connection:
-            connection.execute("BEGIN IMMEDIATE")
-            try:
-                row = connection.execute(
-                    f"SELECT {_SUMMARY} FROM documents WHERE id = ? AND json_extract(body, '$.owner') = ?",
-                    (job_id, owner),
-                ).fetchone()
-                if row:
-                    connection.execute("DELETE FROM documents WHERE id = ?", (job_id,))
-                connection.execute("COMMIT")
-            except BaseException:
-                connection.execute("ROLLBACK")
-                raise
-        return json.loads(row[0]) if row else None
+        rows = await self._run(
+            self._read,
+            f"DELETE FROM documents WHERE id = %s AND body->>'owner' = %s RETURNING {SUMMARY} AS body",
+            (job_id, owner),
+        )
+        return rows[0]["body"] if rows else None
 
     async def take_expired(self) -> list[dict]:
         """Delete every expired job that is no longer processing; returns them (for their files)."""
-        return await self._run(self._take_expired, format_time(self._clock()))
+        now = self._stamp()
 
-    def _take_expired(self, now: str) -> list[dict]:
-        where = "json_extract(body, '$.expires_at') <= ? AND json_extract(body, '$.status') != 'processing'"
-        with self._connect() as connection:
-            connection.execute("BEGIN IMMEDIATE")
-            try:
-                rows = connection.execute(f"SELECT {_SUMMARY} FROM documents WHERE {where}", (now,)).fetchall()
-                connection.execute(f"DELETE FROM documents WHERE {where}", (now,))
-                # A batch goes once it has expired and none of its documents is left.
-                connection.execute(
-                    "DELETE FROM batches WHERE json_extract(body, '$.expires_at') <= ? AND NOT EXISTS "
-                    "(SELECT 1 FROM documents d WHERE json_extract(d.body, '$.batch_id') = batches.id)",
-                    (now,),
-                )
-                connection.execute("COMMIT")
-            except BaseException:
-                connection.execute("ROLLBACK")
-                raise
-        return [json.loads(row[0]) for row in rows]
+        def work(cursor) -> list[dict]:
+            cursor.execute(
+                f"DELETE FROM documents WHERE body->>'expires_at' <= %s AND body->>'status' != 'processing' "
+                f"RETURNING {SUMMARY} AS body",
+                (now,),
+            )
+            rows = [row["body"] for row in cursor.fetchall()]
+            # A batch goes once it has expired and none of its documents is left.
+            cursor.execute(
+                "DELETE FROM batches b WHERE b.body->>'expires_at' <= %s AND NOT EXISTS "
+                "(SELECT 1 FROM documents d WHERE d.body->>'batch_id' = b.id)",
+                (now,),
+            )
+            return rows
+
+        return await self._run(self.database.run, work)
 
     async def stored_paths(self) -> set[str]:
         """Every file location still referenced by a job (orphan clean-up keeps these)."""
         rows = await self._run(
             self._read,
-            "SELECT json_extract(body, '$.file.stored_as') FROM documents "
-            "WHERE json_extract(body, '$.file.stored_as') IS NOT NULL",
+            "SELECT body->'file'->>'stored_as' AS path FROM documents WHERE body->'file'->>'stored_as' IS NOT NULL",
         )
-        return {row[0] for row in rows}
+        return {row["path"] for row in rows}
 
-    async def checkpoint(self) -> str:
-        """Fold the WAL back into the database file (keeps it from growing)."""
+    async def compact(self) -> str:
+        """VACUUM the document tables after deletions, so the space of deleted results is reused
+        (PostgreSQL keeps deleted rows on disk until a vacuum; autovacuum would get there later)."""
         try:
-            rows = await self._run(self._read, "PRAGMA wal_checkpoint(TRUNCATE)")
-            return "ok" if rows and rows[0][0] == 0 else "busy"
-        except sqlite3.Error:
+            await self._run(self.database.vacuum, "documents", "batches")
+            return "ok"
+        except Exception:  # noqa: BLE001 (a busy table is fine: autovacuum will do it)
             return "busy"

@@ -82,7 +82,7 @@ async def free_finished_slots(client: OcrClient, store: DocumentStore, settings:
     request_limit = timedelta(seconds=settings.ocr_request_timeout + 60)
     freed = 0
     for slot in await accounts.active_slots():
-        age = now - parse_time(slot["created_at"])
+        age = now - slot["created_at"]
         job = await store.get_job(slot["job_id"])
         # After a timeout or a restart mid-request the service may still be working on it.
         timed_out = job is not None and (job.get("error") or {}).get("code") in UNCERTAIN_FAILURES
