@@ -71,7 +71,8 @@ falls back to another OCR or AI provider when one is unavailable (tested).
 - **Nothing else is stored on the platform:**
   - previews and exports are made in the browser;
   - assistant conversations aren't stored anywhere (they live in the page until reload);
-  - the language choice is the only thing kept in `localStorage`.
+  - only two interface preferences are kept in `localStorage`: the language (`ocr-platform.language`)
+    and whether the sidebar is open (`ocr-platform.sidebar`); no document or personal data.
 - **Kept briefly, without document content** (access control, see ACCESS_CONTROL.md):
   - page charges (job id, user, day, pages; pruned after about 2 days);
   - rate-limit events (the key is a client IP address or a username; removed within minutes by the

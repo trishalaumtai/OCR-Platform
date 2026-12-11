@@ -74,6 +74,55 @@ for (const language of ['en', 'ms']) {
   await axe(`${language} privacy page`)
 }
 
+// ── Sidebar: close for a larger workspace, remembered, reopened by keyboard ──
+await page.goto(`${BASE}/upload`, { waitUntil: 'networkidle0' })
+await page.evaluate(() => localStorage.setItem('ocr-platform.language', 'en'))
+await page.reload({ waitUntil: 'networkidle0' })
+await wait(300)
+const sidebarState = () =>
+  page.evaluate(() => {
+    const aside = document.getElementById('app-sidebar')
+    const button = document.querySelector('button[aria-controls=app-sidebar]')
+    return {
+      visible: Boolean(aside && aside.getBoundingClientRect().width > 0),
+      expanded: button?.getAttribute('aria-expanded'),
+      label: button?.getAttribute('aria-label'),
+      mainWidth: document.getElementById('main')?.getBoundingClientRect().width ?? 0,
+    }
+  })
+let side = await sidebarState()
+check(
+  'sidebar open by default, with a "Hide sidebar" button',
+  side.visible && side.expanded === 'true' && side.label === 'Hide sidebar',
+)
+const widthOpen = side.mainWidth
+await page.click('button[aria-controls=app-sidebar]')
+await wait(200)
+side = await sidebarState()
+check(
+  'Hide sidebar: sidebar gone, button says "Show sidebar", workspace wider',
+  !side.visible &&
+    side.expanded === 'false' &&
+    side.label === 'Show sidebar' &&
+    side.mainWidth > widthOpen,
+  `${widthOpen} → ${side.mainWidth}`,
+)
+check(
+  'closed sidebar links are out of the Tab order',
+  await page.evaluate(() =>
+    [...document.querySelectorAll('#app-sidebar a')].every((a) => a.offsetParent === null),
+  ),
+)
+await axe('upload with sidebar closed')
+await page.reload({ waitUntil: 'networkidle0' })
+await wait(300)
+check('closed sidebar is remembered after a reload', !(await sidebarState()).visible)
+await page.focus('button[aria-controls=app-sidebar]')
+await page.keyboard.press('Enter')
+await wait(200)
+side = await sidebarState()
+check('Enter on "Show sidebar" opens it again', side.visible && side.expanded === 'true')
+
 // ── Keyboard only (English) ─────────────────────────────────────────────────
 await page.goto(`${BASE}/upload`, { waitUntil: 'networkidle0' })
 await page.evaluate(() => localStorage.setItem('ocr-platform.language', 'en'))
@@ -143,6 +192,39 @@ await page.keyboard.press('ArrowRight')
 await wait(150)
 check('ArrowRight wraps to Document', (await focused()).text === 'Document')
 f = await tabUntil((x) => /^Page \d+, /.test(x.text) || x.text === '2')
+// Text blocks are themselves Tab stops: Enter selects one and highlights its box on the page.
+const blockFocused = () =>
+  page.evaluate(() => {
+    const el = document.activeElement
+    return Boolean(el?.getAttribute('aria-describedby') && el.getAttribute('tabindex') === '0')
+  })
+let onBlock = false
+for (let i = 0; i < 40 && !onBlock; i++) {
+  await page.keyboard.press('Tab')
+  onBlock = await blockFocused()
+}
+check('a text block is reachable by Tab, with visible focus', onBlock && (await focused()).visible)
+check(
+  'the block describes what Enter does',
+  await page.evaluate(() => {
+    const id = document.activeElement?.getAttribute('aria-describedby')
+    return /on the page$/.test(document.getElementById(id ?? '')?.textContent ?? '')
+  }),
+)
+await page.keyboard.press('Enter')
+await wait(300)
+check(
+  'Enter selects the block and its box on the page',
+  await page.evaluate(
+    () =>
+      document.activeElement?.getAttribute('aria-current') === 'true' &&
+      document.querySelector('button[aria-pressed=true][aria-label]') !== null,
+  ),
+)
+check(
+  'no "show on page" icon button any more',
+  (await page.$$('button[title="Show on the page"]')).length === 0,
+)
 const pencil = await tabUntil((x) => x.text.startsWith('Correct this'))
 await wait(400) // the button fades in
 const pencilOpacity = await page.evaluate(() => getComputedStyle(document.activeElement).opacity)

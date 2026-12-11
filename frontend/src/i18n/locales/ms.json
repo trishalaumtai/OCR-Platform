@@ -66,7 +66,11 @@
       "body": "Imbasan atau foto yang jelas, tegak dan diambil dalam cahaya yang baik paling tepat dibaca."
     },
     "version": "Prototaip · v{{version}}",
-    "skipToContent": "Langkau ke kandungan utama"
+    "skipToContent": "Langkau ke kandungan utama",
+    "sidebar": {
+      "hide": "Sembunyikan bar sisi",
+      "show": "Tunjukkan bar sisi"
+    }
   },
   "status": {
     "connecting": "Menyambung…",
@@ -382,7 +386,6 @@
     },
     "legendTitleHeading": "Tajuk / subtajuk",
     "showOnPage": "Tunjukkan {{type}} ini pada halaman",
-    "showOnPageTitle": "Tunjukkan pada halaman",
     "correct": "Betulkan {{type}} ini",
     "correctTitle": "Betulkan teks",
     "footnote": "Nota kaki",

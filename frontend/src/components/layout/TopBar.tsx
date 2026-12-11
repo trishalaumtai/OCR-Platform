@@ -1,4 +1,12 @@
-import { LogOut, RefreshCw, Server, TriangleAlert, UserRound } from 'lucide-react'
+import {
+  LogOut,
+  PanelLeftClose,
+  PanelLeftOpen,
+  RefreshCw,
+  Server,
+  TriangleAlert,
+  UserRound,
+} from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '../../context/authContext'
 import { formatTime } from '../../utils/format'
@@ -10,12 +18,31 @@ import { LanguageSwitch } from './LanguageSwitch'
 interface TopBarProps {
   status: BackendStatus
   onRetry: () => void
+  /** The sidebar's open/close button. Omitted = no button. */
+  sidebar?: { open: boolean; onToggle: () => void; controls: string }
 }
 
-export function TopBar({ status, onRetry }: TopBarProps) {
+export function TopBar({ status, onRetry, sidebar }: TopBarProps) {
   const { t, i18n } = useTranslation()
   return (
     <header className="flex h-16 shrink-0 items-center justify-end gap-2 border-b border-stone-200/70 bg-white/80 px-3 backdrop-blur sm:gap-3 sm:px-6">
+      {sidebar && (
+        <button
+          type="button"
+          onClick={sidebar.onToggle}
+          aria-expanded={sidebar.open}
+          aria-controls={sidebar.controls}
+          aria-label={sidebar.open ? t('shell.sidebar.hide') : t('shell.sidebar.show')}
+          title={sidebar.open ? t('shell.sidebar.hide') : t('shell.sidebar.show')}
+          className="hover:bg-brand-50 mr-auto rounded-full p-2 text-stone-600 transition hover:text-stone-800"
+        >
+          {sidebar.open ? (
+            <PanelLeftClose className="size-5" aria-hidden />
+          ) : (
+            <PanelLeftOpen className="size-5" aria-hidden />
+          )}
+        </button>
+      )}
       {status.state === 'online' && <OcrServiceBadge status={status} />}
 
       <div

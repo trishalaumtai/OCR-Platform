@@ -66,7 +66,11 @@
       "body": "Clear, upright scans or photos taken in good light are read most accurately."
     },
     "version": "Prototype · v{{version}}",
-    "skipToContent": "Skip to main content"
+    "skipToContent": "Skip to main content",
+    "sidebar": {
+      "hide": "Hide sidebar",
+      "show": "Show sidebar"
+    }
   },
   "status": {
     "connecting": "Connecting…",
@@ -382,7 +386,6 @@
     },
     "legendTitleHeading": "Title / heading",
     "showOnPage": "Show this {{type}} on the page",
-    "showOnPageTitle": "Show on the page",
     "correct": "Correct this {{type}}",
     "correctTitle": "Correct the text",
     "footnote": "Footnote",

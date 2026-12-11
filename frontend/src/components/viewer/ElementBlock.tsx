@@ -1,5 +1,5 @@
-import { CircleAlert, Crosshair, ImageIcon, PencilLine, Scissors, Undo2 } from 'lucide-react'
-import { useState } from 'react'
+import { CircleAlert, ImageIcon, PencilLine, Scissors, Undo2 } from 'lucide-react'
+import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { OcrElement } from '../../types/ocr'
 import { usableBBox } from '../../utils/bbox'
@@ -55,6 +55,7 @@ export function ElementBlock({
   const style = ELEMENT_STYLES[element.type] ?? ELEMENT_STYLES.Text
   const typeLabel = t(elementLabelKey(element.type)).toLocaleLowerCase()
   const [editing, setEditing] = useState(false)
+  const hintId = useId()
   const canLocate = Boolean(onSelect) && usableBBox(element.bbox) !== null && !editing
   const edited = originalText !== undefined
   // Hidden until hover on a mouse; always visible on touch screens, which cannot hover.
@@ -62,14 +63,41 @@ export function ElementBlock({
     'opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100'
 
   return (
+    // The block itself selects the element (click, or Tab then Enter/Space), which highlights its
+    // box on the preview. Keys pressed inside its own controls (edit, undo, details) are ignored.
     <div
       className={`group relative py-3 pr-10 pl-5 transition-colors ${
         selected ? 'bg-brand-50/70' : highlighted ? 'bg-stone-50' : ''
-      } ${canLocate ? 'cursor-pointer' : ''}`}
+      } ${canLocate ? 'focus-visible:outline-brand-500 cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2' : ''}`}
       onClick={canLocate ? onSelect : undefined}
+      onKeyDown={
+        canLocate
+          ? (event) => {
+              if (event.target !== event.currentTarget) return
+              if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault()
+                onSelect?.()
+              }
+            }
+          : undefined
+      }
+      tabIndex={canLocate ? 0 : undefined}
+      aria-current={canLocate && selected ? 'true' : undefined}
+      aria-describedby={canLocate ? hintId : undefined}
       onMouseEnter={() => onHover?.(true)}
       onMouseLeave={() => onHover?.(false)}
+      onFocus={(event) => {
+        if (event.target === event.currentTarget) onHover?.(true)
+      }}
+      onBlur={(event) => {
+        if (event.target === event.currentTarget) onHover?.(false)
+      }}
     >
+      {canLocate && (
+        <span id={hintId} hidden>
+          {t('elements.showOnPage', { type: typeLabel })}
+        </span>
+      )}
       {/* Coloured bar in the same colour as the element's box on the preview. */}
       <span
         aria-hidden
@@ -79,23 +107,6 @@ export function ElementBlock({
       />
       {!editing && (
         <div className="absolute top-2.5 right-2 flex flex-col gap-1">
-          {canLocate && (
-            <button
-              type="button"
-              onClick={(event) => {
-                event.stopPropagation()
-                onSelect?.()
-              }}
-              aria-pressed={selected}
-              aria-label={t('elements.showOnPage', { type: typeLabel })}
-              title={t('elements.showOnPageTitle')}
-              className={`rounded-full p-1 text-stone-500 transition hover:bg-white hover:text-stone-700 ${
-                selected ? 'text-brand-700 opacity-100' : hoverReveal
-              }`}
-            >
-              <Crosshair className="size-3.5" />
-            </button>
-          )}
           {onEdit && (
             <button
               type="button"

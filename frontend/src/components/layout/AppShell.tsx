@@ -1,14 +1,19 @@
 import { useTranslation } from 'react-i18next'
 import { Outlet } from 'react-router'
 import { useBackendHealth } from '../../hooks/useBackendHealth'
+import { useSidebarOpen } from '../../hooks/useSidebarOpen'
 import { AssistantPanel } from '../assistant/AssistantPanel'
-import { Sidebar } from './Sidebar'
+import { SIDEBAR_ID, Sidebar } from './Sidebar'
 import { TopBar } from './TopBar'
 
-/** Fixed sidebar + header, with the current page rendered in the main workspace, and the AI assistant. */
+/**
+ * Sidebar + header, with the current page rendered in the main workspace, and the AI assistant.
+ * The sidebar can be closed from the header to give the document more room.
+ */
 export function AppShell() {
   const { t } = useTranslation()
   const { status, refresh } = useBackendHealth()
+  const [sidebarOpen, toggleSidebar] = useSidebarOpen()
 
   return (
     <div className="flex h-full">
@@ -19,9 +24,13 @@ export function AppShell() {
       >
         {t('shell.skipToContent')}
       </a>
-      <Sidebar />
+      <Sidebar open={sidebarOpen} />
       <div className="flex min-w-0 flex-1 flex-col">
-        <TopBar status={status} onRetry={refresh} />
+        <TopBar
+          status={status}
+          onRetry={refresh}
+          sidebar={{ open: sidebarOpen, onToggle: toggleSidebar, controls: SIDEBAR_ID }}
+        />
         <main id="main" tabIndex={-1} className="relative flex-1 overflow-y-auto outline-none">
           <Outlet />
         </main>

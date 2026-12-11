@@ -26,11 +26,19 @@ const NAV_ITEMS: NavItem[] = [
   { label: 'settings', icon: Settings },
 ]
 
-export function Sidebar() {
+/** The sidebar's element id, for the header's open/close button (aria-controls). */
+export const SIDEBAR_ID = 'app-sidebar'
+
+export function Sidebar({ open = true }: { open?: boolean }) {
   const { t } = useTranslation()
   return (
     // Icons only below the md breakpoint, so phones keep most of the width for the document.
-    <aside className="flex w-16 shrink-0 flex-col border-r border-stone-200/70 bg-white md:w-64">
+    // Closed: removed from view and from the Tab order (the header button opens it again).
+    <aside
+      id={SIDEBAR_ID}
+      hidden={!open}
+      className={`${open ? 'flex' : 'hidden'} w-16 shrink-0 flex-col border-r border-stone-200/70 bg-white md:w-64`}
+    >
       <div className="flex h-16 items-center justify-center gap-2.5 px-3 md:justify-start md:px-5">
         <span className="from-brand-400 to-brand-600 shadow-brand-500/30 flex size-9 shrink-0 items-center justify-center rounded-xl bg-linear-to-br shadow-sm">
           <ScanText className="text-brand-950 size-4.5" aria-hidden />

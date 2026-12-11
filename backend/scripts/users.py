@@ -38,7 +38,8 @@ def _store(database_url: str | None, schema: str | None) -> AccountStore:
 
 def _read_password(from_stdin: bool) -> str:
     if from_stdin:
-        password = sys.stdin.readline().rstrip("\r\n")  # \r too: Windows pipes end lines with CRLF
+        # Windows pipes may end the line with CRLF, and PowerShell may start it with a byte-order mark.
+        password = sys.stdin.readline().rstrip("\r\n").removeprefix("﻿")
     else:
         password = getpass.getpass("Password: ")
         if getpass.getpass("Repeat password: ") != password:
