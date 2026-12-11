@@ -3,7 +3,7 @@ from __future__ import annotations
 import time
 
 import httpx
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 
 from .. import __version__
 from ..config import Settings
@@ -17,10 +17,11 @@ _probe_cache: dict[str, tuple[float, str]] = {}
 
 
 async def probe_ocr_service(settings: Settings, transport: httpx.AsyncBaseTransport | None = None) -> str:
-    """The OCR service's own ``GET /health`` (no key needed): ready, degraded or unreachable.
-    Cached for a few seconds so a page polling /api/health cannot flood the service."""
-    if settings.ocr_mock_mode or not settings.live_service_configured:
-        return "not_checked"
+    """The OCR service's own ``GET /health`` (no key needed): ready, degraded or unreachable
+    (not_configured without OCR_SERVICE_URL). Cached for a few seconds so a page polling
+    /api/health cannot flood the service."""
+    if not settings.live_service_configured:
+        return "not_configured"
     cached = _probe_cache.get(settings.ocr_service_url)
     if cached and time.monotonic() - cached[0] < _PROBE_TTL_SECONDS:
         return cached[1]
@@ -37,16 +38,16 @@ async def probe_ocr_service(settings: Settings, transport: httpx.AsyncBaseTransp
 
 
 @router.get("/health", response_model=HealthResponse, summary="Platform backend health")
-async def health(settings: Settings = Depends(get_settings)) -> HealthResponse:
-    """Reports whether this backend is up and how it is configured. In live mode it also asks the OCR service
+async def health(request: Request, settings: Settings = Depends(get_settings)) -> HealthResponse:
+    """Reports whether this backend is up and how it is configured. It also asks the OCR service
     whether it is up (its public /health). It never includes the URL or API key, only whether they are set."""
     return HealthResponse(
         status="ok",
         service=settings.app_name,
         version=__version__,
         environment=settings.app_env,
-        ocr_mode=settings.ocr_mode,
         live_service_configured=settings.live_service_configured,
         live_service_auth_configured=settings.api_key_configured,
-        ocr_service=await probe_ocr_service(settings),
+        # Same connection as the OCR client (tests give it a fake service's transport).
+        ocr_service=await probe_ocr_service(settings, getattr(request.app.state.ocr_client, "transport", None)),
     )

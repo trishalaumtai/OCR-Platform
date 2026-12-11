@@ -19,8 +19,8 @@ FastAPI backend ── checks: sign-in, rate limits, file type/size/signature, p
   ├─▶ PostgreSQL (DATABASE_URL)  the job as one nested JSON object: result, corrections, file name
   │
   ▼
-OCR service ─────────────────────── mock mode: none (sample results, nothing leaves the backend)
-                                    live mode: the supervisor's OCR service on the private network
+OCR service ─────────────────────── the supervisor's OCR service on the private network
+                                    (OCR_SERVICE_URL; without it every document fails, nothing is faked)
   │  result
   ▼
 PostgreSQL (nested JSON) ─▶ review in the browser ─▶ exports built in the browser, saved on the user's device
@@ -33,9 +33,9 @@ AI assistant, ONLY when the user ticks "Allow assistant to use extracted documen
 |---|---|---|
 | Browser app (React) | The user's device | This project |
 | Backend (FastAPI) | The platform server | This project |
-| Files (`DATA_DIR`) and the PostgreSQL database | The platform server's disk, not encrypted at rest. The database password is in `backend/.env` only | This project; disk security is the server's |
-| OCR service | Mock mode: nowhere. Live: the supervisor's GPU server, reached over a private network | The supervisor (`ocr-service-main`, read-only for this project) |
-| AI model | Ollama at `LLM_BASE_URL` (default `http://localhost:11434`, the platform server itself). Disabled unless `LLM_ENABLED=true` | Whoever runs the platform server |
+| Files (`DATA_DIR`) and the PostgreSQL database | The platform server's disk, not encrypted at rest. In deployment PostgreSQL 17 runs in its own Docker container on a private Docker network, published only on `127.0.0.1`; the app connects as a non-superuser role that owns only its own databases. The database password is in `backend/.env` only | This project; disk security is the server's |
+| OCR service | The supervisor's GPU server, reached over a private network | The supervisor (`ocr-service-main`, read-only for this project) |
+| AI model | Ollama at `LLM_BASE_URL` (default `http://localhost:11434`, the platform server itself). In deployment Ollama (`qwen3:4b-instruct`) runs in its own Docker container on the same private Docker network, published only on `127.0.0.1`. Disabled unless `LLM_ENABLED=true` | Whoever runs the platform server |
 | HTTPS / TLS | A reverse proxy in front of the platform | The supervisor's deployment (not verified) |
 
 No document data goes to a public cloud service in the current configuration. The backend never
@@ -51,9 +51,8 @@ falls back to another OCR or AI provider when one is unavailable (tested).
   and the HTTPS requirement.
 - English and Bahasa Melayu. Wording that depends on the set-up comes from the backend:
   - the retention period: `retention_hours` in `GET /api/ocr/options`;
-  - simulated or real OCR: `ocr_mode`;
   - where the assistant's model runs: `model_location` in `GET /api/assistant/status`, one of
-    `mock`, `platform_server` or `other_server`, never the URL.
+    `platform_server` or `other_server`, never the URL.
 
   The page waits for these values rather than guessing.
 - The wording makes no claim of encryption, confidentiality or legal compliance; a unit test fails
@@ -111,8 +110,8 @@ categories, file *formats* and sizes, durations and counts. They never contain:
 - The consent box ("Allow assistant to use extracted document text") starts **off**:
   - for every result, and again after opening another document or reloading the page;
   - it's in-memory React state, never saved.
-- Below the box, the user is told where the text would go: sample replies (nothing sent), the
-  model on this platform's own server, or a model on a separate server set up by the administrator.
+- Below the box, the user is told where the text would go: the model on this platform's own
+  server, or a model on a separate server set up by the administrator.
 - **The backend enforces the opt-in.** `include_document_context` defaults to `false`; without it,
   any `document_context` the browser sends is dropped before the prompt is built. Tests inspect the
   real outgoing request to a fake Ollama: with the flag absent or false, the OCR sentinel appears
@@ -183,7 +182,7 @@ first real client document is uploaded:
 |---|---|---|---|---|
 | 1 | **Password login for PostgreSQL.** Homebrew's development setup lets any local program connect without a password ("trust" in `pg_hba.conf`). Production must use `scram-sha-256` | Anyone with an account on the server could otherwise read every client document | `pg_hba.conf` on the database server; a strong password in `DATABASE_URL` (in `backend/.env` only) | Deployment |
 | 2 | **TLS to the database** if it runs on another machine | Documents and results would otherwise cross the network unencrypted | `?sslmode=require` (or `verify-full`) in `DATABASE_URL`, a certificate on the database server | Deployment |
-| 3 | **A limited database user for the app.** One role owns and creates the tables; the backend connects as a role that can only read and write rows | Limits what a compromised backend can do (no dropping tables, no other databases) | Two PostgreSQL roles; not built yet | This project (next step) |
+| 3 | **A limited database user for the app.** One role owns and creates the tables; the backend connects as a role that can only read and write rows | Limits what a compromised backend can do (no dropping tables, no other databases) | **Partly done:** in deployment the backend connects as a non-superuser role that owns only its own databases (no other databases, no server administration). Splitting table owner and read/write role is not built yet | This project (next step) |
 | 4 | **Encryption at rest** for PostgreSQL's data directory and `DATA_DIR` (uploaded files) | Deleted rows and files stay on disk until overwritten (DATABASE.md, "Deleted data on disk") | Disk encryption on the server | Deployment |
 | 5 | **Backups that respect the 24 h deletion** | A normal nightly backup keeps "deleted" documents for weeks | Either no backup of `documents`, `batches` and `DATA_DIR/files`, or backups kept under 24 h; accounts can be backed up normally | Supervisor decision |
 | 6 | **HTTPS for the website** (§6) | Sessions and documents would otherwise travel in plain text; the session cookie needs it | Reverse proxy and certificate; `TRUSTED_PROXY_IPS` | Deployment |

@@ -1,4 +1,4 @@
-"""Picture crop proxy: mock placeholder, access rules, live forwarding with the key."""
+"""Picture crop proxy: crops from the (fake) OCR service, access rules, forwarding with the key."""
 
 from __future__ import annotations
 
@@ -7,38 +7,54 @@ import pytest
 
 from app.main import create_app
 from app.services.live_ocr import LiveOcrClient
-from app.services.media import parse_image_url, placeholder_png
+from app.services.media import parse_image_url
 
-from .conftest import UserClient, SAMPLE_BYTES, make_settings, follow
+from .conftest import UserClient, SAMPLE_BYTES, fake_ocr_client, make_settings, follow
+from .fakes.ocr_service import FakeOcrService, load_fixture_json, picture_png
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 40
 
 
-def process(client, **form):
+def process(client, filename="scan-pictures.png", **form):
     return follow(client, client.post(
-        "/api/ocr/process", files={"document": ("a.png", SAMPLE_BYTES["png"], "image/png")}, data=form
+        "/api/ocr/process", files={"document": (filename, SAMPLE_BYTES["png"], "image/png")}, data=form
     ))
 
 
-def test_mock_pictures_are_served_as_a_placeholder(client):
-    body = process(client, mock_scenario="pictures", goal="accessible").json()
-    urls = [e["image_url"] for p in body["result"]["pages"] for e in p["elements"] if e["image_url"]]
+def picture_urls(body) -> list[str]:
+    return [e["image_url"] for p in body["result"]["pages"] for e in p["elements"] if e["image_url"]]
+
+
+def test_pictures_are_proxied_from_the_service(client, fake_ocr):
+    body = process(client, goal="accessible").json()
+    urls = picture_urls(body)
     assert urls, "the accessible goal keeps picture crops"
     job_id, filename = parse_image_url(urls[0])
     response = client.get(f"/api/ocr/media/{job_id}/{filename}")
     assert response.status_code == 200
     assert response.headers["content-type"] == "image/png"
-    assert response.headers["x-simulated"] == "true"
+    assert "x-simulated" not in response.headers
     assert response.headers["x-content-type-options"] == "nosniff"
-    assert response.content == placeholder_png() and response.content.startswith(b"\x89PNG")
+    assert response.content == picture_png()
+    assert fake_ocr.media_requests == [urls[0]]
 
 
-def test_only_results_returned_by_this_platform(client):
-    # Before any processing, even the fixture's own job id is unknown.
-    assert client.get("/api/ocr/media/mock-pictures-0001/picture_0.png").status_code == 404
-    process(client, mock_scenario="pictures", goal="accessible")
-    assert client.get("/api/ocr/media/mock-pictures-0001/picture_0.png").status_code == 200
+def test_only_results_returned_by_this_platform(client, fake_ocr):
+    body = process(client, goal="accessible").json()
+    job_id = body["result"]["job_id"]
+    assert client.get(f"/api/ocr/media/{job_id}/picture_0.png").status_code == 200
+    # Another user cannot read this user's crops (and the request never reaches the service).
+    other = process(client, goal="accessible").json()["result"]["job_id"]
+    with UserClient(client.app) as stranger:
+        assert stranger.get(f"/api/ocr/media/{other}/picture_0.png").status_code == 404
     assert client.get("/api/ocr/media/someone-else/picture_0.png").json()["error"]["code"] == "media_not_found"
+    assert fake_ocr.media_requests == [f"/media/{job_id}/picture_0.png"]  # refused ones never reach it
+
+
+def test_a_missing_crop_is_404(client):
+    job_id = process(client, goal="accessible").json()["result"]["job_id"]
+    response = client.get(f"/api/ocr/media/{job_id}/picture_9.png")
+    assert response.status_code == 404 and response.json()["error"]["code"] == "media_not_found"
 
 
 @pytest.mark.parametrize(
@@ -51,7 +67,7 @@ def test_only_results_returned_by_this_platform(client):
     ],
 )
 def test_only_picture_names_are_accepted(client, path):
-    process(client, mock_scenario="pictures", goal="accessible")
+    process(client, goal="accessible")
     assert client.get(path).status_code in (404, 422)
 
 
@@ -69,36 +85,50 @@ def test_parse_image_url(url, expected):
     assert parse_image_url(url) == expected
 
 
-# ── Live ────────────────────────────────────────────────────────────────────
+# ── The API key, and service errors ─────────────────────────────────────────
+
+
+def test_media_is_fetched_with_the_key():
+    service = FakeOcrService(api_key="k")
+    settings = make_settings(ocr_service_api_key="k")
+    with UserClient(create_app(settings, ocr_client=fake_ocr_client(settings, service))) as client:
+        job_id = process(client, goal="accessible").json()["result"]["job_id"]
+        response = client.get(f"/api/ocr/media/{job_id}/picture_1.png")
+    assert response.status_code == 200 and response.content == picture_png()
+    assert service.media_requests == [f"/media/{job_id}/picture_1.png"]
+
+
+def test_a_wrong_key_is_reported_as_a_gateway_error():
+    service = FakeOcrService(api_key="right")
+    settings = make_settings(ocr_service_api_key="wrong")
+    with UserClient(create_app(settings, ocr_client=fake_ocr_client(settings, service))) as client:
+        response = process(client)
+    assert response.status_code == 502 and response.json()["error"]["code"] == "ocr_service_auth_failed"
 
 
 def live_app(handler):
-    settings = make_settings(ocr_mock_mode=False, ocr_service_url="http://ocr.test:8088", ocr_service_api_key="k")
+    settings = make_settings(ocr_service_url="http://ocr.test:8088", ocr_service_api_key="k")
     return UserClient(create_app(settings, ocr_client=LiveOcrClient(settings, transport=httpx.MockTransport(handler))))
 
 
 def live_handler(media_response):
-    from app.services.mock_ocr import SCENARIOS, load_fixture_json
-    from app.schemas.platform import MockScenario
-
     seen = []
 
     def handler(request: httpx.Request):
         seen.append(request)
         if request.method == "POST":
-            return httpx.Response(200, json=load_fixture_json(SCENARIOS[MockScenario.pictures].fixture))
+            return httpx.Response(200, json=load_fixture_json("pictures"))
         return media_response
 
     return handler, seen
 
 
-def test_live_media_is_fetched_with_the_key():
+def test_media_request_goes_to_the_service_url_with_the_key():
     handler, seen = live_handler(httpx.Response(200, content=PNG, headers={"content-type": "image/png"}))
     with live_app(handler) as client:
         process(client)
         response = client.get("/api/ocr/media/mock-pictures-0001/picture_1.png")
     assert response.status_code == 200 and response.content == PNG
-    assert response.headers["x-simulated"] == "false"
     media_request = seen[-1]
     assert str(media_request.url) == "http://ocr.test:8088/media/mock-pictures-0001/picture_1.png"
     assert media_request.headers["authorization"] == "Bearer k"

@@ -80,7 +80,7 @@ describe('CSV export', () => {
 })
 
 describe('JSON export', () => {
-  it('contains the corrected result, the corrections with originals, and the simulated flag', () => {
+  it('contains the corrected result, the corrections with originals, and the goal', () => {
     const response = responseOf(SAMPLE)
     const data = JSON.parse(
       toJson(response, { '0:1': 'Ordered for the autumn term.' }, new Date('2026-12-04T09:00:00Z')),
@@ -89,7 +89,7 @@ describe('JSON export', () => {
       export_version: 1,
       exported_at: '2026-12-04T09:00:00.000Z',
       document: 'Invoice March.pdf',
-      simulated: true,
+      goal: 'editable_copy',
       corrected: true,
       corrections: [
         {
@@ -106,17 +106,15 @@ describe('JSON export', () => {
 })
 
 describe('export files', () => {
-  it('names files after the upload and marks simulated results', () => {
-    expect(exportFilename('Invoice March.pdf', 'txt', false)).toBe('Invoice March-ocr.txt')
-    expect(exportFilename('Invoice March.pdf', 'json', true)).toBe(
-      'Invoice March-ocr-simulated.json',
-    )
-    expect(exportFilename('../../evil<>.png', 'csv', false)).toBe('_evil_-ocr.csv')
-    expect(exportFilename('.pdf', 'md', false)).toBe('document-ocr.md')
+  it('names files after the upload', () => {
+    expect(exportFilename('Invoice March.pdf', 'txt')).toBe('Invoice March-ocr.txt')
+    expect(exportFilename('Invoice March.pdf', 'json')).toBe('Invoice March-ocr.json')
+    expect(exportFilename('../../evil<>.png', 'csv')).toBe('_evil_-ocr.csv')
+    expect(exportFilename('.pdf', 'md')).toBe('document-ocr.md')
   })
 
   it('uses the corrected text in every format', () => {
-    const response = responseOf(SAMPLE, false)
+    const response = responseOf(SAMPLE)
     const edits = {
       '0:2': String.raw`\begin{tabular}{ll} Item & Quantity \\ Pencil & 45 \\ \end{tabular}`,
     }

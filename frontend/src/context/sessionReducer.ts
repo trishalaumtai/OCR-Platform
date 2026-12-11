@@ -42,7 +42,7 @@ export type Action =
 export const INITIAL_STATE: State = {
   file: null,
   status: 'idle',
-  settings: { goal: null, expert: {}, mockScenario: 'standard' },
+  settings: { goal: null, expert: {} },
   response: null,
   responseGoal: null,
   error: null,
@@ -170,7 +170,6 @@ export function toProcessingError(error: unknown): ProcessingError {
       code: error.code,
       message: error.message,
       details: error.details,
-      simulated: error.simulated,
       // No response, a timeout, a server-side failure, or a short-lived limit (try again in a
       // moment): worth another try. Other 4xx, and today's page limit: something must change first.
       retryable:
@@ -183,7 +182,6 @@ export function toProcessingError(error: unknown): ProcessingError {
   return {
     code: 'unexpected',
     message: 'Something went wrong while processing the document.',
-    simulated: false,
     retryable: true,
   }
 }

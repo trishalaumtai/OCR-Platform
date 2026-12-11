@@ -14,9 +14,11 @@ from app.services.identity import SESSION_COOKIE
 from app.services.media import parse_image_url
 
 from .conftest import SAMPLE_BYTES, UserClient, make_pdf, make_settings
-from .test_assistant import FakeOllama, live_app
+from .test_assistant import ScriptedOllama, live_app
 
 FILENAME = "PRIVATE_FILENAME_SENTINEL_92841.pdf"
+# The fake OCR service fails a document whose name says "failure" (tests/fakes/ocr_service.py).
+FAILING_FILENAME = "PRIVATE_FILENAME_SENTINEL_failure.pdf"
 OCR_TEXT = "PRIVATE_OCR_TEXT_SENTINEL_58327"
 CHAT = "PRIVATE_CHAT_SENTINEL_41702"
 SECRET = "SECRET_TOKEN_SENTINEL_61923"
@@ -40,7 +42,7 @@ def everything_logged(records: list[logging.LogRecord]) -> str:
 
 def test_no_file_names_document_text_chat_or_secrets_in_the_logs(caplog):
     caplog.set_level(logging.DEBUG)  # every logger, every level
-    app = create_app(make_settings(llm_enabled=True, llm_mock_mode=True))
+    app = create_app(make_settings(llm_enabled=True))
     with UserClient(app, password=SECRET) as client:
         session = client.cookies[SESSION_COOKIE]
         # A failed sign-in carrying a secret.
@@ -64,12 +66,10 @@ def test_no_file_names_document_text_chat_or_secrets_in_the_logs(caplog):
         )
         assert chat.status_code == 200 and chat.json()["document_context_used"]
 
-        # Failures: a damaged file, a simulated OCR failure, a refused file type.
+        # Failures: a damaged file, an OCR service failure, a refused file type.
         damaged = client.post("/api/ocr/process", files={"document": (FILENAME, b"%PDF-1.7 " + OCR_TEXT.encode(), "application/pdf")})
         assert damaged.status_code == 422
-        failed = client.process(
-            files={"document": (FILENAME, make_pdf(1), "application/pdf")}, data={"mock_scenario": "failure"}
-        )
+        failed = client.process(files={"document": (FAILING_FILENAME, make_pdf(1), "application/pdf")})
         assert failed.status_code == 502
         refused = client.post("/api/ocr/process", files={"document": (FILENAME.replace(".pdf", ".exe"), b"MZ", "application/octet-stream")})
         assert refused.status_code == 422
@@ -93,7 +93,7 @@ def test_startup_does_not_log_file_system_paths(caplog, tmp_path):
 
 
 def test_without_opt_in_the_model_receives_no_document_text():
-    fake = FakeOllama()
+    fake = ScriptedOllama()
     with live_app(fake) as client:
         # The flag is absent (defaults to false) even though the browser sent text along.
         assert client.post("/api/assistant/chat", json={"message": "Hi", "document_context": OCR_TEXT}).status_code == 200
@@ -106,7 +106,7 @@ def test_without_opt_in_the_model_receives_no_document_text():
 
 
 def test_with_opt_in_only_the_chosen_text_is_sent():
-    fake = FakeOllama()
+    fake = ScriptedOllama()
     with live_app(fake) as client:
         response = client.post(
             "/api/assistant/chat", json={"message": "Hi", "include_document_context": True, "document_context": OCR_TEXT}
@@ -126,24 +126,18 @@ def test_with_opt_in_only_the_chosen_text_is_sent():
     ],
 )
 def test_status_says_where_shared_text_goes_without_the_url(base_url, location):
-    with live_app(FakeOllama(), llm_base_url=base_url) as client:
+    with live_app(ScriptedOllama(), llm_base_url=base_url) as client:
         status = client.get("/api/assistant/status").json()
     assert status["model_location"] == location
     assert urlsplit(base_url).hostname not in str(status)
-
-
-def test_mock_assistant_sends_nothing_anywhere():
-    with UserClient(create_app(make_settings(llm_enabled=True, llm_mock_mode=True))) as client:
-        assert client.get("/api/assistant/status").json()["model_location"] == "mock"
-
 
 # ── Private answers are never cached ─────────────────────────────────────────
 
 
 def test_private_answers_are_marked_no_store(client):
     body = client.process(
-        files={"document": ("a.png", SAMPLE_BYTES["png"], "image/png")},
-        data={"mock_scenario": "pictures", "goal": "accessible"},
+        files={"document": ("scan-pictures.png", SAMPLE_BYTES["png"], "image/png")},
+        data={"goal": "accessible"},
     )
     assert body.status_code == 200, body.text
     result = body.json()

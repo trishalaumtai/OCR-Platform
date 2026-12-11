@@ -246,7 +246,6 @@ function StatusBadge({ document }: { document: StoredDocument }) {
   return (
     <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${style}`}>
       {t(`documents.status.${document.status}`)}
-      {document.simulated && ` · ${t('documents.sample')}`}
     </span>
   )
 }

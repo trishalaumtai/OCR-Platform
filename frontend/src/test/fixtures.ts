@@ -64,12 +64,8 @@ export const SAMPLE = resultOf([
   ]),
 ])
 
-export const responseOf = (result: OcrResult, simulated = true): ProcessDocumentResponse => ({
+export const responseOf = (result: OcrResult): ProcessDocumentResponse => ({
   status: 'completed',
-  source: simulated ? 'mock' : 'live',
-  simulated,
-  notice: null,
-  mock_scenario: simulated ? 'table' : null,
   goal: 'editable_copy',
   options: { mode: null, engine: null, describe_pictures: false, include_crops: false },
   expert_overrides_used: false,

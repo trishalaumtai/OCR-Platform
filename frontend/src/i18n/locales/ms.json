@@ -75,11 +75,8 @@
     "offline": "Pelayan tidak tersedia",
     "offlineShort": "Luar talian",
     "retry": "Cuba sambung semula",
-    "mockShort": "Simulasi",
-    "mockLong": "Mod simulasi · OCR simulasi",
-    "mockTitle": "Hasil OCR ialah contoh yang telah ditetapkan. Tiada dokumen yang benar-benar dikenal pasti.",
-    "live": "OCR sebenar",
-    "liveNotConfigured": "OCR sebenar · belum dikonfigurasi"
+    "ocrUnavailable": "Perkhidmatan OCR tidak tersedia",
+    "ocrDegraded": "Perkhidmatan OCR tersedia sebahagiannya"
   },
   "upload": {
     "hero": {
@@ -105,15 +102,12 @@
     "processAgain": "Proses semula",
     "processing": "Sedang diproses…",
     "selectFirst": "Sila pilih dokumen sebelum memproses.",
-    "mockNote": "Mod simulasi: hasilnya ialah data contoh yang telah ditetapkan, bukan teks yang dibaca daripada dokumen anda.",
     "rejectedTitle": "Fail ini tidak boleh digunakan",
     "unavailableTitle": "Platform tidak tersedia buat masa ini",
     "loadOptionsFailed": "Pilihan pemprosesan tidak dapat dimuatkan.",
     "discardConfirm": "Pembetulan terkini anda belum disimpan, jadi ia akan hilang. Teruskan?",
     "status": {
-      "sendingMock": "Menghantar dokumen anda dan menyediakan hasil simulasi…",
-      "sendingLive": "Memuat naik dan membaca dokumen anda. Dokumen yang panjang boleh mengambil masa beberapa minit.",
-      "failedSimulated": "Kegagalan pemprosesan simulasi",
+      "sending": "Memuat naik dan membaca dokumen anda. Dokumen yang panjang boleh mengambil masa beberapa minit.",
       "failed": "Dokumen ini tidak dapat diproses",
       "notRetryable": "Pilih fail lain atau ubah tetapan, kemudian cuba lagi.",
       "processedTitle": "Dokumen ini telah diproses",
@@ -161,10 +155,6 @@
         "nemotron-parse": "Susun atur, teks, jadual dan formula.",
         "nemoretriever-ocr": "Teks dengan skor keyakinan."
       }
-    },
-    "mockScenario": {
-      "title": "Untuk pembangunan sahaja · senario simulasi",
-      "intro": "Pilih hasil contoh yang akan dipulangkan. Hasil simulasi telah ditetapkan; ia tidak dibaca daripada dokumen anda."
     }
   },
   "fileProblems": {
@@ -202,8 +192,8 @@
         "body": "PDF ini tidak dapat dipratonton dalam pelayar. Anda masih boleh cuba memprosesnya."
       }
     },
-    "notInPreview_one": "Fail asal hanya mempunyai satu halaman, jadi halaman {{page}} dalam hasil tiada pratonton. Dalam mod simulasi ini dijangka: hasilnya ialah data contoh, bukan bacaan fail ini.",
-    "notInPreview_other": "Fail asal mempunyai {{count}} halaman, jadi halaman {{page}} dalam hasil tiada pratonton. Dalam mod simulasi ini dijangka: hasilnya ialah data contoh, bukan bacaan fail ini.",
+    "notInPreview_one": "Fail asal hanya mempunyai satu halaman, jadi halaman {{page}} dalam hasil tiada pratonton.",
+    "notInPreview_other": "Fail asal mempunyai {{count}} halaman, jadi halaman {{page}} dalam hasil tiada pratonton.",
     "unavailableTitle": "Pratonton tidak tersedia dalam pelayar ini",
     "unavailableTiff": "Pelayar ini tidak dapat memaparkan imej TIFF, tetapi fail masih boleh diproses.",
     "unavailableOther": "Pelayar ini tidak dapat memaparkan fail ini, tetapi ia masih boleh diproses.",
@@ -221,7 +211,6 @@
     "processingTitle": "Masih diproses",
     "processingBody": "{{name}} sedang diproses. Hasilnya akan dipaparkan di sini apabila siap.",
     "yourDocument": "Dokumen anda",
-    "failedSimulated": "Kegagalan pemprosesan simulasi",
     "failed": "Pemprosesan gagal",
     "noDocTitle": "Tiada dokumen untuk disemak",
     "noDocBody": "Proses dokumen dahulu; hasilnya akan dipaparkan di sini. Dokumen yang diproses disimpan selama 24 jam dalam Dokumen saya.",
@@ -230,8 +219,6 @@
     "resultFallback": "Hasil",
     "description_one": "{{goal}} · {{count}} halaman",
     "description_other": "{{goal}} · {{count}} halaman",
-    "simulatedTitle": "Hasil simulasi",
-    "scenario": "Senario:",
     "corrections_one": "Anda telah membuat <strong>{{count}}</strong> pembetulan. Ia disertakan dalam paparan Teks dan Jadual serta dalam setiap eksport, dan disimpan bersama dokumen.",
     "corrections_other": "Anda telah membuat <strong>{{count}}</strong> pembetulan. Ia disertakan dalam paparan Teks dan Jadual serta dalam setiap eksport, dan disimpan bersama dokumen.",
     "undoAll": "Buat asal semua pembetulan",
@@ -242,7 +229,6 @@
     "hideRegions": "Sembunyikan kawasan",
     "showRegions": "Tunjukkan kawasan",
     "regionColours": "Warna kawasan",
-    "mockRegions": "Dalam mod simulasi, kawasan ini datang daripada hasil contoh, jadi ia tidak sejajar dengan dokumen anda.",
     "views": {
       "label": "Paparan hasil",
       "document": "Dokumen",
@@ -321,7 +307,6 @@
     "loadFailed": "Dokumen anda tidak dapat dimuatkan",
     "emptyTitle": "Belum ada dokumen",
     "emptyBody": "Dokumen yang anda proses dipaparkan di sini selama 24 jam.",
-    "sample": "sampel",
     "status": {
       "processing": "Sedang diproses",
       "done": "Sedia",
@@ -453,7 +438,6 @@
     "includes_one": "Termasuk {{count}} pembetulan anda.",
     "includes_other": "Termasuk {{count}} pembetulan anda.",
     "asShown": "Mengeksport hasil OCR seperti yang dipaparkan.",
-    "simulatedNote": "Hasil simulasi: nama fail berakhir dengan “-simulated”.",
     "planned": "Format Excel sedang dirancang.",
     "downloaded": "{{file}} dimuat turun",
     "noText": "Tiada teks ditemui",
@@ -489,9 +473,7 @@
     "preparing": "Menyediakan…",
     "failed": "Fail tidak dapat dibuat. Sila cuba lagi.",
     "failedEncrypted": "PDF ini dilindungi kata laluan, jadi salinan yang boleh dicari tidak dapat dibuat.",
-    "imageMissing": "[Imej tidak tersedia]",
-    "docxSimulatedNote": "Hasil OCR simulasi (mod simulasi): ini data contoh, bukan teks yang dibaca daripada dokumen anda.",
-    "pdfSimulatedNote": "Teks OCR simulasi (mod simulasi): data contoh, bukan dibaca daripada dokumen ini."
+    "imageMissing": "[Imej tidak tersedia]"
   },
   "assistant": {
     "title": "Pembantu AI",
@@ -504,7 +486,6 @@
     "status": {
       "checking": "Menyemak ketersediaan…",
       "ready": "Sedia · {{model}}",
-      "mock": "Jawapan simulasi (tiada model AI)",
       "unavailable": "Pembantu AI tidak tersedia buat masa ini.",
       "disabled": "Pembantu AI dimatikan pada platform ini."
     },
@@ -528,15 +509,12 @@
       "document": "Seluruh dokumen",
       "noDocument": "Proses dokumen untuk bertanya tentangnya.",
       "where": {
-        "mock": "Dalam demonstrasi ini pembantu memberi jawapan contoh: tiada apa-apa dihantar kepada model AI.",
         "platform_server": "Teks dihantar kepada model AI yang berjalan pada pelayan platform ini sendiri, bukan kepada perkhidmatan AI luar.",
         "other_server": "Teks dihantar kepada model AI pada pelayan berasingan yang disediakan oleh pentadbir platform ini."
       }
     },
-    "simulatedWarning": "Teks dokumen ialah data OCR simulasi.",
     "documentUsed": "Teks dokumen digunakan",
     "documentTruncated": "Hanya bahagian awal teks yang muat; selebihnya tidak dikongsi.",
-    "mockReply": "Jawapan simulasi",
     "disclaimer": "Jawapan mungkin salah. Semak butiran penting dengan dokumen."
   },
   "backend": {
@@ -558,9 +536,6 @@
         "description": "Semua kandungan salinan boleh disunting, serta huraian bertulis bagi setiap imej. Mengambil masa lebih lama."
       }
     },
-    "notice": {
-      "mock": "Hasil OCR simulasi daripada mod simulasi. Kandungan di bawah ialah data contoh yang telah ditetapkan dan TIDAK dikenal pasti daripada dokumen yang dimuat naik."
-    },
     "errors": {
       "network_error": "Pelayan platform tidak dapat dihubungi. Pastikan ia sedang berjalan.",
       "timeout": "Tiada jawapan dalam masa yang ditetapkan, jadi permintaan dihentikan. Pelayan mungkin sibuk; sila cuba lagi.",
@@ -576,7 +551,6 @@
       "file_content_mismatch": "Dokumen tidak dapat dibuka: kandungannya tidak sepadan dengan sambungan fail.",
       "file_damaged": "Dokumen tidak dapat dibuka. Fail mungkin rosak atau tidak dimuat naik sepenuhnya.",
       "ocr_service_failed": "Perkhidmatan OCR gagal memproses dokumen ini.",
-      "ocr_service_failed_simulated": "Kegagalan simulasi: perkhidmatan OCR memulangkan ralat (HTTP 502).",
       "ocr_service_timeout": "Perkhidmatan OCR tidak menjawab dalam masa yang ditetapkan.",
       "ocr_service_unreachable": "Perkhidmatan OCR tidak dapat dihubungi.",
       "ocr_service_auth_failed": "Perkhidmatan OCR menolak kelayakan platform.",
@@ -584,7 +558,6 @@
       "invalid_ocr_response": "Perkhidmatan OCR memulangkan jawapan dalam format yang tidak dijangka.",
       "live_service_not_configured": "Perkhidmatan OCR sebenar belum dikonfigurasi pada pelayan ini.",
       "expert_options_disabled": "Tetapan lanjutan dimatikan pada pelayan ini. Sila pilih matlamat.",
-      "mock_scenario_unavailable": "Senario simulasi tidak tersedia pada pelayan ini.",
       "assistant_disabled": "Pembantu AI dimatikan pada platform ini.",
       "assistant_unreachable": "Pembantu AI tidak tersedia buat masa ini.",
       "assistant_not_configured": "Pembantu AI tidak tersedia buat masa ini (tiada model dikonfigurasi).",
@@ -635,8 +608,7 @@
     },
     "ocr": {
       "title": "Di mana dokumen dibaca",
-      "mock": "Platform ini dalam mod demonstrasi: dokumen tidak dihantar kepada mana-mana perkhidmatan OCR, dan hasilnya ialah data contoh.",
-      "live": "Dokumen dihantar kepada perkhidmatan OCR yang dikendalikan oleh pengendali platform ini, bukan kepada perkhidmatan AI awam."
+      "body": "Dokumen dihantar kepada perkhidmatan OCR yang dikendalikan oleh pengendali platform ini, bukan kepada perkhidmatan AI awam."
     },
     "keep": {
       "title": "Berapa lama disimpan",
@@ -705,7 +677,6 @@
     "deleteBatch": "Padam kelompok",
     "deleteConfirm_one": "Padam kelompok ini dan {{count}} dokumennya, bersama hasil dan pembetulan, sekarang? Tindakan ini tidak boleh dibatalkan.",
     "deleteConfirm_other": "Padam kelompok ini dan {{count}} dokumennya, bersama hasil dan pembetulan, sekarang? Tindakan ini tidak boleh dibatalkan.",
-    "simulated": "Mod simulasi: setiap hasil dalam kelompok ini ialah data sampel yang ditetapkan, bukan teks yang dibaca daripada dokumen anda.",
     "actionFailed": "Tindakan itu tidak berjaya",
     "loadFailed": "Kelompok ini tidak dapat dimuatkan",
     "backToDocuments": "Kembali ke Dokumen saya",

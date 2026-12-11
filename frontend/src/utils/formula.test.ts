@@ -3,7 +3,7 @@ import { formulaToReadable } from './formula'
 
 describe('formulaToReadable', () => {
   it.each([
-    // The two formulas in the mock "formula" fixture.
+    // Formulas as the OCR service returns them.
     [String.raw`\(x=\frac{-b\pm\sqrt{b^2-4ac}}{2a}\)`, 'x = (−b ± √(b² − 4ac)) / (2a)'],
     [String.raw`\(b^2-4ac=(-4)^2-4(2)(-6)=64\)`, 'b² − 4ac = (−4)² − 4(2)(−6) = 64'],
     [String.raw`\[E = mc^2\]`, 'E = mc²'],

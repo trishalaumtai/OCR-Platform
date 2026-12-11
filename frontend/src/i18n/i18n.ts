@@ -117,7 +117,7 @@ export function translate(t: TFunction, message: Message): string {
 }
 
 /**
- * Text that arrives from the backend in English (goal labels, the mock notice, error messages).
+ * Text that arrives from the backend in English (goal labels, error messages).
  * In English the backend's own wording is shown unchanged, so the two can never drift apart.
  * In another language the frontend's translation for that id or error code is shown, falling back
  * to the backend's English text if there is none.
@@ -147,7 +147,7 @@ const LIMIT_CODES = new Set([
 export function errorText(
   t: TFunction,
   language: string,
-  error: { code: string; message: string; simulated?: boolean; details?: ErrorDetails },
+  error: { code: string; message: string; details?: ErrorDetails },
 ): string {
   // Limits: worded by the frontend with the numbers from the backend, the reset time in local time.
   if (LIMIT_CODES.has(error.code) && error.details) {
@@ -176,7 +176,7 @@ export function errorText(
       seconds: d.retry_after_seconds ?? 60,
     })
   }
-  const key = error.simulated ? `errors.${error.code}_simulated` : `errors.${error.code}`
+  const key = `errors.${error.code}`
   return backendText(t, language, key, error.message)
 }
 

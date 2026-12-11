@@ -3,8 +3,8 @@ import { ApiError, getOcrCapabilities } from '../services/api'
 import type { OcrCapabilities } from '../types/ocr'
 
 /**
- * Loads GET /api/ocr/options: supported formats, size limit, goals, advanced options and
- * mock scenarios. `retry()` loads again, e.g. after the backend was started late.
+ * Loads GET /api/ocr/options: supported formats, size limit, goals and advanced
+ * options. `retry()` loads again, e.g. after the backend was started late.
  */
 export function useOcrCapabilities() {
   const [capabilities, setCapabilities] = useState<OcrCapabilities | null>(null)

@@ -133,7 +133,7 @@ caller's own jobs (others answer `404`). Browsers must send the cookie
 settings and policies: [ACCESS_CONTROL.md](ACCESS_CONTROL.md); storage: [DATABASE.md](DATABASE.md).
 
 Errors may now carry `details` (machine-readable numbers for the UI) and, for `429`, a `Retry-After`
-header: `{"error": {"code", "message", "simulated", "details"?}}`.
+header: `{"error": {"code", "message", "details"?}}`.
 
 | Status | `code` | Where | Cause |
 |---|---|---|---|
@@ -170,17 +170,20 @@ sign-up endpoint: accounts are created on the server (`python -m scripts.users c
 
 ```json
 {"status": "ok", "service": "OCR Platform", "version": "0.1.0", "environment": "development",
- "ocr_mode": "mock", "live_service_configured": false, "live_service_auth_configured": false}
+ "live_service_configured": true, "live_service_auth_configured": true, "ocr_service": "ready"}
 ```
 
-Never includes the service URL or key, only whether they are set. Does not contact the OCR service.
+Never includes the service URL or key, only whether they are set. `ocr_service` is what the OCR
+service's own `GET /health` says (no key needed): `ready`, `degraded` or `unreachable`, or
+`not_configured` when `OCR_SERVICE_URL` is empty. The probe is cached for a few seconds so a polling
+page cannot flood the service. The header shows **OCR service unavailable** (or **partly
+unavailable** for `degraded`) whenever it is not `ready`.
 
 ### `GET /api/ocr/options`
 
 Supported extensions, `max_upload_mb`, the `goals` (id, label, description, `result_view`,
 `export_formats`, and the goal's `describe_pictures`/`include_crops`) and `default_goal`, `expert_mode`,
-the allowed `modes` and `engines` (empty unless Advanced settings are enabled), and the `mock_scenarios`
-(empty unless mock mode and `APP_ENV=development`), `processing_timeout_seconds` (the backend's
+the allowed `modes` and `engines` (empty unless Advanced settings are enabled), `processing_timeout_seconds` (the backend's
 `OCR_REQUEST_TIMEOUT`; the browser waits this plus 30 s) and `retention_hours` (`RETENTION_HOURS`,
 shown in the privacy notice), and the limits `max_pages_per_document`, `max_image_megapixels`,
 `max_files_per_batch`, `max_batch_size_mb`, `max_batch_pages`, `max_concurrent_uploads` and
@@ -197,8 +200,7 @@ Every `/api` answer carries `Cache-Control: no-store` (the original file and pic
 |---|---|---|
 | `document` | required | One file, same formats as the service |
 | `goal` | `editable_copy` | `editable_copy`, `text_only`, `tables`, `accessible`. The platform turns it into service options (table below) |
-| `batch_id` | — | Adds the document to a batch made with `POST /api/ocr/batches`. The batch's goal (and mock scenario) is used; the batch limits are checked in the same transaction |
-| `mock_scenario` | `standard` | Mock mode with `APP_ENV=development` only: `standard`, `multi_page`, `table`, `formula`, `pictures`, `quality_warnings`, `empty`, `failure`, `long_document`. Otherwise `422 mock_scenario_unavailable` (since Day 3; it used to be ignored) |
+| `batch_id` | — | Adds the document to a batch made with `POST /api/ocr/batches`. The batch's goal is used; the batch limits are checked in the same transaction |
 | `mode`, `engine`, `describe_pictures`, `include_crops` | — | **Advanced settings.** Accepted when enabled (`APP_ENV=development` by default, or `EXPERT_MODE=true`); otherwise `422 expert_options_disabled`. Override the goal's choice. Values exactly as the service's: `mode` ∈ `auto`, `force_ocr`, `text_layer`; `engine` ∈ `auto`, `nemotron-parse`, `nemoretriever-ocr` |
 
 Optional header `Idempotency-Key` (8–100 of `A–Z a–z 0–9 _ -`): a repeat from the same user with
@@ -244,16 +246,12 @@ How a goal becomes service options (`backend/app/services/processing_policy.py`)
 
 **Always `202`** (since the batch work): the job is stored as `queued` before any processing, and
 the answer is `ProcessingJobResponse`
-`{"status": "queued", "job_id", "source", "simulated", "poll_url": "/api/ocr/jobs/{job_id}", "batch_id"}`.
+`{"status": "queued", "job_id", "poll_url": "/api/ocr/jobs/{job_id}", "batch_id"}`.
 Poll `poll_url`; when the job is done it answers `200` with the `ProcessDocumentResponse` below:
 
 ```json
 {
   "status": "completed",
-  "source": "mock" | "live",
-  "simulated": true | false,
-  "notice": "..." | null,
-  "mock_scenario": "table" | null,
   "goal": "tables",
   "options": {"mode": null, "engine": null, "describe_pictures": false, "include_crops": false},
   "expert_overrides_used": false,
@@ -262,7 +260,7 @@ Poll `poll_url`; when the job is done it answers `200` with the `ProcessDocument
 }
 ```
 
-Errors: `{"error": {"code", "message", "simulated"}}`. File and limit errors come from the upload
+Errors: `{"error": {"code", "message", "details"?}}`. File and limit errors come from the upload
 itself; processing errors (`ocr_service_*`, `invalid_ocr_response`, `internal_error`) are stored with
 the failed job and returned by `GET /api/ocr/jobs/{id}` with their original status.
 
@@ -276,12 +274,11 @@ the failed job and returned by `GET /api/ocr/jobs/{id}` with their original stat
 | 422 | `file_damaged` | Header or structure missing (truncated or fake file) |
 | 422 | `invalid_request` | Missing file or invalid option value (e.g. unknown goal) |
 | 422 | `expert_options_disabled` | `mode`/`engine`/picture options sent while Advanced settings are disabled |
-| 422 | `mock_scenario_unavailable` | `mock_scenario` sent while scenarios are unavailable (live mode, or not `APP_ENV=development`) |
-| 422 | `ocr_service_rejected_document` | Live: the service returned 422 (e.g. undecodable) |
-| 502 | `ocr_service_failed` | Service 5xx (in mock mode: the `failure` scenario, with `simulated: true`) |
+| 422 | `ocr_service_rejected_document` | The service returned 422 (e.g. undecodable) |
+| 502 | `ocr_service_failed` | Service 5xx |
 | 502 | `ocr_service_auth_failed` | Service returned 401/403: the platform's key is wrong |
 | 502 | `invalid_ocr_response` | Service reply does not match the contract |
-| 503 | `live_service_not_configured` | `OCR_MOCK_MODE=false` but `OCR_SERVICE_URL` is empty |
+| 503 | `live_service_not_configured` | `OCR_SERVICE_URL` is empty |
 | 503 | `ocr_service_unreachable` | Connection to the service failed |
 | 504 | `ocr_service_timeout` | No reply within `OCR_REQUEST_TIMEOUT`, or the service returned 504 |
 | 500 | `internal_error` | Unexpected server error; details are logged, never returned |
@@ -290,8 +287,7 @@ Client-side errors (no HTTP status from the backend): `network_error` (backend u
 (no answer within `processing_timeout_seconds` + 30 s, or `VITE_PROCESS_TIMEOUT_SECONDS` if set) and
 `invalid_response` (a `200` whose body is not a `ProcessDocumentResponse`, e.g. no `status: "completed"`).
 
-**Long documents:** when the OCR service queues the document itself (PDFs over 10 pages; the
-`long_document` mock scenario) the platform job stays `running` and the job poller follows the
+**Long documents:** when the OCR service queues the document itself (PDFs over 10 pages) the platform job stays `running` and the job poller follows the
 service job.
 
 Every result (`200` or finished job) now also has `job_id` (the platform's id for the stored
@@ -300,7 +296,7 @@ document), `corrections` (saved corrections, `{}` at first) and `expires_at` (IS
 ### `GET /api/ocr/jobs`
 
 My documents, newest first: `[{job_id, filename, detected_format, size_bytes, goal, status
-("queued"|"processing"|"done"|"failed"), simulated, created_at, expires_at, pages, batch_id,
+("queued"|"processing"|"done"|"failed"), created_at, expires_at, pages, batch_id,
 started_at, completed_at, attempts, error_code, retryable}]`. Results are not included.
 
 ### `GET /api/ocr/jobs/{job_id}`
@@ -350,7 +346,7 @@ retry, delete) with a `batch_id`.
 
 | Method and path | Answer |
 |---|---|
-| `POST /api/ocr/batches` | Body `{"goal", "planned_documents", "mock_scenario"?}` → `201 BatchSummary`. More than `MAX_FILES_PER_BATCH` planned → `422 batch_limit_exceeded` |
+| `POST /api/ocr/batches` | Body `{"goal", "planned_documents"}` → `201 BatchSummary`. More than `MAX_FILES_PER_BATCH` planned → `422 batch_limit_exceeded` |
 | `POST /api/ocr/process` with form field `batch_id` | Adds one document (as above). Limits are checked against what the batch already holds |
 | `POST /api/ocr/batches/{id}/uploads-finished` | The browser has sent everything it will send (some files may have been refused) → `BatchSummary` |
 | `GET /api/ocr/batches` | My batches, newest first → `[BatchSummary]` |
@@ -358,28 +354,24 @@ retry, delete) with a `batch_id`.
 | `DELETE /api/ocr/batches/{id}` | Deletes the batch and every document (queued ones get their pages back) → `{"status": "deleted", "job_id": "<batch id>"}` |
 
 `BatchSummary`: `{batch_id, goal, planned_documents, documents, pages, size_bytes,
-counts: {queued, processing, done, failed}, finished, simulated, created_at, expires_at}`.
+counts: {queued, processing, done, failed}, finished, created_at, expires_at}`.
 `finished` is true when done + failed reaches `planned_documents` (or the documents really uploaded,
 after `uploads-finished`). Unknown, deleted, expired or someone else's batch → `404 batch_not_found`.
 A batch expires with its documents (`RETENTION_HOURS` after its last upload).
 
 ### `GET /api/ocr/media/{job_id}/{filename}`
 
-A picture crop (`image/png`) for an `image_url` of the form `/media/{job_id}/picture_N.png`. Live: fetched
-from `{OCR_SERVICE_URL}/media/...` with the platform's key. Mock: a striped placeholder (header
-`X-Simulated: true`). Only for results this platform returned to the same session; other ids or names give `404
+A picture crop (`image/png`) for an `image_url` of the form `/media/{job_id}/picture_N.png`, fetched
+from `{OCR_SERVICE_URL}/media/...` with the platform's key. Only for results this platform returned to the same session; other ids or names give `404
 media_not_found` (or `422` for a malformed name). A non-PNG or oversized reply from the service is
 `502 invalid_ocr_response`.
 
 #### How the frontend handles responses
 
 - `202`: the browser polls the job (single upload) or opens the batch page `/batches/{batch_id}`.
-- `200` from the poll with a valid body: becomes the current document; the review page opens at `/review/{job_id}`. `simulated: true` shows the
-  "Simulated result" banner and the scenario name.
+- `200` from the poll with a valid body: becomes the current document; the review page opens at `/review/{job_id}`.
 - Errors: shown on the upload page. Network, timeout, invalid response and 5xx offer **Try again**;
   file problems (4xx) ask for a different file. A failed run never leaves an old result on screen.
-- The mock `failure` scenario arrives as a normal `502` with `simulated: true` and is titled
-  "Simulated processing failure".
 
 ---
 
@@ -387,14 +379,14 @@ media_not_found` (or `422` for a malformed name). A non-PNG or oversized reply f
 
 ```json
 {"enabled": true, "available": true, "mode": "live", "provider": "ollama", "model": "qwen3:4b-instruct",
- "mock": false, "reason": null, "max_message_chars": 2000, "max_context_chars": 12000,
+ "reason": null, "max_message_chars": 2000, "max_context_chars": 12000,
  "model_location": "platform_server"}
 ```
 
-`mode` is `disabled`, `mock` or `live`. When not available, `reason` is one of `assistant_disabled`,
-`assistant_not_configured` (no `LLM_MODEL`), `assistant_unreachable`, `assistant_model_missing`. In live
-mode this calls Ollama's `GET /api/tags`. Never includes `LLM_BASE_URL` or `LLM_API_KEY`.
-`model_location` tells the consent text where shared document text would go: `mock` (nowhere),
+`mode` is `disabled` or `live`. When not available, `reason` is one of `assistant_disabled`,
+`assistant_not_configured` (no `LLM_MODEL`), `assistant_unreachable`, `assistant_model_missing`. When enabled
+this calls Ollama's `GET /api/tags`. Never includes `LLM_BASE_URL` or `LLM_API_KEY`.
+`model_location` tells the consent text where shared document text would go:
 `platform_server` (`LLM_BASE_URL` is this machine: `localhost`/loopback) or `other_server`.
 
 ### `POST /api/assistant/chat`
@@ -405,8 +397,7 @@ key or system prompt):
 ```json
 {"message": "What is the invoice total?", "language": "en",
  "history": [{"role": "user", "content": "..."}, {"role": "assistant", "content": "..."}],
- "include_document_context": true, "document_context": "INVOICE 2291\nJumlah Bayaran RM 4,500",
- "document_is_simulated": false}
+ "include_document_context": true, "document_context": "INVOICE 2291\nJumlah Bayaran RM 4,500"}
 ```
 
 | Field | Rules |
@@ -415,54 +406,58 @@ key or system prompt):
 | `language` | `en` or `ms` (default `en`); the reply language unless the user asks otherwise |
 | `history` | Up to 50 turns (hard cap); roles `user`/`assistant` only; the backend keeps the last `LLM_MAX_HISTORY_MESSAGES` |
 | `include_document_context` / `document_context` | Document text is used only when the flag is true **and** text is sent; cut to `LLM_MAX_CONTEXT_CHARS` (hard cap 200 000, else `422`) |
-| `document_is_simulated` | Marks the text as mock sample data in the prompt |
 
 Response:
 
 ```json
 {"reply": "The invoice total is RM 4,500.", "language": "en", "mode": "live", "provider": "ollama",
- "model": "qwen3:4b-instruct", "mock": false, "document_context_used": true, "document_context_truncated": false}
+ "model": "qwen3:4b-instruct", "document_context_used": true, "document_context_truncated": false}
 ```
 
 Errors use the usual shape. Codes: `assistant_disabled` (503), `assistant_not_configured` (503),
 `assistant_unreachable` (503), `assistant_model_missing` (503), `assistant_timeout` (504),
 `assistant_failed` (502), `assistant_invalid_response` (502), `message_too_long` / `invalid_request`
-(422). A live failure is never answered with mock text.
+(422). A failure is never answered with made-up text.
 
-## 3. Mock mode
+## 3. Testing without the real service (test-only fakes)
 
-- Enabled by default (`OCR_MOCK_MODE=true`). Makes no network requests.
-- Returns one of eight synthetic fixtures in `backend/app/mocks/fixtures/`:
+The platform has no mock or demo mode: every result comes from the OCR service at `OCR_SERVICE_URL`.
+For tests and browser walkthroughs, `backend/tests/fakes/` holds a **fake OCR service**
+(`ocr_service.py`: `POST /ocr`, `GET /ocr/jobs/{id}`, `GET /media/...`, `GET /health`, optional Bearer
+key) and a **fake Ollama** (`ollama.py`). The backend tests connect the real `LiveOcrClient` and Ollama
+client to them in-process, so the whole HTTP path (options, key, status mapping, jobs, media proxy) is
+exercised. For walkthroughs they run standalone from `backend/`:
 
-| Scenario | Fixture | Demonstrates |
+```bash
+.venv/bin/python -m tests.fakes.serve --ocr-port 8088 --llm-port 11435 [--api-key KEY] [--ocr-delay S] [--job-seconds S] [--model NAME]
+```
+
+with the backend set to `OCR_SERVICE_URL=http://127.0.0.1:8088`, `LLM_ENABLED=true`,
+`LLM_BASE_URL=http://127.0.0.1:11435` and `LLM_MODEL=fake-model:latest` (the fake's default).
+
+The fake chooses a synthetic fixture (`backend/tests/fakes/fixtures/`) by a keyword in the uploaded
+file name (lower-cased, `-` and spaces read as `_`, first match wins):
+
+| Keyword | Fixture | Demonstrates |
 |---|---|---|
-| `standard` | `standard_text.json` | Title, headers, text, remapped `List-item`/`Page-footer` |
+| `long_document` | `long_document.json` | 12 pages processed as a background job: `202`, then queued → running → done over `--job-seconds` (default 4 s) |
 | `multi_page` | `multi_page.json` | 3-page PDF, text layer, `ocr_source: text_layer` |
-| `table` | `table.json` | Caption + LaTeX `tabular` |
+| `quality` | `quality_warnings.json` | Fallback engine with confidences, trimmed page, truncated table, `review` quality |
+| `picture` | `pictures.json` | Pictures with descriptions, crop URLs, a failed caption + warning |
 | `formula` | `formula.json` | LaTeX formulas |
-| `pictures` | `pictures.json` | Pictures with descriptions, crop URLs, a failed caption + warning |
-| `quality_warnings` | `quality_warnings.json` | Fallback engine with confidences, trimmed page, truncated table, `review` quality |
+| `table` | `table.json` | Caption + LaTeX `tabular` |
 | `empty` | `empty.json` | `empty` page and a fragmented text-layer page |
-| `failure` | `failure.json` | Service `502` with a `detail` message |
-| `long_document` | `long_document.json` | 12 pages processed as a background job: `202`, then queued → running → done over `OCR_MOCK_JOB_SECONDS` (default 4 s) |
+| `fail` | `failure.json` | Service `502` with a `detail` message |
+| *(none)* | `standard_text.json` | Title, headers, text, remapped `List-item`/`Page-footer` |
 
 - Fixtures are validated by the tests: each must round-trip through the Pydantic `OcrResult` model with
   no missing or unknown fields, have bboxes in 0..1, and have `confidence` only on `nemoretriever-ocr` elements.
-- Mock results are always labelled `simulated: true` and keep their own `document_name`.
-- The picture options are applied to fixtures as the real service would: without picture descriptions,
-  `description` is `""` and caption-failure warnings are dropped; without crops, `image_url` is `null`.
-  `mode` and `engine` are not simulated.
-- The scenario picker is only available with `APP_ENV=development`; otherwise `standard` is always returned.
-  In live mode the picker is hidden (the backend lists no scenarios) and a `mock_scenario` field is
-  rejected with `422 mock_scenario_unavailable`, so live mode can never serve fixture data.
-- **No network in mock mode:** `OCR_MOCK_MODE=true` builds only the `MockOcrClient`, which never imports
-  or calls HTTP code. A test runs every scenario with `OCR_SERVICE_URL` and a key configured while
-  recording all HTTP and socket connections, and expects none (with a control test proving the
-  recorder does catch live mode's request).
-- `OCR_MOCK_DELAY_SECONDS` (default 0.8 s) makes the loading state visible; the tests set it to 0.
-- The uploaded file is still fully validated in mock mode, so upload errors behave exactly as in live mode.
-- Mock `image_url` values point at `/media/...` paths; the platform's media route answers them with a
-  striped placeholder image (mock results have no real crops).
+- Like the real service, the fake gives each request a fresh `job_id` and the uploaded `document_name`,
+  and applies the picture options: without picture descriptions, `description` is `""` and
+  caption-failure warnings are dropped; without crops, `image_url` is `null`. `mode` and `engine` are
+  not simulated. Its `/media/...` answers a small generated PNG.
+- `--ocr-delay` (default 0.8 s) makes the loading state visible.
+- None of this is reachable from the application code: `app/` has no fixtures and no fallback.
 
 ---
 
@@ -471,14 +466,13 @@ Errors use the usual shape. Codes: `assistant_disabled` (503), `assistant_not_co
 1. In `backend/.env` set:
 
    ```env
-   OCR_MOCK_MODE=false
    OCR_SERVICE_URL=http://<service-host>:8088
    OCR_SERVICE_API_KEY=<one of the service's keys, or empty if the service is open>
    OCR_REQUEST_TIMEOUT=120
    ```
 
-2. Restart the backend. `GET /api/health` should show `"ocr_mode": "live"` and
-   `"live_service_configured": true`, and the header badge changes to **Live OCR**.
+2. Restart the backend. `GET /api/health` should show `"live_service_configured": true` and
+   `"ocr_service": "ready"`, and the header shows no *OCR service unavailable* badge.
 3. Upload a small synthetic document (≤ 10 pages so the service answers synchronously).
 
 ### Handover checklist (end of Week 1)
@@ -489,27 +483,27 @@ What the supervisor needs to provide or decide; nothing else in the platform has
 |---|---|---|---|
 | 1 | Service base URL | `OCR_SERVICE_URL` in `backend/.env` | Without the `/ocr` path, no trailing slash, e.g. `http://ocr-host:8088` |
 | 2 | API key (if the service has `OCR_SERVICE_API_KEY` set) | `OCR_SERVICE_API_KEY` in `backend/.env` | Sent only as `Authorization: Bearer <key>` from the backend. Never in the frontend, never in a `VITE_*` variable, never committed (`.env` is git-ignored; only `.env.example` with empty values is tracked) |
-| 3 | Switch to live | `OCR_MOCK_MODE=false` | Restart the backend; health shows `"ocr_mode": "live"` |
+| 3 | Check the connection | `GET /api/health` | Restart the backend; health shows `"ocr_service": "ready"` |
 | 4 | Timeout | `OCR_REQUEST_TIMEOUT` (default 120 s) | The browser automatically waits this + 30 s |
 | 5 | Browser origin(s) of the deployed frontend | `CORS_ORIGINS` | Comma-separated, e.g. `https://ocr.example.com` |
 | 6 | Frontend API URL | `VITE_API_BASE_URL` in `frontend/.env.local` (build time) | Default `http://localhost:8000/api` |
-| 7 | Client-facing deployment | `APP_ENV=production` (or `EXPERT_MODE=false`) | Hides Advanced settings, the mock scenario picker and Technical details |
+| 7 | Client-facing deployment | `APP_ENV=production` (or `EXPERT_MODE=false`) | Hides Advanced settings and Technical details |
 | 8 | Confirm open questions | Below | `OCR_DEFAULT_MODE`, bbox convention, crops, async jobs |
 
 The live adapter is `backend/app/services/live_ocr.py` (`LiveOcrClient`). It is the only file that
 talks to the service; it receives everything through `Settings` (`backend/app/config.py`), so no code
 edit is needed to point it at a different host or key.
 
-### Mock/live switching behaviour
+### Behaviour with and without `OCR_SERVICE_URL`
 
-| `OCR_MOCK_MODE` | `OCR_SERVICE_URL` | Result |
-|---|---|---|
-| `true` (default) | anything | `MockOcrClient` only. No network requests at all (enforced by tests). Every result has `simulated: true`, a notice, and the UI shows **Mock mode · simulated OCR**; exported files end in `-simulated` |
-| `false` | set | `LiveOcrClient` calls `POST {OCR_SERVICE_URL}/ocr`. `simulated: false`, header badge **Live OCR**. `mock_scenario` is rejected (`422`) |
-| `false` | empty | Backend starts with a warning; every processing request fails with `503 live_service_not_configured`. **Never falls back to mock data** |
+| `OCR_SERVICE_URL` | Result |
+|---|---|
+| set | `LiveOcrClient` calls `POST {OCR_SERVICE_URL}/ocr`. `/api/health` reports the service's own health; the header shows **OCR service unavailable** / **partly unavailable** when it is not `ready` |
+| empty | Backend starts with a warning; `/api/health` shows `"ocr_service": "not_configured"` and every processing request fails with `503 live_service_not_configured`. **Never falls back to sample data** |
 
-The mode is read once at startup; changing it needs a backend restart. The frontend asks the backend
-(`/api/health`, `/api/ocr/options`) and never decides the mode itself.
+Settings are read once at startup; changing them needs a backend restart. The removed
+`OCR_MOCK_MODE`, `OCR_MOCK_DELAY_SECONDS`, `OCR_MOCK_JOB_SECONDS` and `LLM_MOCK_MODE` are ignored if
+still present in a `.env`.
 
 ### What review, correction and export expect from a live result
 
@@ -527,8 +521,7 @@ returns (contract v2.3, unchanged). They rely on:
 ### AI assistant (independent of the OCR service)
 
 The assistant uses its own model server, configured with `LLM_*` variables (README, "Environment
-configuration"). Going live with the OCR service does not change it, and `OCR_MOCK_MODE` does not
-affect it. For a shared deployment: run Ollama (or another server behind a new adapter) where only the
+configuration"). Going live with the OCR service does not change it. For a shared deployment: run Ollama (or another server behind a new adapter) where only the
 backend can reach it, set `LLM_BASE_URL`, `LLM_MODEL`, and `LLM_API_KEY` only if a proxy requires one.
 Do not expose Ollama's port to browsers.
 
@@ -541,12 +534,13 @@ Do not expose Ollama's port to browsers.
 
 | Function | Status |
 |---|---|
-| `POST /ocr` with file + options, Bearer header; `mode`/`engine` omitted unless an expert set them | Implemented; unit-tested against a fake transport; **not yet run against the real service** |
+| `POST /ocr` with file + options, Bearer header; `mode`/`engine` omitted unless an expert set them | Implemented; tested against the fake service; connected to the real service in deployment (health reports it `ready`) |
 | Timeout / connection error / status mapping, response validation | Implemented and unit-tested |
-| Async jobs (`202`, `GET /ocr/jobs/{id}`) | Implemented (returns the job, polls the service); unit-tested against a fake service; **not yet run against the real service** |
-| Missing `OCR_SERVICE_URL` in live mode | Startup warning in the log; each request `503 live_service_not_configured` |
-| Picture crops (`/media/...`) proxy | Implemented (with the key, PNG check, 20 MB cap); unit-tested against a fake service; **not yet run against the real service** |
-| `/ocr_batch`, `/v1/models`, service `/health` probe | Not implemented |
+| Async jobs (`202`, `GET /ocr/jobs/{id}`) | Implemented (returns the job, polls the service); tested against the fake service; **no recorded end-to-end check against the real service yet** |
+| Missing `OCR_SERVICE_URL` | Startup warning in the log; each request `503 live_service_not_configured` |
+| Picture crops (`/media/...`) proxy | Implemented (with the key, PNG check, 20 MB cap); tested against the fake service; **no recorded end-to-end check against the real service yet** |
+| Service `/health` probe | Implemented: reported as `ocr_service` in `/api/health` (cached a few seconds) |
+| `/ocr_batch`, `/v1/models` | Not implemented |
 
 ### Day 2 changes that affect going live
 
@@ -559,7 +553,8 @@ Do not expose Ollama's port to browsers.
 
 ### Day 3 changes that affect going live
 
-- A `mock_scenario` field is rejected in live mode (`422`) instead of ignored.
+- A `mock_scenario` field is rejected in live mode (`422`) instead of ignored. *(Superseded: mock
+  mode and the field were removed on 2026-12-11.)*
 - Responses carry `status: "completed"`; the frontend rejects a `200` without it.
 - `LiveOcrClient` parses a `202` into `JobAccepted` (a malformed one is `502 invalid_ocr_response`)
   before reporting `501`, ready for polling to be added. *(Superseded: the platform now follows these

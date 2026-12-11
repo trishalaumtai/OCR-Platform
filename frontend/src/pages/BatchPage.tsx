@@ -106,7 +106,7 @@ export function BatchPage() {
     await run(`download:${item.job_id}`, async () => {
       const response = await getDocument(item.job_id)
       downloadFile(
-        exportFilename(response.uploaded_file.filename, 'json', response.simulated),
+        exportFilename(response.uploaded_file.filename, 'json'),
         toJson(response, response.corrections),
         MIME.json,
       )
@@ -181,11 +181,6 @@ export function BatchPage() {
         }
       />
 
-      {batch.simulated && (
-        <p className="rounded-xl bg-violet-50 px-4 py-2 text-sm text-violet-900">
-          {t('batchPage.simulated')}
-        </p>
-      )}
       {actionError && (
         <Alert variant="error" title={t('batchPage.actionFailed')}>
           {errorText(t, i18n.language, actionError)}

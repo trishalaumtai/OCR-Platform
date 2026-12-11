@@ -2,9 +2,8 @@
  * Word (.docx) export of the reviewed result (the reviewer's corrections included).
  *
  * Headings become Word headings, list items Word bullets, tables real Word tables, formulas their
- * readable form, and pictures the crop image (fetched through the platform's media proxy; a
- * placeholder in mock mode) with the description underneath. Each OCR page starts a new Word page.
- * Mock results open with a visible "simulated" notice.
+ * readable form, and pictures the crop image (fetched through the platform's media proxy) with the
+ * description underneath. Each OCR page starts a new Word page.
  *
  * Loaded on demand (dynamic import) so the `docx` library is only downloaded when it is used.
  */
@@ -16,7 +15,6 @@ import {
   Packer,
   PageBreak,
   Paragraph,
-  ShadingType,
   Table,
   TableCell,
   TableRow,
@@ -30,7 +28,6 @@ import { mediaUrl } from './media'
 
 /** Words the document itself contains, in the interface language (passed in by the caller). */
 export interface DocxLabels {
-  simulatedNote: string
   imageDescription: string
   textInImage: string
   imageMissing: string
@@ -38,7 +35,6 @@ export interface DocxLabels {
 
 export interface DocxOptions {
   title: string
-  simulated: boolean
   labels: DocxLabels
   /** Loads a picture crop; defaults to fetching it from the platform's proxy. */
   loadImage?: (url: string) => Promise<Uint8Array | null>
@@ -186,14 +182,6 @@ async function elementBlocks(
 
 export async function buildDocx(result: OcrResult, options: DocxOptions): Promise<Blob> {
   const children: (Paragraph | Table)[] = []
-  if (options.simulated) {
-    children.push(
-      new Paragraph({
-        shading: { type: ShadingType.CLEAR, fill: 'EDE9FE', color: 'auto' },
-        children: runs(options.labels.simulatedNote, { color: '5B21B6', bold: true }),
-      }),
-    )
-  }
   for (const [index, page] of result.pages.entries()) {
     if (index > 0) children.push(new Paragraph({ children: [new PageBreak()] }))
     for (const element of page.elements) children.push(...(await elementBlocks(element, options)))

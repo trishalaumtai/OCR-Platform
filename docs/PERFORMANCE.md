@@ -1,12 +1,16 @@
 # Performance: uploads, the job queue and batches
 
-> **All numbers here were measured with MOCK OCR.** They show how the *platform* behaves (upload
-> checks, queue, dispatcher, database, memory). They say **nothing** about real OCR speed, which
-> depends on the OCR service and its GPU. Real-service measurements are still to be done (see the end).
+> **All numbers here were measured with a stand-in for the OCR service** (the former in-process mock
+> mode, 1 s per document). They show how the *platform* behaves (upload checks, queue, dispatcher,
+> database, memory). They say **nothing** about real OCR speed, which depends on the OCR service and
+> its GPU. Real-service measurements are still to be done (see the end).
 
 Script: `backend/scripts/perf_batches.py` (`cd backend && .venv/bin/python -m scripts.perf_batches`).
-It starts its own uvicorn on a free port with a temporary `DATA_DIR`, signs in test accounts, runs
+It starts the test-only fake OCR service (`python -m tests.fakes.serve`, 1 s per document) and its own
+uvicorn pointed at it, each on a free port, with a temporary `DATA_DIR`; signs in test accounts, runs
 every scenario and prints the table below. It never touches `backend/data` or a running backend.
+Since mock mode was removed (11 December 2026) the stand-in answers over HTTP instead of in-process;
+the table below has not been re-measured with it.
 
 ## Setup
 
@@ -14,9 +18,9 @@ every scenario and prints the table below. It never touches `backend/data` or a 
 |---|---|
 | Limits | `MAX_FILE_SIZE_MB=50`, `MAX_BATCH_SIZE_MB=500` (the defaults since 10 December; first measured at 25/250 with the same results) |
 | Machine | Apple M4, 16 GB, macOS; backend and load generator on the same machine |
-| Backend | one uvicorn process, `OCR_MOCK_MODE=true`, `APP_ENV=development` |
+| Backend | one uvicorn process, `APP_ENV=development` (measured with the former `OCR_MOCK_MODE=true`) |
 | Database | PostgreSQL 17 on the same machine (Homebrew), a throwaway schema per run |
-| Mock processing time | `OCR_MOCK_DELAY_SECONDS=1.0` **per document, whatever its page count** |
+| Stand-in processing time | 1.0 s **per document, whatever its page count** (then `OCR_MOCK_DELAY_SECONDS=1.0`; now the fake's `--ocr-delay 1.0`) |
 | Caps | `MAX_CONCURRENT_JOBS_PER_USER=2`, `OCR_MAX_ACTIVE_JOBS_GLOBAL=4`, `MAX_CONCURRENT_UPLOADS=2` |
 | Limits raised for the test only | daily page quota, rate limits, `MAX_QUEUED_JOBS_PER_USER=200` |
 | Test files | generated PDFs with N pages; mixed set also has PNG/JPEG/TIFF and files up to 20 MB |
@@ -25,7 +29,7 @@ Definitions:
 - **Acceptance**: time from sending the upload to the `202` answer (file streamed, validated, pages
   counted, job stored).
 - **Queue wait**: `started_at − queued_at` of each job.
-- **Processing**: `completed_at − started_at` (here ≈ the 1 s mock delay).
+- **Processing**: `completed_at − started_at` (here ≈ the 1 s stand-in delay).
 - **Total**: first upload sent → last document finished.
 - **Peak RSS**: highest resident memory of the backend process during the scenario.
 - **/health**: `GET /api/health` sampled during the scenario (is the server still responsive?).
@@ -48,7 +52,7 @@ What this shows:
 - Uploads are accepted in ~20–45 ms; the 143 ms maximum are the 20 MB files (streaming to disk).
   The first upload of a run (79 ms) includes warm-up.
 - Queue waits follow the caps exactly: 2 at a time per user means 10 documents finish in 5 rounds
-  (≈ 5 s with a 1 s mock). With 4 users the global cap of 4 is the limit: 20 documents in ≈ 5 s.
+  (≈ 5 s with a 1 s stand-in). With 4 users the global cap of 4 is the limit: 20 documents in ≈ 5 s.
 - Memory stays flat with page count (the file is streamed, not held in memory); the rise to ~164–183 MB
   comes from the large mixed files and Pillow.
 - The server stays responsive: `/health` never went above 11 ms during any scenario.
@@ -85,10 +89,10 @@ and showed all 6 (4 queued, 2 processing). All 6 finished without the browser do
 
 1. **One process.** The queue, the dispatcher and the upload gate live in one uvicorn process, and
    the process lock refuses a second one. This is enough for a small team; more needs a shared queue.
-2. **The OCR service will be the real bottleneck.** With mock OCR, total time is simply
-   *rounds × mock delay*. With the real service, processing time grows with pages and the global cap
+2. **The OCR service will be the real bottleneck.** With the stand-in, total time is simply
+   *rounds × its fixed delay*. With the real service, processing time grows with pages and the global cap
    (4) should be set to what the GPU can run in parallel.
-3. **Mock delay ignores page count**, so these numbers cannot predict real batch times.
+3. **The stand-in's delay ignores page count**, so these numbers cannot predict real batch times.
 4. **Database round trips.** Each upload makes several small queries to PostgreSQL (sign-in, rate
    limits, the reservation transaction), so acceptance is ~20–45 ms instead of ~10–25 ms with SQLite.
    Still far below what users notice; a database on another machine would add its network latency

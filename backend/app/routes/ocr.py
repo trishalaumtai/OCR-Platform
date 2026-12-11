@@ -20,7 +20,6 @@ from ..schemas.platform import (
     BatchSummary,
     ExpertOverrides,
     ExtractionGoal,
-    MockScenario,
     OcrCapabilities,
     CorrectionsRequest,
     ProcessDocumentResponse,
@@ -32,7 +31,6 @@ from ..services.file_service import CANONICAL_MEDIA_TYPES, SUPPORTED_EXTENSIONS,
 from ..services.media import FILENAME_PATTERN, JOB_ID_PATTERN
 from ..services.identity import owner_of
 from ..services.limits import admit_ocr_submission, limits_from, refusal
-from ..services.mock_ocr import scenario_catalogue
 from ..services.job_poller import UNCERTAIN_FAILURES
 from ..services.page_count import inspect_document
 from ..services.ocr_client import OcrClient
@@ -51,7 +49,7 @@ _ERROR_RESPONSES = {
     413: {"description": "File larger than MAX_FILE_SIZE_MB (file_too_large)"},
     422: {
         "description": "Unsupported, empty, mislabelled or damaged file, too_many_pages, image_too_large, "
-        "batch_limit_exceeded, invalid option, or expert options / mock scenario while they are not available"
+        "batch_limit_exceeded, invalid option, or expert options while they are not available"
     },
     429: {
         "description": "too_many_uploads, ip_rate_limited, user_rate_limited, daily_page_quota_exceeded or "
@@ -84,7 +82,6 @@ class DeletedJobResponse(BaseModel):
 @router.get("/options", response_model=OcrCapabilities, summary="Upload form options")
 async def ocr_options(settings: Settings = Depends(get_settings)) -> OcrCapabilities:
     return OcrCapabilities(
-        ocr_mode=settings.ocr_mode,
         supported_extensions=list(SUPPORTED_EXTENSIONS),
         max_upload_mb=settings.max_upload_mb,
         goals=goal_catalogue(),
@@ -92,7 +89,6 @@ async def ocr_options(settings: Settings = Depends(get_settings)) -> OcrCapabili
         expert_mode=settings.expert_options_enabled,
         modes=list(Mode) if settings.expert_options_enabled else [],
         engines=list(Engine) if settings.expert_options_enabled else [],
-        mock_scenarios=scenario_catalogue() if settings.mock_scenarios_enabled else [],
         processing_timeout_seconds=settings.ocr_request_timeout,
         retention_hours=settings.retention_hours,
         max_pages_per_document=settings.max_pages_per_document,
@@ -117,9 +113,6 @@ async def process(
     goal: ExtractionGoal = Form(DEFAULT_GOAL, description="What the client wants from the document"),
     batch_id: str | None = Form(
         None, pattern=JOB_ID, description="Add the document to this batch (its goal is used, not ``goal``)"
-    ),
-    mock_scenario: MockScenario | None = Form(
-        None, description="Development only (mock mode + APP_ENV=development): which predefined result to return"
     ),
     mode: Mode | None = Form(None, description="Expert only"),
     engine: Engine | None = Form(None, description="Expert only"),
@@ -162,13 +155,12 @@ async def process(
     owner = owner_of(user)
     # 0. Rate limits: cheap, and before the upload is read.
     await admit_ocr_submission(request, user, accounts, settings)
-    # 1. Options. Enum values (goal, mode, engine, mock_scenario) were already checked by FastAPI.
+    # 1. Options. Enum values (goal, mode, engine) were already checked by FastAPI.
     if batch_id is not None:
         batch = await store.get_batch(batch_id, owner=owner)
         if batch is None:
             raise PlatformError(404, "batch_not_found", BATCH_GONE)
         goal = ExtractionGoal(batch["goal"])  # one goal for the whole batch
-        mock_scenario = MockScenario(batch["mock_scenario"]) if batch.get("mock_scenario") else mock_scenario
     overrides = ExpertOverrides(
         mode=mode, engine=engine, describe_pictures=describe_pictures, include_crops=include_crops
     )
@@ -178,7 +170,6 @@ async def process(
             "expert_options_disabled",
             "Advanced OCR settings are disabled on this server. Choose a goal instead, or set EXPERT_MODE=true on the backend.",
         )
-    _check_mock_scenario(mock_scenario, settings)
     # 2. The file itself: streamed to disk, validated on the way in.
     validated = await validate_upload(document, settings.max_upload_bytes, file_store)
     stored_as = FsPath(validated.storage_path).relative_to(file_store.root).as_posix()
@@ -191,9 +182,9 @@ async def process(
             max_megapixels=settings.max_image_megapixels,
         )
         job = build_job(
-            store, ocr_client, validated, goal, owner,
+            store, validated, goal, owner,
             user_id=user["id"], stored_as=stored_as, pages=pages, batch_id=batch_id,
-            overrides=overrides, mock_scenario=mock_scenario,
+            overrides=overrides,
         )
         # 4. Quota, queue and batch limits, the charge and the queued job: one transaction.
         outcome = await accounts.reserve(
@@ -215,16 +206,6 @@ async def process(
     return queued_response(job).model_copy(update={"batch_id": batch_id})
 
 
-def _check_mock_scenario(mock_scenario: MockScenario | None, settings: Settings) -> None:
-    if mock_scenario is not None and not settings.mock_scenarios_enabled:
-        raise PlatformError(
-            422,
-            "mock_scenario_unavailable",
-            "Mock scenarios are a development tool and are not available on this server "
-            "(they need OCR_MOCK_MODE=true and APP_ENV=development).",
-        )
-
-
 def _stored_document(job: dict, settings: Settings) -> StoredDocument:
     error = job.get("error") or {}
     attempts = job.get("attempts", 0)
@@ -235,7 +216,6 @@ def _stored_document(job: dict, settings: Settings) -> StoredDocument:
         size_bytes=job["file"]["size_bytes"],
         goal=job["goal"],
         status=job["status"],
-        simulated=job["simulated"],
         created_at=job["created_at"],
         expires_at=job["expires_at"],
         pages=job.get("pages"),
@@ -374,13 +354,11 @@ BATCH_GONE = "This batch no longer exists (it was deleted, or it expired)."
 async def create_batch(
     body: BatchCreateRequest,
     settings: Settings = Depends(get_settings),
-    ocr_client: OcrClient = Depends(get_ocr_client),
     store: DocumentStore = Depends(get_store),
     user: dict = Depends(get_user),
 ) -> BatchSummary:
     """A batch groups up to MAX_FILES_PER_BATCH documents that share one goal. Upload each file
     with ``POST /api/ocr/process`` and ``batch_id``; follow progress with ``GET /api/ocr/batches/{id}``."""
-    _check_mock_scenario(body.mock_scenario, settings)
     if body.planned_documents > settings.max_files_per_batch:
         raise PlatformError(
             422,
@@ -396,8 +374,6 @@ async def create_batch(
         goal=body.goal.value,
         planned_documents=body.planned_documents,
         uploads_finished=False,
-        mock_scenario=body.mock_scenario.value if body.mock_scenario and ocr_client.source == "mock" else None,
-        simulated=ocr_client.source == "mock",
     )
     await store.create_batch(batch)
     return _batch_summary(batch, [])
@@ -491,7 +467,6 @@ def _batch_summary(batch: dict, jobs: list[dict]) -> BatchSummary:
         size_bytes=sum(job["file"]["size_bytes"] for job in jobs),
         counts=counts,
         finished=counts.done + counts.failed >= expected,
-        simulated=batch.get("simulated", False),
         created_at=batch["created_at"],
         expires_at=batch["expires_at"],
     )
@@ -552,7 +527,7 @@ async def save_corrections(
     "/media/{job_id}/{filename}",
     response_class=RawResponse,
     responses={
-        200: {"content": {"image/png": {}}, "description": "The picture crop (a placeholder in mock mode)"},
+        200: {"content": {"image/png": {}}, "description": "The picture crop"},
         404: {"description": "Not a result returned by this platform, or the image no longer exists"},
     },
     summary="A picture found in a document",
@@ -560,14 +535,12 @@ async def save_corrections(
 async def media(
     job_id: str = Path(pattern=JOB_ID_PATTERN),
     filename: str = Path(pattern=FILENAME_PATTERN),
-    settings: Settings = Depends(get_settings),
     ocr_client: OcrClient = Depends(get_ocr_client),
     store: DocumentStore = Depends(get_store),
     owner: str = Depends(get_owner),
 ) -> RawResponse:
     """Proxies ``/media/{job_id}/{filename}`` from the OCR service with the platform's API key, so
-    the key never reaches the browser. Only for results this platform returned to this user. In
-    mock mode every picture is the same striped placeholder (the sample results have no real images)."""
+    the key never reaches the browser. Only for results this platform returned to this user."""
     if not await store.find_by_result_job(job_id, owner=owner):
         raise PlatformError(404, "media_not_found", "This image is not available.")
     data = await ocr_client.fetch_media(job_id, filename)
@@ -577,6 +550,5 @@ async def media(
         headers={
             "Cache-Control": "private, no-store",  # a crop of the user's document: never kept on disk
             "X-Content-Type-Options": "nosniff",
-            "X-Simulated": "true" if settings.ocr_mock_mode else "false",
         },
     )

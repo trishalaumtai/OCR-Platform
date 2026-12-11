@@ -2,9 +2,18 @@
  * Shared helpers for the browser walkthroughs (npm run e2e).
  *
  * They drive the real app in headless Chrome against the running dev servers, so they need:
- *   - backend on :8000 with OCR_MOCK_MODE=true and APP_ENV=development (mock scenario picker)
+ *   - the test-only fake OCR service and fake Ollama server (backend/tests/fakes), from backend/:
+ *       .venv/bin/python -m tests.fakes.serve --ocr-port 8088 --llm-port 11435
+ *     The fake picks its result from a keyword in the uploaded file NAME (long_document,
+ *     multi_page, quality, picture, formula, table, empty, fail; anything else: the standard
+ *     result), so the walkthroughs upload copies of their test files named after a scenario
+ *     (see SCENARIO_KEYWORDS and `scenarioFile` below).
+ *   - backend on :8000 started with
+ *       OCR_SERVICE_URL=http://127.0.0.1:8088  LLM_ENABLED=true  LLM_BASE_URL=http://127.0.0.1:11435
+ *       LLM_MODEL=fake-model:latest  APP_ENV=development
  *   - frontend dev server on :5173
- *   - Google Chrome installed (or CHROME_PATH pointing at a Chrome/Chromium binary)
+ *   - Google Chrome installed (or CHROME_PATH pointing at a Chrome/Chromium binary; on Windows
+ *     Chrome, then Microsoft Edge, is found in its usual install folder)
  *   - two test accounts (there is no sign-up), created once in the backend's database:
  *       cd backend && echo "$E2E_PASSWORD" | .venv/bin/python -m scripts.users create e2e-user --password-stdin
  *       cd backend && echo "$E2E_PASSWORD" | .venv/bin/python -m scripts.users create e2e-user-2 --password-stdin
@@ -30,8 +39,21 @@ export const API = process.env.E2E_API_URL ?? 'http://localhost:8000/api'
  * folder" at start-up (see docs/DEVELOPMENT_LOG.md). Safari has its own script: e2e/safari.mjs.
  */
 export const BROWSER = process.env.E2E_BROWSER === 'firefox' ? 'firefox' : 'chrome'
-const CHROME =
-  process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+function findChrome() {
+  if (process.env.CHROME_PATH) return process.env.CHROME_PATH
+  if (process.platform !== 'win32') {
+    return '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+  }
+  const candidates = [
+    'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+    process.env.LOCALAPPDATA &&
+      path.join(process.env.LOCALAPPDATA, 'Google', 'Chrome', 'Application', 'chrome.exe'),
+    // Edge is Chromium too, and comes with Windows.
+    'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+  ].filter(Boolean)
+  return candidates.find((p) => fs.existsSync(p)) ?? candidates[0]
+}
+const CHROME = findChrome()
 function findFirefox() {
   if (process.env.FIREFOX_PATH) return process.env.FIREFOX_PATH
   const cache = path.join(os.homedir(), '.cache', 'puppeteer', 'firefox')
@@ -165,6 +187,40 @@ export function makeTiff(width = 8, height = 8, frames = 1) {
     offset = stripOffset + pixels
   }
   return Buffer.concat(parts)
+}
+
+/**
+ * The file-name keyword that makes the fake OCR service (backend/tests/fakes/ocr_service.py:
+ * KEYWORDS) return each scenario. 'standard' has none: any name without a keyword gets it.
+ */
+export const SCENARIO_KEYWORDS = {
+  standard: '',
+  long_document: 'long_document',
+  multi_page: 'multi_page',
+  quality_warnings: 'quality',
+  pictures: 'picture',
+  formula: 'formula',
+  table: 'table',
+  empty: 'empty',
+  failure: 'fail',
+}
+
+/** "table" + "photo.png" → "table-photo.png": the name that asks the fake for that scenario. */
+export function scenarioName(scenario, base) {
+  if (!(scenario in SCENARIO_KEYWORDS)) throw new Error(`unknown scenario ${scenario}`)
+  const keyword = SCENARIO_KEYWORDS[scenario]
+  return keyword ? `${keyword}-${base}` : base
+}
+
+/**
+ * Copies test file `base` in folder `dir` under the name for `scenario` (once) and returns that
+ * name. The bytes are the same; only the name tells the fake which result to return.
+ */
+export function scenarioFile(dir, scenario, base) {
+  const name = scenarioName(scenario, base)
+  const target = path.join(dir, name)
+  if (!fs.existsSync(target)) fs.copyFileSync(path.join(dir, base), target)
+  return name
 }
 
 /** Writes the test documents to a new temporary folder and returns its path. */
@@ -302,28 +358,24 @@ export async function start(suite) {
         selector,
         value,
       ),
-    /** Chooses a value in the development-only mock scenario picker. */
-    setScenario: (value) =>
-      page.evaluate((v) => {
-        const select = [...document.querySelectorAll('select')].find((s) =>
-          [...s.options].some((o) => o.value === 'multi_page'),
-        )
-        Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(select, v)
-        select.dispatchEvent(new Event('change', { bubbles: true }))
-      }, value),
+    /** The name of a copy of test file `base` that makes the fake OCR return `scenario`. */
+    scenarioFile: (scenario, base) => scenarioFile(files, scenario, base),
     async upload(name) {
       const input = await page.waitForSelector('input[type=file]')
       await input.uploadFile(path.join(files, name))
       await wait(400)
     },
-    /** Upload page → choose scenario (and goal) → Process → wait for the review page. */
+    /**
+     * Upload page → upload a copy of `file` named for `scenario` (and choose the goal) → Process →
+     * wait for the review page. With `fresh: false` the file already chosen is processed as it is
+     * (its name decides the scenario), so `scenario` must match it.
+     */
     async processScenario(scenario, { file = 'three-pages.pdf', goal = null, fresh = true } = {}) {
       if (fresh) {
         await page.goto(`${BASE}/upload`, { waitUntil: 'networkidle0' })
-        await helpers.upload(file)
+        await helpers.upload(helpers.scenarioFile(scenario, file))
         await page.waitForSelector('canvas, img[alt]', { timeout: 8000 }).catch(() => null)
       }
-      await helpers.setScenario(scenario)
       if (goal) await helpers.clickByText('label', goal)
       await page.evaluate(() =>
         document.querySelector('button.w-full[class*="from-brand-300"]')?.click(),

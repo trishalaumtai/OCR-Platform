@@ -150,7 +150,7 @@ def _session_key(cookie_header: str) -> str | None:
 
 
 async def _send_error(send, error: PlatformError) -> None:  # noqa: ANN001
-    body = {"code": error.code, "message": error.message, "simulated": False}
+    body = {"code": error.code, "message": error.message}
     if error.details:
         body["details"] = error.details
     payload = json.dumps({"error": body}).encode()

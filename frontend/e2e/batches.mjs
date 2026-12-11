@@ -3,14 +3,14 @@
  * a file over the page limit refused, Remove, totals, Process; the batch dashboard (counts,
  * progress, open a finished document while others run, download a result, retry a failure,
  * delete); a page reload during processing; My documents lists the batch; Bahasa Melayu.
- * Run with `npm run e2e -- batches` (mock OCR only).
+ * Run with `npm run e2e -- batches` (against the fake OCR service: file names pick the result).
  */
 import fs from 'node:fs'
 import path from 'node:path'
 import { apiFetch, BASE, makePdf, start, wait } from './lib.mjs'
 
 const s = await start('batches')
-const { page, check, text, waitText, clickByText, setScenario, out, downloads } = s
+const { page, check, text, waitText, clickByText, scenarioFile, out, downloads } = s
 const shot = (name) => page.screenshot({ path: path.join(out, name) })
 
 page.on('dialog', async (dialog) => {
@@ -128,15 +128,18 @@ for (let i = 0; i < 40 && !downloaded; i++) {
   downloaded = fs.readdirSync(downloads).find((f) => !before.has(f) && f.endsWith('.json'))
 }
 check(
-  'dashboard: result downloaded as JSON',
-  downloaded === 'three-pages-ocr-simulated.json',
+  'dashboard: result downloaded as JSON (no "-simulated" suffix)',
+  downloaded === 'three-pages-ocr.json',
   downloaded,
 )
 if (downloaded) {
   const data = JSON.parse(fs.readFileSync(path.join(downloads, downloaded), 'utf8'))
   check(
     'download: the full nested result',
-    data.simulated === true && Array.isArray(data.result.pages),
+    data.document === 'three-pages.pdf' &&
+      !('simulated' in data) &&
+      Array.isArray(data.result.pages) &&
+      data.result.pages.length > 0,
   )
 }
 await clickByText('a', 'Open')
@@ -157,7 +160,7 @@ const created = await (
     body: JSON.stringify({ goal: 'text_only', planned_documents: 2 }),
   })
 ).json()
-async function apiUpload(batch, name, scenario) {
+async function apiUpload(batch, name) {
   const form = new FormData()
   form.append(
     'document',
@@ -165,11 +168,12 @@ async function apiUpload(batch, name, scenario) {
     name,
   )
   form.append('batch_id', batch)
-  if (scenario) form.append('mock_scenario', scenario)
   return apiFetch('/ocr/process', { method: 'POST', body: form, headers: { Origin: BASE } })
 }
+// "fail-one-page.pdf": the fake OCR service answers HTTP 502 for it, every time.
+const failing = scenarioFile('failure', 'one-page.pdf')
 const accepted = [
-  await apiUpload(created.batch_id, 'one-page.pdf', 'failure'),
+  await apiUpload(created.batch_id, failing),
   await apiUpload(created.batch_id, 'three-pages.pdf'),
 ]
 check(
@@ -190,7 +194,7 @@ check(
 const retried = page
   .waitForResponse((r) => r.url().endsWith('/retry'), { timeout: 5000 })
   .catch(() => null)
-await page.click('button[aria-label="Try one-page.pdf again"]')
+await page.click(`button[aria-label="Try ${failing} again"]`)
 const retryAnswer = await retried
 check(
   'failure: Try again queues it again',
@@ -199,23 +203,25 @@ check(
 )
 await wait(2500)
 const afterRetry = await (await apiFetch(`/ocr/batches/${created.batch_id}`)).json()
-const failedItem = afterRetry.items.find((i) => i.filename === 'one-page.pdf')
+const failedItem = afterRetry.items.find((i) => i.filename === failing)
 check(
   'failure: tried twice, charged once',
-  failedItem.attempts === 2,
-  JSON.stringify(failedItem.attempts),
+  failedItem?.attempts === 2 && failedItem?.status === 'failed',
+  JSON.stringify([failedItem?.attempts, failedItem?.status]),
 )
-await page.click('button[aria-label="Delete one-page.pdf"]')
+await page.click(`button[aria-label="Delete ${failing}"]`)
 await wait(800)
-check('failure: a document can be deleted from the batch', !(await text()).includes('one-page.pdf'))
+check('failure: a document can be deleted from the batch', !(await text()).includes(failing))
 
 // ── Reload while processing ────────────────────────────────────────────────
+// Files named "long_document-…": the fake OCR service reads them as background jobs (~4 s each).
 await page.goto(`${BASE}/upload`, { waitUntil: 'networkidle0' })
-await chooseFiles(['three-pages.pdf', 'photo.png', 'one-page.pdf'])
+await chooseFiles(
+  ['three-pages.pdf', 'photo.png', 'one-page.pdf'].map((f) => scenarioFile('long_document', f)),
+)
 await page.waitForFunction(() => !document.body.innerText.includes('counting pages'), {
   timeout: 15000,
 })
-await setScenario('long_document')
 await page.click('[data-testid=process-batch]')
 await page.waitForFunction(() => location.pathname.startsWith('/batches/'), { timeout: 10000 })
 await waitText('3 of 3 documents received', 10000)

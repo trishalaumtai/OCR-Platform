@@ -1,24 +1,24 @@
 """Day 3: the processing lifecycle end to end through the API.
 
-Successful and failed mock requests, option validation before the OCR client is called,
-mock mode never touching the network, live mode failing clearly without a URL, and the
-future async-job types matching the OCR service's contract.
+Successful and failed requests (against the fake OCR service), option validation before the
+OCR client is called, an unreachable service, a missing OCR_SERVICE_URL failing clearly, and the
+async-job types matching the OCR service's contract.
 """
 
 from __future__ import annotations
 
 import logging
-import socket
 
 import httpx
 import pytest
 
 from app.main import create_app
 from app.schemas.ocr_service import JobAccepted, SingleJobStatus
-from app.schemas.platform import MockScenario, ProcessDocumentResponse
-from app.services.mock_ocr import MOCK_NOTICE, MockOcrClient, SCENARIOS, load_fixture_json
+from app.schemas.platform import ProcessDocumentResponse
+from app.services.live_ocr import LiveOcrClient
 
 from .conftest import UserClient, SAMPLE_BYTES, make_settings, follow
+from .fakes.ocr_service import load_fixture_json
 
 
 def post(client, filename="a.pdf", data=SAMPLE_BYTES["pdf"], **form):
@@ -28,45 +28,42 @@ def post(client, filename="a.pdf", data=SAMPLE_BYTES["pdf"], **form):
 class RecordingClient:
     """Stands in for the OCR client and counts how often it is called."""
 
-    source = "mock"
-
     def __init__(self):
         self.calls = 0
 
-    async def process(self, document, options, mock_scenario=None):
+    async def process(self, document, options):
         self.calls += 1
         raise AssertionError("the OCR client must not be called for an invalid request")
 
 
-# -- Successful and failed mock requests -------------------------------------
+# -- Successful and failed requests -------------------------------------------
 
 
-def test_successful_mock_request(client):
-    response = post(client, goal="tables", mock_scenario="table")
+def test_successful_request(client):
+    response = post(client, filename="invoice-table.pdf", goal="tables")
     assert response.status_code == 200
     body = response.json()
     # Validates the whole envelope, including the nested OCR result contract.
     parsed = ProcessDocumentResponse.model_validate(body)
     assert parsed.status == "completed"
-    assert (parsed.source, parsed.simulated, parsed.notice) == ("mock", True, MOCK_NOTICE)
-    assert parsed.goal.value == "tables" and parsed.mock_scenario is MockScenario.table
-    # The fixture keeps its own name: it never pretends to be the uploaded file.
-    assert parsed.result.document_name != "a.pdf"
+    assert parsed.goal.value == "tables"
+    assert any(e.type == "Table" for p in parsed.result.pages for e in p.elements)
+    assert parsed.result.document_name == "invoice-table.pdf"
 
 
-def test_failed_mock_request(client):
-    response = post(client, mock_scenario="failure")
+def test_failed_request(client):
+    response = post(client, filename="x-failure.pdf")
     assert response.status_code == 502
     error = response.json()["error"]
-    assert error["simulated"] is True and error["code"] == "ocr_service_failed"
-    assert set(error) == {"code", "message", "simulated"}
+    assert error["code"] == "ocr_service_failed"
+    assert set(error) == {"code", "message"}
     # A failure never carries a partial result.
     assert "result" not in response.json()
 
 
 def test_server_recovers_after_a_failure(client):
-    assert post(client, mock_scenario="failure").status_code == 502
-    assert post(client, mock_scenario="standard").status_code == 200
+    assert post(client, filename="x-failure.pdf").status_code == 502
+    assert post(client, filename="a.pdf").status_code == 200
 
 
 # -- Options are validated before the OCR client is called -------------------
@@ -79,11 +76,9 @@ def test_server_recovers_after_a_failure(client):
         ({}, {"mode": "fastest"}, "invalid_request"),
         ({}, {"engine": "tesseract"}, "invalid_request"),
         ({}, {"describe_pictures": "sometimes"}, "invalid_request"),
-        ({}, {"mock_scenario": "haunted"}, "invalid_request"),
         ({"expert_mode": False}, {"mode": "auto"}, "expert_options_disabled"),
-        ({"app_env": "production"}, {"mock_scenario": "table"}, "mock_scenario_unavailable"),
     ],
-    ids=["goal", "mode", "engine", "bool", "scenario", "expert-off", "scenario-off"],
+    ids=["goal", "mode", "engine", "bool", "expert-off"],
 )
 def test_invalid_options_never_reach_the_ocr_client(settings, form, expected_code):
     recorder = RecordingClient()
@@ -106,74 +101,54 @@ def test_options_report_the_processing_timeout():
         assert client.get("/api/ocr/options").json()["processing_timeout_seconds"] == 45
 
 
-# -- Mock mode never touches the network --------------------------------------
+def test_the_app_always_uses_the_live_client():
+    from app.services.ocr_client import build_ocr_client
+
+    assert isinstance(build_ocr_client(make_settings()), LiveOcrClient)
+    assert isinstance(build_ocr_client(make_settings(ocr_service_url="")), LiveOcrClient)
 
 
-@pytest.fixture
-def network_attempts(monkeypatch) -> list[str]:
-    """Records (and blocks) every outgoing HTTP request or socket connection."""
-    attempts: list[str] = []
+def test_old_mock_settings_in_env_file_are_ignored(tmp_path):
+    """A backend/.env from an older version may still say OCR_MOCK_MODE=...: startup must not fail."""
+    from app.config import Settings
 
-    async def record_send(self, request, *args, **kwargs):
-        attempts.append(f"httpx {request.url}")
-        raise httpx.ConnectError("blocked by test", request=request)
-
-    def record_connect(*args, **kwargs):
-        attempts.append(f"socket {args[1:] or kwargs}")
-        raise OSError("blocked by test")
-
-    monkeypatch.setattr(httpx.AsyncClient, "send", record_send)
-    monkeypatch.setattr(socket, "create_connection", record_connect)
-    monkeypatch.setattr(socket.socket, "connect", record_connect)
-    return attempts
+    env = tmp_path / ".env"
+    env.write_text("OCR_MOCK_MODE=true\nLLM_MOCK_MODE=true\nOCR_MOCK_DELAY_SECONDS=0.8\nOCR_SERVICE_URL=http://ocr.test:8088\n")
+    settings = Settings(_env_file=env)
+    assert settings.ocr_service_url == "http://ocr.test:8088"
+    assert not hasattr(settings, "ocr_mock_mode") and not hasattr(settings, "llm_mock_mode")
 
 
-def test_mock_mode_makes_zero_external_requests(network_attempts):
-    """Even with a service URL and key configured, mock mode must not open any connection."""
-    settings = make_settings(ocr_service_url="http://ocr.test:8088", ocr_service_api_key="secret-key")
-    app = create_app(settings)
-    assert isinstance(app.state.ocr_client, MockOcrClient)
+def test_unreachable_service_is_a_clear_503():
+    """No fallback of any kind: a service that cannot be reached is reported as such."""
+    settings = make_settings(ocr_service_url="http://ocr.test:8088")
+
+    def refuse(request):
+        raise httpx.ConnectError("connection refused", request=request)
+
+    app = create_app(settings, ocr_client=LiveOcrClient(settings, transport=httpx.MockTransport(refuse)))
     with UserClient(app) as client:
-        for scenario in MockScenario:
-            response = post(client, mock_scenario=scenario.value)
-            expected = {MockScenario.failure: 502, MockScenario.long_document: 202}.get(scenario, 200)
-            assert response.status_code == expected
-    assert network_attempts == []
-
-
-def test_the_network_detector_does_catch_live_requests(network_attempts):
-    """Control for the test above: the same detector sees live mode's request."""
-    settings = make_settings(ocr_mock_mode=False, ocr_service_url="http://ocr.test:8088")
-    with UserClient(create_app(settings)) as client:
         response = post(client)
-    assert network_attempts == ["httpx http://ocr.test:8088/ocr?describe_pictures=false&include_crops=true&async=false"]
-    # Unreachable service: a clear 503, never a fallback to mock data.
     assert response.status_code == 503
     assert response.json()["error"]["code"] == "ocr_service_unreachable"
 
 
-# -- Live mode without a URL fails clearly ------------------------------------
+# -- No OCR_SERVICE_URL: fails clearly -----------------------------------------
 
 
-def test_live_mode_without_url_warns_at_startup_and_fails_each_request(caplog):
+def test_missing_url_warns_at_startup_and_fails_each_request(caplog, fake_ocr):
     with caplog.at_level(logging.WARNING, logger="app.main"):
-        app = create_app(make_settings(ocr_mock_mode=False))
+        app = create_app(make_settings(ocr_service_url=""))
     assert any("OCR_SERVICE_URL is not set" in r.getMessage() for r in caplog.records)
 
     with UserClient(app) as client:
-        assert client.get("/api/health").json()["ocr_mode"] == "live"
+        assert client.get("/api/health").json()["ocr_service"] == "not_configured"
         response = post(client)
     assert response.status_code == 503
     error = response.json()["error"]
-    assert error["code"] == "live_service_not_configured" and error["simulated"] is False
+    assert error["code"] == "live_service_not_configured" and set(error) == {"code", "message"}
     assert "OCR_SERVICE_URL" in error["message"]
-
-
-def test_live_mode_never_falls_back_to_a_mock_result():
-    with UserClient(create_app(make_settings(ocr_mock_mode=False))) as client:
-        body = post(client, mock_scenario="standard").json()
-    # Scenarios are mock-only: rejected, not quietly served from fixtures.
-    assert body["error"]["code"] == "mock_scenario_unavailable"
+    assert fake_ocr.received == []  # nothing was sent anywhere
 
 
 # -- Future async jobs: types match the OCR service ---------------------------
@@ -189,7 +164,7 @@ def test_job_types_accept_the_service_shapes():
             "status": "done",
             "created_at": "2026-12-02T09:00:00+00:00",
             "updated_at": "2026-12-02T09:01:00+00:00",
-            "result": load_fixture_json(SCENARIOS[MockScenario.multi_page].fixture),
+            "result": load_fixture_json("multi_page"),
         }
     )
     assert done.result is not None and done.result.page_count == 3

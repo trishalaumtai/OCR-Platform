@@ -1226,3 +1226,44 @@ Audit first, then only the gaps. Full description: [PRIVACY_AND_SECURITY.md](PRI
   (new: pool behaviour, advisory-lock race, dropped connection replaced, database process lock, NUL
   characters, the migration); walkthroughs **252/252** against a production build on PostgreSQL;
   the mock performance run behaves the same (acceptance ~20–45 ms instead of ~10–25 ms).
+
+## Week 2: mock modes removed, real OCR service and Ollama (11 December 2026)
+
+- **Why:** the platform is now connected to the real OCR service and a real Ollama model. Sample
+  results that look real are a risk once client documents arrive, so the platform no longer has any
+  way to produce them. Earlier entries in this log describe mock mode as it was then.
+- **What changed (backend):**
+  - Removed `OCR_MOCK_MODE`, `OCR_MOCK_DELAY_SECONDS`, `OCR_MOCK_JOB_SECONDS` and `LLM_MOCK_MODE`,
+    with `MockOcrClient`, `MockLlmClient`, the placeholder picture and `app/mocks/`. Old lines in a
+    `.env` are ignored. `LiveOcrClient` is the only OCR client; with `LLM_ENABLED=true` the assistant
+    always calls Ollama at `LLM_BASE_URL` with `LLM_MODEL` (default still `LLM_ENABLED=false`).
+  - Without `OCR_SERVICE_URL` the backend starts with a warning and every document fails with
+    `503 live_service_not_configured`; nothing is ever faked.
+  - API: no `source`, `simulated`, `notice` or `mock_scenario` in any response, and no
+    `mock_scenario` request field (documents, batches). Errors are `{error: {code, message, details?}}`.
+    `/api/health` dropped `ocr_mode`; `ocr_service` is `ready | degraded | unreachable |
+    not_configured`. `/api/ocr/options` dropped `ocr_mode` and `mock_scenarios`. Assistant `mode` is
+    `disabled | live`, without `mock` or `document_is_simulated`; `model_location` is
+    `platform_server | other_server`. The media proxy has no placeholder and no `X-Simulated` header.
+  - **Windows for local development:** the process lock uses `msvcrt` file locking on Windows and
+    `fcntl` elsewhere (`services/dispatcher.py`). The server is still Linux.
+- **What changed (frontend):** no scenario picker, no Mock/Live badge (an *OCR service unavailable* /
+  *partly unavailable* badge shows only when health is not `ready`), no simulated banners, no
+  `-simulated` export suffix, no watermark in the searchable PDF, no assistant mock chip.
+- **Test-only fakes:** `backend/tests/fakes/` holds a fake OCR service (`/ocr`, jobs, media,
+  `/health`, optional Bearer key) and a fake Ollama; the former fixtures moved there from
+  `app/mocks/fixtures/`. Backend tests wire the real `LiveOcrClient` and Ollama client to them
+  in-process, so every backend test goes through the real HTTP clients. For the
+  walkthroughs they run standalone (`python -m tests.fakes.serve --ocr-port 8088 --llm-port 11435`);
+  the scenario comes from a keyword in the uploaded file name (`long_document`, `multi_page`,
+  `quality`, `picture`, `formula`, `table`, `empty`, `fail`, else standard).
+  `scripts/perf_batches.py` starts the fake as a subprocess.
+- **Deployment:** PostgreSQL 17 and Ollama (`qwen3:4b-instruct`, context 16384, keep-alive 24 h) each
+  run in their own Docker container on a private Docker network, published only on `127.0.0.1`. The
+  app connects to PostgreSQL as a non-superuser role that owns only its own databases. The OCR
+  service's health reports `ready` from the deployed backend. Async jobs and picture crops still have
+  no recorded end-to-end check against the real service.
+- **Tests:** backend **398 passed**; frontend unit **195 passed**; walkthroughs **258/258** in Chrome on Windows (7 suites against the test-only fakes; Safari script updated, not run)
+  (updated for the fakes). Performance figures in PERFORMANCE.md were not re-measured.
+- **Docs:** README, API_INTEGRATION, ARCHITECTURE, DATABASE, PERFORMANCE and PRIVACY_AND_SECURITY
+  updated to describe the current behaviour.

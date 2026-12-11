@@ -1,16 +1,17 @@
-"""Load and recovery measurements for uploads, the job queue and batches: MOCK OCR ONLY.
+"""Load and recovery measurements for uploads, the job queue and batches: FAKE OCR SERVICE ONLY.
 
     .venv/bin/python -m scripts.perf_batches                 # every scenario, results printed as Markdown
     .venv/bin/python -m scripts.perf_batches --json out.json # also save the raw numbers
 
 What it does: starts its own backend (uvicorn, one process, as in production) on a free port with a
 throwaway DATA_DIR and a throwaway PostgreSQL schema (in PERF_DATABASE_URL, by default the tests'
-database ocr_platform_test; dropped afterwards), mock OCR mode and the default concurrency limits,
-creates test accounts there, and drives it over HTTP with synthetic documents (blank PDF pages, generated
-images). Nothing is sent to a real OCR service, and the user's own backend and data are never touched.
+database ocr_platform_test; dropped afterwards), connected to the test-only fake OCR service
+(tests/fakes/, started on its own free port) and the default concurrency limits, creates test
+accounts there, and drives it over HTTP with synthetic documents (blank PDF pages, generated images).
+Nothing is sent to a real OCR service, and the user's own backend and data are never touched.
 
-What the numbers mean (and do not mean): the mock OCR client answers each document after a fixed
-OCR_MOCK_DELAY_SECONDS, whatever its page count. So "processing time" here is the platform's own
+What the numbers mean (and do not mean): the fake OCR service answers each document after a fixed
+delay (FAKE_OCR_DELAY), whatever its page count. So "processing time" here is the platform's own
 overhead plus that fixed delay: it measures the upload path, the queue, the dispatcher, PostgreSQL and
 the memory/responsiveness of the API process, NOT how long the real OCR service takes per page.
 Real OCR is far slower per page; with the real service the queue waits grow accordingly.
@@ -46,7 +47,7 @@ import httpx
 BACKEND = Path(__file__).resolve().parent.parent
 PASSWORD = "perf test password"
 ORIGIN = "http://localhost:5173"
-MOCK_DELAY = 1.0  # seconds per document in the mock client
+FAKE_OCR_DELAY = 1.0  # seconds per document in the fake OCR service
 
 
 # ── synthetic documents ──────────────────────────────────────────────────────
@@ -101,19 +102,49 @@ def drop_perf_schemas() -> None:
             connection.execute(sql.SQL("DROP SCHEMA IF EXISTS {} CASCADE").format(sql.Identifier(name)))
 
 
+class FakeOcr:
+    """The test-only fake OCR service (python -m tests.fakes.serve) on free ports."""
+
+    def __init__(self, delay: float) -> None:
+        self.delay = delay
+        self.port = free_port()
+        self.url = f"http://127.0.0.1:{self.port}"
+        self.process: subprocess.Popen | None = None
+
+    def start(self) -> None:
+        self.process = subprocess.Popen(
+            [sys.executable, "-m", "tests.fakes.serve", "--ocr-port", str(self.port), "--llm-port", str(free_port()),
+             "--ocr-delay", str(self.delay)],
+            cwd=BACKEND, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline:
+            try:
+                if httpx.get(f"{self.url}/health", timeout=1).status_code == 200:
+                    return
+            except httpx.HTTPError:
+                time.sleep(0.1)
+        raise RuntimeError("fake OCR service did not start")
+
+    def stop(self) -> None:
+        if self.process and self.process.poll() is None:
+            self.process.terminate()
+            self.process.wait(timeout=20)
+
+
 class Backend:
-    def __init__(self, data_dir: Path, **env: str) -> None:
+    def __init__(self, data_dir: Path, ocr_delay: float = FAKE_OCR_DELAY, **env: str) -> None:
         self.data_dir = data_dir
         self.port = free_port()
+        self.ocr = FakeOcr(ocr_delay)
         self.env = {
             **os.environ,
             "DATA_DIR": str(data_dir),
             "DATABASE_URL": PERF_DATABASE_URL,
             "DATABASE_SCHEMA": perf_schema(data_dir),
             "APP_ENV": "development",
-            "OCR_MOCK_MODE": "true",
-            "OCR_SERVICE_URL": "",
-            "OCR_MOCK_DELAY_SECONDS": str(MOCK_DELAY),
+            "OCR_SERVICE_URL": self.ocr.url,
+            "OCR_SERVICE_API_KEY": "",
             "LLM_ENABLED": "false",
             "CORS_ORIGINS": ORIGIN,
             "OCR_DAILY_PAGE_QUOTA": "1000000",
@@ -128,6 +159,8 @@ class Backend:
         self.url = f"http://127.0.0.1:{self.port}/api"
 
     def start(self) -> None:
+        if self.ocr.process is None:  # started once; a backend restart keeps the same OCR service
+            self.ocr.start()
         self.process = subprocess.Popen(
             [sys.executable, "-m", "uvicorn", "app.main:app", "--port", str(self.port), "--no-proxy-headers",
              "--log-level", "warning"],
@@ -152,6 +185,7 @@ class Backend:
         if self.process and self.process.poll() is None:
             self.process.terminate()
             self.process.wait(timeout=20)
+        self.ocr.stop()
 
     def rss_mb(self) -> float:
         out = subprocess.run(["ps", "-o", "rss=", "-p", str(self.process.pid)], capture_output=True, text=True)
@@ -381,7 +415,7 @@ async def refresh_during_processing(backend: Backend) -> dict:
 
 async def restart_during_processing(data_dir: Path) -> dict:
     """The API process is killed (SIGKILL) while documents are queued and running, then restarted."""
-    backend = Backend(data_dir, OCR_MOCK_DELAY_SECONDS="3")
+    backend = Backend(data_dir, ocr_delay=3.0)
     backend.start()
     client = await sign_in(backend.url, "perf-c")
     upload = await run_batch(client, [(f"k{i}.pdf", pdf(5)) for i in range(8)])
@@ -455,7 +489,7 @@ async def main(save: Path | None) -> None:
 
 
 def report(results: list[dict]) -> None:
-    print(f"\nMOCK OCR measurements (OCR_MOCK_DELAY_SECONDS={MOCK_DELAY} per document; not real OCR).\n")
+    print(f"\nFAKE OCR SERVICE measurements ({FAKE_OCR_DELAY} s per document; not real OCR).\n")
     print("| Scenario | Docs | Pages | Done/failed | Acceptance ms p50/p95/max | Queue wait s p50/max | "
           "Processing s p50/max | Total s | Peak RSS MB | /health ms p50/p95/max |")
     print("|---|---|---|---|---|---|---|---|---|---|")

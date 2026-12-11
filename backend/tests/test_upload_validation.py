@@ -143,28 +143,14 @@ def test_options_report_goal_picture_defaults(client):
     assert (goals["text_only"]["describe_pictures"], goals["text_only"]["include_crops"]) == (False, False)
 
 
-def test_options_reach_the_ocr_client_unchanged():
-    """The selected options are what the OCR client receives, not just what the response echoes."""
-    from app.services.ocr_client import OcrRun
-    from app.services.mock_ocr import load_result_fixture
-    from app.schemas.platform import MockScenario
-
-    seen = {}
-
-    class RecordingClient:
-        source = "mock"
-
-        async def process(self, document, options, mock_scenario=None):
-            seen.update(options=options, scenario=mock_scenario, media_type=document.media_type)
-            return OcrRun(result=load_result_fixture(MockScenario.standard), source="mock", simulated=True)
-
-    with UserClient(create_app(make_settings(), ocr_client=RecordingClient())) as client:
-        post(client, "a.tif", SAMPLE_BYTES["tiff"], goal="accessible", mode="text_layer", include_crops="false",
-             mock_scenario="table")
-    options = seen["options"]
-    assert (options.mode.value, options.engine, options.describe_pictures, options.include_crops) == (
-        "text_layer", None, True, False)
-    assert seen["scenario"].value == "table" and seen["media_type"] == "image/tiff"
+def test_options_reach_the_ocr_service_unchanged(fake_ocr):
+    """The selected options are what the OCR service receives, not just what the response echoes."""
+    with UserClient(create_app(make_settings())) as client:
+        post(client, "a.tif", SAMPLE_BYTES["tiff"], goal="accessible", mode="text_layer", include_crops="false")
+    [sent] = fake_ocr.received
+    # engine was not chosen, so it is not sent: the service uses its own default.
+    assert sent.params == {"describe_pictures": "true", "include_crops": "false", "async": "false", "mode": "text_layer"}
+    assert sent.content_type == "image/tiff" and sent.size_bytes == len(SAMPLE_BYTES["tiff"])
 
 
 # ── Unexpected errors never leak details ─────────────────────────────────────
@@ -172,8 +158,6 @@ def test_options_reach_the_ocr_client_unchanged():
 
 def test_unexpected_error_returns_generic_message():
     class BrokenClient:
-        source = "mock"
-
         async def process(self, *args, **kwargs):
             raise RuntimeError("secret internal detail")
 

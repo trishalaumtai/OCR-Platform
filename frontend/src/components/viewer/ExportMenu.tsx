@@ -133,7 +133,7 @@ export function ExportMenu({ response, edits, file, goalFormats }: ExportMenuPro
       setLastFile(built.filename)
       return
     }
-    const filename = exportFilename(response.uploaded_file.filename, format, response.simulated)
+    const filename = exportFilename(response.uploaded_file.filename, format)
     const reviewed = applyEdits(response.result, edits)
     setBusy(format)
     try {
@@ -141,9 +141,7 @@ export function ExportMenu({ response, edits, file, goalFormats }: ExportMenuPro
         const { buildDocx } = await import('../../utils/docxExport')
         const blob = await buildDocx(reviewed, {
           title: response.uploaded_file.filename,
-          simulated: response.simulated,
           labels: {
-            simulatedNote: t('export.docxSimulatedNote'),
             imageDescription: t('elements.description'),
             textInImage: t('elements.textInImage'),
             imageMissing: t('export.imageMissing'),
@@ -152,10 +150,7 @@ export function ExportMenu({ response, edits, file, goalFormats }: ExportMenuPro
         downloadBlob(filename, blob)
       } else {
         const { buildSearchablePdf } = await import('../../utils/searchablePdf')
-        const pdf = await buildSearchablePdf(file!, reviewed, {
-          simulated: response.simulated,
-          simulatedNote: t('export.pdfSimulatedNote'),
-        })
+        const pdf = await buildSearchablePdf(file!, reviewed)
         downloadBlob(filename, new Blob([pdf.bytes as BlobPart], { type: MIME.pdf }))
       }
       setLastFile(filename)
@@ -217,7 +212,6 @@ export function ExportMenu({ response, edits, file, goalFormats }: ExportMenuPro
         >
           <p className="px-4 pt-1 pb-2 text-xs text-stone-500">
             {editCount > 0 ? t('export.includes', { count: editCount }) : t('export.asShown')}
-            {response.simulated && ` ${t('export.simulatedNote')}`}
           </p>
           {ORDER.map((format) => {
             const unavailable = availability[format]

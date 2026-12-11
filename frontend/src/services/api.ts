@@ -15,7 +15,6 @@ import type {
   ExpertOverrides,
   ExtractionGoal,
   HealthResponse,
-  MockScenario,
   OcrCapabilities,
   ProcessDocumentResponse,
   ProcessingJobResponse,
@@ -35,22 +34,14 @@ export const API_BASE_URL = (
 export class ApiError extends Error {
   readonly status: number
   readonly code: string
-  readonly simulated: boolean
   /** Limit errors: the numbers behind the message (remaining pages, reset time, ...). */
   readonly details?: ErrorDetails
 
-  constructor(
-    status: number,
-    code: string,
-    message: string,
-    simulated = false,
-    details?: ErrorDetails,
-  ) {
+  constructor(status: number, code: string, message: string, details?: ErrorDetails) {
     super(message)
     this.name = 'ApiError'
     this.status = status
     this.code = code
-    this.simulated = simulated
     this.details = details
   }
 
@@ -89,11 +80,11 @@ async function throwIfFailed(response: Response): Promise<void> {
   if (response.ok) return
   const body: unknown = await response.json().catch(() => null)
   if (isApiErrorBody(body)) {
-    const { code, message, simulated, details } = body.error
+    const { code, message, details } = body.error
     if (code === 'auth_required' || code === 'account_disabled') {
       window.dispatchEvent(new CustomEvent(SIGNED_OUT_EVENT, { detail: code }))
     }
-    throw new ApiError(response.status, code, message, simulated, details)
+    throw new ApiError(response.status, code, message, details)
   }
   throw new ApiError(response.status, 'http_error', `Request failed (HTTP ${response.status}).`)
 }
@@ -122,8 +113,6 @@ export function getOcrCapabilities(signal?: AbortSignal): Promise<OcrCapabilitie
 
 export interface ProcessDocumentRequest {
   goal: ExtractionGoal
-  /** Development only. */
-  mockScenario?: MockScenario
   /** Only when the backend enables Advanced settings. */
   expert?: ExpertOverrides
 }
@@ -226,8 +215,6 @@ export function isProcessDocumentResponse(body: unknown): body is ProcessDocumen
   const b = body as Partial<ProcessDocumentResponse>
   return (
     b.status === 'completed' &&
-    (b.source === 'mock' || b.source === 'live') &&
-    typeof b.simulated === 'boolean' &&
     typeof b.job_id === 'string' &&
     typeof b.uploaded_file?.filename === 'string' &&
     typeof b.result === 'object' &&
@@ -241,7 +228,7 @@ export function isProcessDocumentResponse(body: unknown): body is ProcessDocumen
 
 export async function processDocument(
   file: File,
-  { goal, mockScenario, expert }: ProcessDocumentRequest,
+  { goal, expert }: ProcessDocumentRequest,
   {
     signal,
     timeoutMs,
@@ -253,7 +240,6 @@ export async function processDocument(
   const form = new FormData()
   form.append('document', file)
   form.append('goal', goal)
-  if (mockScenario) form.append('mock_scenario', mockScenario)
   for (const [key, value] of Object.entries(expert ?? {})) {
     if (value !== undefined) form.append(key, String(value))
   }
@@ -376,7 +362,6 @@ const batchPath = (batchId: string) => `/ocr/batches/${encodeURIComponent(batchI
 export function createBatch(body: {
   goal: ExtractionGoal
   planned_documents: number
-  mock_scenario?: MockScenario
 }): Promise<BatchSummary> {
   return request<BatchSummary>('/ocr/batches', {
     method: 'POST',

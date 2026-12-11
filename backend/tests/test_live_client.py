@@ -7,24 +7,24 @@ import httpx
 import pytest
 
 from app.errors import PlatformError
-from app.schemas.platform import MockScenario, ServiceOptions
+from app.schemas.platform import ServiceOptions
 from app.services.file_service import ValidatedDocument
 from app.services.live_ocr import LiveOcrClient
-from app.services.mock_ocr import SCENARIOS, load_fixture_json
 
 from .conftest import SAMPLE_BYTES, make_settings
+from .fakes.ocr_service import load_fixture_json
 
 DOCUMENT = ValidatedDocument(
     filename="scan.pdf", extension="pdf", detected_format="pdf", content_type="application/pdf", data=SAMPLE_BYTES["pdf"]
 )
-GOOD_RESULT = load_fixture_json(SCENARIOS[MockScenario.standard].fixture)
+GOOD_RESULT = load_fixture_json("standard")
 
 
 DEFAULT_OPTIONS = ServiceOptions(describe_pictures=False, include_crops=True)
 
 
 def run(handler, options=DEFAULT_OPTIONS, **settings_overrides):
-    settings = make_settings(ocr_mock_mode=False, ocr_service_url="http://ocr.test:8088", **settings_overrides)
+    settings = make_settings(ocr_service_url="http://ocr.test:8088", **settings_overrides)
     client = LiveOcrClient(settings, transport=httpx.MockTransport(handler))
     return asyncio.run(client.process(DOCUMENT, options))
 
@@ -43,7 +43,6 @@ def test_sends_contract_request_and_returns_live_result():
     assert dict(request.url.params) == {"describe_pictures": "false", "include_crops": "true", "async": "false"}
     assert request.headers["authorization"] == "Bearer k1"
     assert b'name="document"; filename="scan.pdf"' in request.content
-    assert response.source == "live" and response.simulated is False and response.notice is None
     assert response.result.document_name == GOOD_RESULT["document_name"]
 
 
@@ -88,10 +87,9 @@ def test_error_mapping(status, body, expected_status, expected_code):
     with pytest.raises(PlatformError) as info:
         run(handler)
     assert (info.value.status_code, info.value.code) == (expected_status, expected_code)
-    assert info.value.simulated is False
 
 
-def test_connection_error_is_503_and_does_not_fall_back_to_mock():
+def test_connection_error_is_503():
     def handler(request):
         raise httpx.ConnectError("refused", request=request)
 

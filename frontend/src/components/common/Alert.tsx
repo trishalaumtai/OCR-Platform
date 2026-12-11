@@ -1,15 +1,14 @@
-import { CircleX, FlaskConical, Info, TriangleAlert, type LucideIcon } from 'lucide-react'
+import { CircleX, Info, TriangleAlert, type LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 
 const VARIANTS: Record<string, { box: string; icon: LucideIcon }> = {
   error: { box: 'border-red-200 bg-red-50 text-red-800', icon: CircleX },
   warning: { box: 'border-orange-200 bg-orange-50 text-orange-900', icon: TriangleAlert },
   info: { box: 'border-sky-200 bg-sky-50 text-sky-900', icon: Info },
-  simulated: { box: 'border-violet-200 bg-violet-50 text-violet-900', icon: FlaskConical },
 }
 
 interface AlertProps {
-  variant: 'error' | 'warning' | 'info' | 'simulated'
+  variant: 'error' | 'warning' | 'info'
   title?: string
   children: ReactNode
 }

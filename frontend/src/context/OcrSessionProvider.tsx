@@ -103,8 +103,6 @@ export function OcrSessionProvider({ children }: { children: ReactNode }) {
           file,
           {
             goal: goal.id,
-            mockScenario:
-              capabilities.mock_scenarios.length > 0 ? settings.mockScenario : undefined,
             expert: capabilities.expert_mode && hasExpertValues ? settings.expert : undefined,
           },
           {

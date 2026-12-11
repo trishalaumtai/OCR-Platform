@@ -20,7 +20,6 @@ from ..schemas.ocr_service import OcrResult
 from ..schemas.platform import (
     ExpertOverrides,
     ExtractionGoal,
-    MockScenario,
     ProcessDocumentResponse,
     ProcessingJobResponse,
     ServiceOptions,
@@ -28,7 +27,6 @@ from ..schemas.platform import (
 )
 from ..storage.documents import DocumentStore
 from .file_service import ValidatedDocument, extension_of
-from .mock_ocr import MOCK_NOTICE
 from .ocr_client import OcrClient, OcrJob
 from .processing_policy import resolve_options
 
@@ -42,8 +40,6 @@ def _job_response(job_id: str, job: OcrJob) -> ProcessingJobResponse:
     return ProcessingJobResponse(
         status="running" if job.status == "running" else "queued",
         job_id=job_id,
-        source=job.source,
-        simulated=job.simulated,
         poll_url=JOB_POLL_PATH.format(job_id=job_id),
     )
 
@@ -52,8 +48,6 @@ def _pending_response(stored: dict, status: str = "running") -> ProcessingJobRes
     return ProcessingJobResponse(
         status="queued" if status == "queued" else "running",
         job_id=stored["id"],
-        source=stored["source"],
-        simulated=stored["simulated"],
         poll_url=JOB_POLL_PATH.format(job_id=stored["id"]),
     )
 
@@ -63,10 +57,6 @@ def finished_response(stored: dict) -> ProcessDocumentResponse:
     file = stored["file"]
     return ProcessDocumentResponse(
         job_id=stored["id"],
-        source=stored["source"],
-        simulated=stored["simulated"],
-        notice=MOCK_NOTICE if stored["simulated"] else None,
-        mock_scenario=MockScenario(stored["mock_scenario"]) if stored.get("mock_scenario") else None,
         goal=ExtractionGoal(stored["goal"]),
         options=ServiceOptions.model_validate(stored["options"]),
         expert_overrides_used=stored["expert_overrides_used"],
@@ -97,9 +87,9 @@ def _failure(stored: dict) -> PlatformError:
         detail = error.get("detail") or code
         return PlatformError(
             502, code if code != "internal_error" else "ocr_job_failed",
-            f"The OCR service could not finish this document: {detail}", simulated=stored["simulated"],
+            f"The OCR service could not finish this document: {detail}",
         )
-    return PlatformError(error["status"], code, error.get("detail") or code, simulated=stored["simulated"])
+    return PlatformError(error["status"], code, error.get("detail") or code)
 
 
 def queued_response(stored: dict) -> ProcessingJobResponse:
@@ -109,7 +99,6 @@ def queued_response(stored: dict) -> ProcessingJobResponse:
 
 def build_job(
     store: DocumentStore,
-    client: OcrClient,
     document: ValidatedDocument,
     goal: ExtractionGoal,
     owner: str,
@@ -119,7 +108,6 @@ def build_job(
     pages: int,
     batch_id: str | None = None,
     overrides: ExpertOverrides | None = None,
-    mock_scenario: MockScenario | None = None,
 ) -> dict:
     """The job document for an accepted upload: everything the dispatcher needs to run it later
     (the OCR options are decided now, from the goal), with status ``queued``."""
@@ -130,12 +118,9 @@ def build_job(
         user_id=user_id,
         batch_id=batch_id,
         pages=pages,
-        source=client.source,
-        simulated=client.source == "mock",
         goal=goal.value,
         options=options.model_dump(mode="json"),
         expert_overrides_used=bool(overrides and not overrides.is_empty()),
-        mock_scenario=mock_scenario.value if mock_scenario and client.source == "mock" else None,
         file={
             "name": document.filename,
             "content_type": document.content_type,
@@ -185,9 +170,8 @@ async def run_job(client: OcrClient, store: DocumentStore, job: dict, path: str 
         await store.fail_job(job_id, "file_missing", detail="the stored file is no longer available")
         return RunOutcome("failed", "refund")
     options = ServiceOptions.model_validate(job["options"])
-    scenario = MockScenario(job["mock_scenario"]) if job.get("mock_scenario") else None
     try:
-        outcome = await client.process(stored_document(job, path), options, scenario)
+        outcome = await client.process(stored_document(job, path), options)
     except PlatformError as error:
         await store.fail_job(job_id, error.code, detail=error.message, status=error.status_code)
         if error.not_dispatched:
@@ -210,7 +194,6 @@ async def run_job(client: OcrClient, store: DocumentStore, job: dict, path: str 
         job_id,
         result=outcome.result.model_dump(mode="json"),
         result_job_id=outcome.result.job_id,
-        mock_scenario=outcome.mock_scenario.value if outcome.mock_scenario else None,
     )
     return RunOutcome("done", "release")
 

@@ -1,12 +1,14 @@
 /**
  * Long documents as background jobs (queued → running → done, cancel) and picture crops through
- * the backend proxy. Run with `npm run e2e`. Uses the "long_document" and "pictures" mock scenarios.
+ * the backend proxy. Run with `npm run e2e`. Uploads files named for the fake OCR service's
+ * "long_document" and "pictures" results (e.g. long_document-twelve-pages.pdf).
  */
 import path from 'node:path'
 import { apiFetch, BASE, start, wait } from './lib.mjs'
 
 const s = await start('jobs-and-pictures')
-const { page, check, text, waitText, clickByText, setScenario, upload, out } = s
+const { page, check, text, waitText, clickByText, upload, out } = s
+const longDocument = s.scenarioFile('long_document', 'twelve-pages.pdf')
 const shot = (name) => page.screenshot({ path: path.join(out, name) })
 
 const requests = []
@@ -18,8 +20,7 @@ page.on('response', (r) => responses.push(`${r.status()} ${new URL(r.url()).path
 await page.goto(`${BASE}/upload`, { waitUntil: 'networkidle0' })
 await page.evaluate(() => localStorage.clear())
 await page.reload({ waitUntil: 'networkidle0' })
-await upload('twelve-pages.pdf')
-await setScenario('long_document')
+await upload(longDocument)
 await clickByText('button', 'Process document')
 check('job: queued message', await waitText('Waiting for its turn', 4000))
 await shot('job-queued.png')
@@ -49,13 +50,15 @@ check(
   t.includes('Community Library Handbook') &&
     (await page.$$('nav[aria-label="Result pages"] li')).length === 12,
 )
-check('job: still labelled simulated', t.includes('Simulated result'))
+check(
+  'job: result names the uploaded file, with no "simulated" label',
+  t.includes(longDocument) && !/Simulated/i.test(t),
+)
 await shot('job-done.png')
 
 // ── Cancel stops polling and keeps the user on the upload page ─────────────
 await page.goto(`${BASE}/upload`, { waitUntil: 'networkidle0' })
-await upload('twelve-pages.pdf')
-await setScenario('long_document')
+await upload(longDocument)
 await clickByText('button', 'Process document')
 await waitText('processed in the background', 4000)
 await clickByText('button', 'Cancel')
@@ -88,8 +91,7 @@ check(
 
 // ── Job messages in Bahasa Melayu ───────────────────────────────────────────
 await page.goto(`${BASE}/upload`, { waitUntil: 'networkidle0' })
-await upload('twelve-pages.pdf') // chosen again: a new submission
-await setScenario('long_document')
+await upload(longDocument) // chosen again: a new submission
 await page.click('[role=group] button[lang=ms]')
 await waitText('Proses dokumen', 5000)
 await page.evaluate(() => document.querySelector('button.w-full[class*="from-brand-300"]')?.click())

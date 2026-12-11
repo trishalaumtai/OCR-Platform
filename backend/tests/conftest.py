@@ -9,12 +9,21 @@ import tempfile
 import uuid
 from pathlib import Path
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
 from app.config import Settings
 from app.main import create_app
+from app.services.live_ocr import LiveOcrClient
+from app.services.llm.ollama_llm import OllamaLlmClient
 
+from .fakes import FAKE_MODEL, FakeOcrService, FakeOllama
+
+# Where the test settings say the services are. Nothing listens there: every request goes in-process
+# to the fakes (tests/fakes/) through httpx.ASGITransport, see ``wire_fakes``.
+FAKE_OCR_URL = "http://fake-ocr.test"
+FAKE_LLM_URL = "http://fake-ollama.test"
 
 
 def make_pdf(pages: int = 1) -> bytes:
@@ -114,7 +123,8 @@ def pytest_sessionfinish(session, exitstatus):  # noqa: ANN001
 def make_settings(**overrides) -> Settings:
     """Settings that ignore any real backend/.env file, so tests are reproducible.
 
-    Each call gets a fresh data folder (database and files); pass ``data_dir`` to override.
+    The OCR service and the model server are the fakes (``wire_fakes``); the assistant stays off
+    unless a test sets ``llm_enabled=True``. Each call gets a fresh data folder (database and files); pass ``data_dir`` to override.
     Background tasks are off: the tests that need a poll or a sweep run it explicitly.
     Limits are generous here so unrelated tests never hit them; tests/test_access_control.py sets
     small ones on purpose.
@@ -124,8 +134,9 @@ def make_settings(**overrides) -> Settings:
         "database_url": TEST_DATABASE_URL,
         "database_schema": schema_for(data_dir),
         "database_pool_size": 4,
-        "ocr_mock_mode": True,
-        "ocr_mock_delay_seconds": 0,
+        "ocr_service_url": FAKE_OCR_URL,
+        "llm_base_url": FAKE_LLM_URL,
+        "llm_model": FAKE_MODEL,
         "data_dir": data_dir,
         "sweeper_enabled": False,
         "job_poller_enabled": False,
@@ -160,8 +171,8 @@ def create_user(app, username: str | None = None, password: str = TEST_PASSWORD)
 def follow(client, response, timeout: float = 10.0):
     """Uploads answer 202 and are processed in the background (services/dispatcher.py). Wait, like
     the browser does, until the job has an answer, and return it: the finished result (200) or the
-    error. A long document the (mock or fake) OCR service accepted as a service job returns the
-    upload's own 202, without asking the service (tests count those requests)."""
+    error. A long document the (fake) OCR service accepted as a service job returns the upload's
+    own 202, without asking the service (tests count those requests)."""
     import asyncio
     import time
 
@@ -236,12 +247,51 @@ def fast_password_hashing(monkeypatch):
     monkeypatch.setattr(identity, "_DUMMY_HASH", cheap.hash("not-a-real-password"))
 
 
+def fake_ocr_client(settings: Settings, fake: FakeOcrService) -> LiveOcrClient:
+    """The platform's real OCR client, connected in-process to ``fake``."""
+    return LiveOcrClient(settings, transport=httpx.ASGITransport(app=fake.app))
+
+
+def fake_llm_client(settings: Settings, fake: FakeOllama) -> OllamaLlmClient:
+    """The platform's real Ollama client, connected in-process to ``fake``."""
+    return OllamaLlmClient(settings, transport=httpx.ASGITransport(app=fake.app))
+
+
+@pytest.fixture
+def fake_ocr() -> FakeOcrService:
+    """This test's fake OCR service (shared by every app the test creates, like one real service)."""
+    return FakeOcrService()
+
+
+@pytest.fixture
+def fake_llm() -> FakeOllama:
+    """This test's fake Ollama server."""
+    return FakeOllama()
+
+
+@pytest.fixture(autouse=True)
+def wire_fakes(monkeypatch, fake_ocr, fake_llm):
+    """Every app a test creates (``create_app`` without its own clients) uses the real
+    LiveOcrClient and OllamaLlmClient, talking to this test's fakes instead of the network."""
+    import app.main as main
+    from app.routes import health
+
+    def build_llm(settings: Settings):
+        return fake_llm_client(settings, fake_llm) if settings.llm_mode == "live" else None
+
+    monkeypatch.setattr(main, "build_ocr_client", lambda settings: fake_ocr_client(settings, fake_ocr))
+    monkeypatch.setattr(main, "build_llm_client", build_llm)
+    health._probe_cache.clear()  # /api/health results are cached per URL for a few seconds
+    yield
+    health._probe_cache.clear()
+
+
 @pytest.fixture(autouse=True)
 def forbid_real_network(monkeypatch):
     """Fail any test that tries to open a real HTTP connection through httpx.
 
-    TestClient uses its own in-process transport, and the live-client tests use
-    httpx.MockTransport, so neither is affected.
+    TestClient and the fakes use in-process transports (and some live-client tests use
+    httpx.MockTransport), so none of them is affected.
     """
 
     async def refuse(*args, **kwargs):

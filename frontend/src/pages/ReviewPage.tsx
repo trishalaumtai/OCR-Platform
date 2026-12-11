@@ -29,7 +29,7 @@ import { TextView } from '../components/viewer/TextView'
 import { WarningsList } from '../components/viewer/WarningsList'
 import { useOcrSession } from '../context/ocrSessionContext'
 import { useOcrCapabilities } from '../hooks/useOcrCapabilities'
-import { backendText, errorText, goalLabel } from '../i18n/i18n'
+import { errorText, goalLabel } from '../i18n/i18n'
 import { ApiError } from '../services/api'
 import type { ResultView } from '../types/ocr'
 import { applyEdits } from '../utils/edits'
@@ -81,7 +81,7 @@ export function ReviewPage() {
       return (
         <EmptyState
           icon={<FileSearch className="size-10 text-red-300" aria-hidden />}
-          title={error.simulated ? t('review.failedSimulated') : t('review.failed')}
+          title={t('review.failed')}
           action="back"
         >
           {errorText(t, i18n.language, error)}
@@ -258,18 +258,6 @@ function ReviewResult() {
         </Alert>
       )}
 
-      {response.simulated && (
-        <Alert variant="simulated" title={t('review.simulatedTitle')}>
-          {response.notice && backendText(t, i18n.language, 'notice.mock', response.notice)}
-          {response.mock_scenario && (
-            <>
-              {' '}
-              {t('review.scenario')} <strong>{response.mock_scenario.replaceAll('_', ' ')}</strong>.
-            </>
-          )}
-        </Alert>
-      )}
-
       <WarningsList
         documentWarnings={warnings.document}
         attentionPages={attention}
@@ -373,9 +361,6 @@ function ReviewResult() {
                     </li>
                   ))}
                 </ul>
-                {response.simulated && (
-                  <p className="text-xs text-violet-800">{t('review.mockRegions')}</p>
-                )}
               </div>
             )}
           </Panel>
@@ -480,11 +465,7 @@ function ReviewResult() {
               )}
               {view === 'text' && <TextView result={reviewed} correctionCount={editCount} />}
               {view === 'tables' && (
-                <TablesView
-                  result={reviewed}
-                  uploadedName={response.uploaded_file.filename}
-                  simulated={response.simulated}
-                />
+                <TablesView result={reviewed} uploadedName={response.uploaded_file.filename} />
               )}
             </div>
           </div>

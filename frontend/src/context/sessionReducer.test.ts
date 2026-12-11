@@ -6,9 +6,9 @@ import { INITIAL_STATE, reducer, toProcessingError, type State } from './session
 
 const fileA = new File(['a'], 'a.pdf')
 const fileB = new File(['b'], 'b.png')
-const response = { simulated: true } as ProcessDocumentResponse
+const response = { status: 'completed' } as ProcessDocumentResponse
 const goal = { id: 'editable_copy' } as GoalInfo
-const error = { code: 'x', message: 'failed', simulated: false, retryable: true }
+const error = { code: 'x', message: 'failed', retryable: true }
 
 const run = (...actions: Parameters<typeof reducer>[1][]): State =>
   actions.reduce(reducer, INITIAL_STATE)
@@ -135,14 +135,13 @@ describe('toProcessingError', () => {
   it.each([
     [new ApiError(0, 'network_error', 'down'), true],
     [new ApiError(0, 'timeout', 'slow'), true],
-    [new ApiError(502, 'ocr_service_failed', 'boom', true), true],
+    [new ApiError(502, 'ocr_service_failed', 'boom'), true],
     [new ApiError(422, 'file_damaged', 'bad file'), false],
     [new ApiError(413, 'file_too_large', 'big'), false],
   ])('%s → retryable %s', (apiError, retryable) => {
     expect(toProcessingError(apiError)).toMatchObject({
       code: apiError.code,
       message: apiError.message,
-      simulated: apiError.simulated,
       retryable,
     })
   })

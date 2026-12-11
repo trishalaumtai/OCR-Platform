@@ -1,13 +1,14 @@
 /**
- * Core workflow in English: upload → mock OCR → review → correct → export → failure and retry,
- * every mock scenario, and the phone layout. Run with `npm run e2e` (see e2e/lib.mjs).
+ * Core workflow in English: upload → OCR (the fake OCR service) → review → correct → export →
+ * failure and retry, every OCR result scenario, and the phone layout. Run with `npm run e2e`
+ * (see e2e/lib.mjs). The scenario comes from the uploaded file's name (e.g. "table-photo.png").
  */
 import fs from 'node:fs'
 import path from 'node:path'
-import { BASE, start, wait } from './lib.mjs'
+import { api, BASE, start, wait } from './lib.mjs'
 
 const s = await start('workflow')
-const { page, check, text, waitText, clickByText, setValue, setScenario, upload } = s
+const { page, check, text, waitText, clickByText, setValue, scenarioFile, upload } = s
 const { processScenario, exportAs, menuItems, downloads, out } = s
 const shot = (name) => page.screenshot({ path: path.join(out, name) })
 const asText = (file) => file?.content.toString('utf8') ?? ''
@@ -44,7 +45,16 @@ await page.goto(`${BASE}/`, { waitUntil: 'networkidle0' })
 await waitText('Backend connected')
 let t = await text()
 check('open: backend connected shown', t.includes('Backend connected'))
-check('open: mock mode label visible', /Mock mode/.test(t))
+const health = await api('/health')
+check(
+  'open: health reports the OCR service ready, without a mock mode',
+  health.ocr_service === 'ready' && !('ocr_mode' in health),
+  JSON.stringify(health),
+)
+check(
+  'open: no "OCR service unavailable" badge while the service is up',
+  !/OCR service (unavailable|partly unavailable)/.test(t) && !/Mock mode/.test(t),
+)
 
 // ── Upload, preview, goal, process (multi-page) ─────────────────────────────
 check(
@@ -52,12 +62,19 @@ check(
   await processScenario('multi_page', { goal: 'Just the text' }),
 )
 t = await text()
-check('review: simulated banner visible', t.includes('Simulated result'))
+check(
+  'review: opens on the Text view, with no "simulated" label',
+  t.includes('Copy text') && !/Simulated/i.test(t),
+)
 check('review: export button present', Boolean(await page.$('button[aria-haspopup=menu]')))
 await shot('01-review.png')
 
 await clickByText('[role=tab]', 'Document')
 await wait(200)
+check(
+  'review: the 3-page result from the OCR service',
+  (await page.$$('nav[aria-label="Result pages"] li')).length === 3,
+)
 await chip('2')
 await wait(400)
 check('pages: navigate to page 2', (await page.$('[aria-label="Result for page 2"]')) !== null)
@@ -108,7 +125,11 @@ await shot('02-edited.png')
 // ── Export ──────────────────────────────────────────────────────────────────
 const txt = await exportAs('Plain text')
 check('export txt: downloaded', Boolean(txt), txt?.name)
-check('export txt: simulated filename', /-ocr-simulated\.txt$/.test(txt?.name ?? ''))
+check(
+  'export txt: named after the upload, without "-simulated"',
+  txt?.name === 'multi_page-three-pages-ocr.txt',
+  txt?.name,
+)
 check('export txt: corrected text', asText(txt).includes('CORRECTED TITLE E2E'))
 const json = await exportAs('Full data')
 let parsed = null
@@ -119,8 +140,10 @@ try {
 }
 check('export json: valid JSON', Boolean(parsed), json?.name)
 check(
-  'export json: simulated + 1 correction with original',
-  parsed?.simulated === true &&
+  'export json: names the upload, 1 correction with original, no "simulated" flag',
+  parsed?.document === 'multi_page-three-pages.pdf' &&
+    parsed?.corrected === true &&
+    !('simulated' in (parsed ?? {})) &&
     parsed?.corrections?.length === 1 &&
     parsed.corrections[0].original === firstOriginal,
 )
@@ -204,20 +227,42 @@ check(
 )
 await shot('03-table.png')
 
-// ── Mock failure, then retry ────────────────────────────────────────────────
+// ── OCR service failure, Try again, then another file ───────────────────────
+// "fail-small.png" makes the fake OCR service answer HTTP 502, every time.
+const processPosts = []
+const countPosts = (r) => {
+  if (r.method() === 'POST' && new URL(r.url()).pathname === '/api/ocr/process')
+    processPosts.push(1)
+}
+page.on('request', countPosts)
 await page.goto(`${BASE}/upload`, { waitUntil: 'networkidle0' })
-await upload('small.png')
-await setScenario('failure')
+await upload(scenarioFile('failure', 'small.png'))
 await clickByText('button', 'Process document')
-check('failure: simulated failure shown', await waitText('Simulated processing failure'))
+check(
+  'failure: the OCR service failure is shown',
+  (await waitText("We couldn't process this document")) &&
+    (await text()).includes('The OCR service failed'),
+)
 check('failure: stays on upload', await page.evaluate(() => location.pathname === '/upload'))
-await setScenario('standard')
+const postsBeforeRetry = processPosts.length
 const retried = await clickByText('button', 'Try again')
+await wait(300)
+check(
+  'failure: Try again sends the document again (and it fails again)',
+  retried &&
+    processPosts.length === postsBeforeRetry + 1 &&
+    (await waitText("We couldn't process this document")) &&
+    (await page.evaluate(() => location.pathname === '/upload')),
+  `${postsBeforeRetry} -> ${processPosts.length} requests`,
+)
+page.off('request', countPosts)
+await upload('small.png')
+await clickByText('button', 'Process document')
 const reviewed = await page
   .waitForFunction(() => location.pathname.startsWith('/review/'), { timeout: 10000 })
   .then(() => true)
   .catch(() => false)
-check('failure: retry succeeds', retried && reviewed)
+check('failure: another file then processes normally', reviewed)
 
 // ── Unsupported / empty file ────────────────────────────────────────────────
 await page.goto(`${BASE}/upload`, { waitUntil: 'networkidle0' })

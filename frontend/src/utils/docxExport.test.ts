@@ -13,9 +13,7 @@ const PNG = Uint8Array.from(
 
 const options = (overrides: Partial<DocxOptions> = {}): DocxOptions => ({
   title: 'Invoice March.pdf',
-  simulated: false,
   labels: {
-    simulatedNote: 'Simulated OCR result (mock mode).',
     imageDescription: 'Description: ',
     textInImage: 'Text in the image: ',
     imageMissing: '[Image not available]',
@@ -67,13 +65,6 @@ describe('Word export', () => {
     ])
     const { xml } = await open(await buildDocx(result, options({ loadImage: async () => null })))
     expect(xml).toContain('[Image not available]')
-  })
-
-  it('opens mock results with the simulated notice', async () => {
-    const { xml } = await open(await buildDocx(SAMPLE, options({ simulated: true })))
-    expect(xml.indexOf('Simulated OCR result (mock mode).')).toBeLessThan(
-      xml.indexOf('Supplies Order'),
-    )
   })
 
   it('keeps OCR text exactly, including Malay', async () => {

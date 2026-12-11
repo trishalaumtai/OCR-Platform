@@ -3,8 +3,6 @@ import { isProcessDocumentResponse } from './api'
 
 const valid = {
   status: 'completed',
-  source: 'mock',
-  simulated: true,
   job_id: 'job-1',
   uploaded_file: { filename: 'a.pdf' },
   result: { page_count: 1, pages: [{ elements: [] }], warnings: [] },
@@ -18,7 +16,6 @@ describe('isProcessDocumentResponse', () => {
   it.each([
     ['null', null],
     ['an HTML error page', '<html>'],
-    ['an unknown source', { ...valid, source: 'cache' }],
     ['a future job handle (not a finished result)', { ...valid, status: 'queued' }],
     ['no result', { ...valid, result: null }],
     ['no job id', { ...valid, job_id: undefined }],

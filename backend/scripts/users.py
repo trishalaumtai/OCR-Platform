@@ -38,7 +38,7 @@ def _store(database_url: str | None, schema: str | None) -> AccountStore:
 
 def _read_password(from_stdin: bool) -> str:
     if from_stdin:
-        password = sys.stdin.readline().rstrip("\n")
+        password = sys.stdin.readline().rstrip("\r\n")  # \r too: Windows pipes end lines with CRLF
     else:
         password = getpass.getpass("Password: ")
         if getpass.getpass("Repeat password: ") != password:

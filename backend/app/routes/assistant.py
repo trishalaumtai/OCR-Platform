@@ -28,9 +28,7 @@ def get_llm_client(request: Request) -> LlmClient | None:
     return request.app.state.llm_client
 
 
-def model_location(settings: Settings, llm: LlmClient | None) -> str:
-    if llm is None or llm.mock:
-        return "mock"
+def model_location(settings: Settings) -> str:
     host = (urlsplit(settings.llm_base_url).hostname or "").lower()
     if host == "localhost":
         return "platform_server"
@@ -58,11 +56,10 @@ async def assistant_status(
         mode=settings.llm_mode,
         provider=llm.provider if llm else settings.llm_provider,
         model=llm.model if llm else None,
-        mock=bool(llm and llm.mock),
         reason=reason,
         max_message_chars=settings.llm_max_message_chars,
         max_context_chars=settings.llm_max_context_chars,
-        model_location=model_location(settings, llm),
+        model_location=model_location(settings),
     )
 
 
@@ -98,7 +95,7 @@ async def assistant_chat(
     try:
         reply = await llm.chat(prompt.messages)
     except LlmError as exc:
-        # No fallback to mock replies: the user sees that the real assistant is unavailable.
+        # No fallback to made-up replies: the user sees that the assistant is unavailable.
         raise PlatformError(exc.status_code, exc.code, exc.message) from None
 
     log.info(
@@ -111,7 +108,6 @@ async def assistant_chat(
         mode=settings.llm_mode,
         provider=llm.provider,
         model=llm.model,
-        mock=llm.mock,
         document_context_used=prompt.document_context_used,
         document_context_truncated=prompt.document_context_truncated,
     )

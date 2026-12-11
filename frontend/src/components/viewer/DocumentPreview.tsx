@@ -122,7 +122,7 @@ function ImagePreview({
       <PreviewViewport className={className}>
         {(available) => {
           if (!url) return null
-          // An image is one page; the result may have more (always possible in mock mode).
+          // An image is one page; the result may have more.
           if (pageIndex > 0) return <PageNotInPreview pageIndex={pageIndex} pageCount={1} />
           // Small images stay at their natural size rather than being blown up.
           const scale = natural ? fitScale(natural, available, false) * zoom : 0
@@ -215,7 +215,7 @@ function PdfPages({
   const [renderFailed, setRenderFailed] = useState(false)
   const count = doc.numPages
   const requested = controlledIndex ?? ownIndex
-  // The result can have more pages than the file (mock data, or a partial preview): never ask
+  // The result can have more pages than the file (e.g. a partial preview): never ask
   // PDF.js for a page that does not exist.
   const pageIndex = Math.min(Math.max(requested, 0), count - 1)
   const page = usePdfPage(doc, pageIndex)

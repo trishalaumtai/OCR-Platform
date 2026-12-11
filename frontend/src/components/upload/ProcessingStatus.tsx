@@ -10,7 +10,6 @@ interface ProcessingStatusProps {
   /** Set while a long document is processed as a background job. */
   jobStatus?: 'queued' | 'running' | null
   error: ProcessingError | null
-  isMock: boolean
   onCancel: () => void
   onRetry: () => void
   onDismiss: () => void
@@ -25,7 +24,6 @@ export function ProcessingStatus({
   status,
   jobStatus = null,
   error,
-  isMock,
   onCancel,
   onRetry,
   onDismiss,
@@ -43,9 +41,7 @@ export function ProcessingStatus({
               ? t('upload.status.jobQueued')
               : jobStatus === 'running'
                 ? t('upload.status.jobRunning')
-                : isMock
-                  ? t('upload.status.sendingMock')
-                  : t('upload.status.sendingLive')}
+                : t('upload.status.sending')}
           </p>
           <button
             type="button"
@@ -61,10 +57,7 @@ export function ProcessingStatus({
 
   if (status === 'failed' && error) {
     return (
-      <Alert
-        variant="error"
-        title={error.simulated ? t('upload.status.failedSimulated') : t('upload.status.failed')}
-      >
+      <Alert variant="error" title={t('upload.status.failed')}>
         <p>{errorText(t, i18n.language, error)}</p>
         <div className="mt-2 flex gap-3">
           {error.retryable ? (

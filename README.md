@@ -4,14 +4,13 @@ A web platform for uploading documents, sending them to the existing **Document 
 (`ocr-service-main`), and reviewing the structured results: text, tables, formulas, pictures,
 bounding boxes and page quality flags.
 
-> **Status: end of Week 1 (Day 5), ready for supervisor integration.** The platform runs in **mock mode**: OCR results are predefined,
-> synthetic sample data. They are **not** a recognition of the file you upload. The real OCR service
-> is not connected yet; that is done later by setting environment variables (see
-> [docs/API_INTEGRATION.md](docs/API_INTEGRATION.md)).
+> **Status:** connected to the real OCR service and a local Ollama model. Every result is the OCR
+> service's reading of the file you upload; the platform never makes up or substitutes results. The
+> connection is set with environment variables (see [docs/API_INTEGRATION.md](docs/API_INTEGRATION.md)).
 
 ```
-Browser (React) ──▶ Platform backend (FastAPI, :8000) ──▶ OCR integration layer ──▶ mock fixtures  (now)
-                                                                               └──▶ OCR service   (later)
+Browser (React) ──▶ Platform backend (FastAPI, :8000) ──▶ OCR service (OCR_SERVICE_URL)
+                                                    └──▶ Ollama model server (LLM_BASE_URL, optional)
 ```
 
 ## Current features (end of Week 1)
@@ -29,7 +28,7 @@ Browser (React) ──▶ Platform backend (FastAPI, :8000) ──▶ OCR integr
 | Long documents | PDFs the OCR service processes in the background (over 10 pages) are followed automatically: "waiting / reading pages" status, Cancel, then the result |
 | Pictures | The pictures the OCR service saved are shown on the review page and embedded in Word, through the backend (the service's key never reaches the browser) |
 | Accessibility | Zero automated (axe-core, WCAG 2.1 AA) violations in English and Bahasa Melayu; full keyboard use including a skip link, tab and menu arrow keys |
-| Mock mode | Eight sample scenarios (including a failure) with every result clearly labelled as simulated |
+| Service status | The header shows **Backend connected**, plus **OCR service unavailable** / **partly unavailable** whenever the OCR service's health check is not ready |
 | Languages | Interface in **English** (default) or **Bahasa Melayu**, switched with **EN \| BM** in the header. OCR text is never translated |
 | AI assistant | Optional chat panel (local Qwen model through Ollama) that explains the platform and, only if you allow it, answers questions about the extracted text |
 
@@ -61,7 +60,6 @@ upload, edit, delete, export or open anything.
 - Document text is **off by default** for every new result. When off, only your question and the
   conversation are sent. When on, only the extracted text of the chosen page(s) is sent (with your
   corrections), never the original file, file name or other metadata.
-- In mock mode the panel says *Document text is simulated OCR data*, and the model is told the same.
 - The conversation is kept in memory only; refreshing the page clears it. Nothing is stored in the browser.
 - The browser talks only to this backend. The backend talks to the model server; model settings and
   keys never reach the browser.
@@ -84,12 +82,12 @@ Then in `backend/.env`:
 
 ```env
 LLM_ENABLED=true
-LLM_MOCK_MODE=false
 LLM_MODEL=qwen3:4b-instruct
 ```
 
 and restart the backend. Check with `curl http://localhost:8000/api/assistant/status`
-(`"available": true`). Without Ollama, use `LLM_MOCK_MODE=true` for canned replies while developing.
+(`"available": true`). Without a model server, leave `LLM_ENABLED=false` (the assistant is hidden).
+If the model server fails while enabled, users see "unavailable", never made-up answers.
 
 ## Technology stack
 
@@ -113,9 +111,15 @@ and restart the backend. Check with `curl http://localhost:8000/api/assistant/st
 cd backend
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt     # Windows: .venv\Scripts\pip install -r requirements.txt
-cp .env.example .env                          # then set DATABASE_URL (see below)
+cp .env.example .env                          # then set DATABASE_URL and OCR_SERVICE_URL (see below)
 .venv/bin/uvicorn app.main:app --reload --port 8000 --no-proxy-headers
 ```
+
+`OCR_SERVICE_URL` must point at the OCR service. Without it the backend still starts (with a warning),
+but every document fails with `503 live_service_not_configured`; there is no sample-data fallback. To
+develop without the real service, run the test-only fake OCR service (see *Browser walkthroughs*).
+Windows works for local development too (`.venv\Scripts\...` instead of `.venv/bin/...`); the
+production server is Linux.
 
 The backend needs a PostgreSQL database. Once, on a Mac with Homebrew (choose your own password):
 
@@ -170,6 +174,9 @@ cd backend
 .venv/bin/python -m pytest
 ```
 
+The tests never call the real OCR service or Ollama: `backend/tests/fakes/` holds a test-only fake OCR
+service and fake Ollama server, and the tests connect the real clients to them in-process.
+
 The tests need the `ocr_platform_test` database (above). They connect as `ocr_platform` without a
 password, which works with Homebrew's default local "trust" login; elsewhere set
 `TEST_DATABASE_URL=postgresql://USER:PASSWORD@HOST:5432/ocr_platform_test`. Each test uses its own
@@ -191,15 +198,34 @@ walkthroughs, below).
 ### Browser walkthroughs (`npm run e2e`)
 
 Six scripted walkthroughs drive the real app in headless Chrome: `workflow` (upload → review →
-correct → export → failure/retry, every mock scenario, phone layout), `language-assistant` (EN/BM and
-the AI assistant; adapts to live, mock or disabled assistant), `jobs-and-pictures`, `export-files`
+correct → export → failure/retry, every fake-service scenario, phone layout), `language-assistant` (EN/BM and
+the AI assistant; adapts to an enabled or disabled assistant), `jobs-and-pictures`, `export-files`
 (downloads Word and PDF files and opens them), `documents` (sign-in, page usage, stored documents,
 privacy between two users, delete, sign-out) and `accessibility` (axe-core in both languages, sign-in
-page included, plus keyboard-only use). They need both servers running with `OCR_MOCK_MODE=true` and
-`APP_ENV=development`, Google Chrome installed (or `CHROME_PATH`), the two test accounts `e2e-user` and
+page included, plus keyboard-only use). They need the test-only fake OCR service and fake Ollama
+running, and both servers running with `APP_ENV=development` and the backend pointed at the fakes,
+Google Chrome installed (or `CHROME_PATH`), the two test accounts `e2e-user` and
 `e2e-user-2` (password `e2e test password`, or set `E2E_PASSWORD`), and limits high enough for many
 documents a minute; the exact commands are at the top of `frontend/e2e/lib.mjs`. Best run against a
 separate `DATA_DIR` and `DATABASE_SCHEMA=e2e` (create the two accounts with `--schema e2e`). Test documents are generated on the fly. Run one with `npm run e2e -- workflow`.
+
+Start the fakes from `backend/` and point the backend at them:
+
+```bash
+.venv/bin/python -m tests.fakes.serve --ocr-port 8088 --llm-port 11435   # [--api-key KEY] [--ocr-delay S] [--job-seconds S] [--model NAME]
+```
+
+```env
+OCR_SERVICE_URL=http://127.0.0.1:8088      # plus OCR_SERVICE_API_KEY=KEY if --api-key was given
+LLM_ENABLED=true
+LLM_BASE_URL=http://127.0.0.1:11435
+LLM_MODEL=fake-model:latest                # the fake's default model name
+```
+
+The fake picks its answer from the uploaded **file name** (lower-cased, `-` and spaces read as `_`,
+first match wins): `long_document` (a background job, `202`), `multi_page`, `quality` (quality
+warnings), `picture` (pictures and captions), `formula`, `table`, `empty`, `fail` (HTTP 502), otherwise
+standard text. These are synthetic sample results for testing only; the platform itself never uses them.
 
 Safari: `npm run e2e:safari` (a separate WebDriver script, since puppeteer cannot drive Safari). Turn
 on Safari → Settings → Advanced → *Show features for web developers*, then Developer → *Allow remote
@@ -223,8 +249,7 @@ Backend (`backend/.env`, see [`backend/.env.example`](backend/.env.example)):
 |---|---|---|
 | `APP_NAME` / `APP_ENV` | `OCR Platform` / `development` | Display name and environment label |
 | `APP_HOST` / `APP_PORT` | `127.0.0.1` / `8000` | Used by `python -m app.main` |
-| `OCR_MOCK_MODE` | `true` | `true` = predefined results, no network. `false` = call the real service |
-| `OCR_SERVICE_URL` | *(empty)* | Base URL of the OCR service, e.g. `http://ocr-host:8088` |
+| `OCR_SERVICE_URL` | *(empty)* | Base URL of the OCR service, e.g. `http://ocr-host:8088`. Required: while empty every document fails with `503 live_service_not_configured` |
 | `OCR_SERVICE_API_KEY` | *(empty)* | Bearer key for the OCR service. Backend only, never sent to the browser |
 | `OCR_REQUEST_TIMEOUT` | `120` | Seconds to wait for the OCR service |
 | `CORS_ORIGINS` | `http://localhost:5173` | Comma-separated browser origins allowed to call the API |
@@ -236,11 +261,8 @@ Backend (`backend/.env`, see [`backend/.env.example`](backend/.env.example)):
 | `MAX_CONCURRENT_JOBS_PER_USER` | `2` | Documents processed at once per user (the rest are queued) |
 | `OCR_MAX_ACTIVE_JOBS_GLOBAL` | `4` | Documents processed at once for everyone |
 | `MAX_QUEUED_JOBS_PER_USER` / `MAX_JOB_ATTEMPTS` | `20` / `3` | Waiting documents per user / tries per document |
-| `OCR_MOCK_DELAY_SECONDS` | `0.8` | Artificial delay in mock mode so the loading state is visible |
-| `OCR_MOCK_JOB_SECONDS` | `4` | Mock "Long document" scenario: seconds from queued to done (the first quarter is "queued") |
 | `EXPERT_MODE` | *(unset)* | Shows **Advanced settings** (mode, engine, picture options) and lets the API accept them. Unset = on when `APP_ENV=development`, off otherwise; `true`/`false` forces it |
-| `LLM_ENABLED` | `false` | Turns the AI assistant on. Independent of every `OCR_*` setting |
-| `LLM_MOCK_MODE` | `true` | `true` = canned replies, no model server. `false` = call the model server; if it fails the user sees "unavailable" (never mock replies) |
+| `LLM_ENABLED` | `false` | Turns the AI assistant on (questions go to the model server below; if it fails the user sees "unavailable"). Independent of every `OCR_*` setting |
 | `LLM_PROVIDER` | `ollama` | Only `ollama` for now |
 | `LLM_BASE_URL` | `http://localhost:11434` | Model server address as seen from the backend |
 | `LLM_MODEL` | *(empty)* | Installed model tag, e.g. `qwen3:4b-instruct` (check `ollama list`) |
@@ -254,6 +276,9 @@ Frontend (`frontend/.env.local`): `VITE_API_BASE_URL` (default `http://localhost
 `VITE_PROCESS_TIMEOUT_SECONDS` (optional override of how long the browser waits for a result; by
 default it waits the backend's `OCR_REQUEST_TIMEOUT` plus 30 s, read from `/api/ocr/options`). Anything
 prefixed `VITE_` is bundled into the browser code, so never put secrets there.
+
+Old `OCR_MOCK_MODE`, `OCR_MOCK_DELAY_SECONDS`, `OCR_MOCK_JOB_SECONDS` and `LLM_MOCK_MODE` lines in a
+`.env` are ignored (those modes were removed).
 
 ## Supported documents
 
@@ -277,29 +302,28 @@ checks the declared MIME type and the file's actual content. Messages are plain 
 The preview shows the original file exactly as selected; nothing is altered (no contrast, deskew or other
 image clean-up) and the same original bytes are what gets sent for processing.
 
-## Trying mock OCR processing
+## Processing a document
 
 1. Start the backend and the frontend, and create an account (see "Create your account" above).
 2. Open <http://localhost:5173> and sign in. The header shows how many pages you have used today
-   (for example **3 / 100 pages today**) and a **Sign out** button. The header should show **Backend connected** and **Mock mode · simulated OCR**.
+   (for example **3 / 100 pages today**) and a **Sign out** button. The header should show **Backend connected**
+   (and no *OCR service unavailable* badge).
 3. Drag in (or browse for) a document. Use a synthetic or non-sensitive file. The file card shows its
    name, type and size, with **Replace** and **Remove** (you can also drop a new file on the card).
 4. Check the **preview**: page through a PDF, zoom in and out, or press **Fit**.
 5. Choose **what you need from the document**: *Editable copy* (recommended), *Just the text*,
    *Tables to a spreadsheet* or *Accessible version*. No OCR knowledge is needed.
 6. Optional, development only: open **Advanced settings** to override the OCR service's reading mode,
-   engine or picture options, and use the **Development only · mock scenario** box to pick which
-   sample result comes back: standard text, multi-page, table, formulas, pictures and captions,
-   quality warnings, empty/partial, or a processing failure.
+   engine or picture options.
 7. Click **Process document**. A progress bar shows while the backend works (you can **Cancel**). On
-   success the review page opens: the original file on the left, the simulated result on the right
-   (stacked on phones), clearly labelled as simulated. On failure the error stays on the upload page
+   success the review page opens: the original file on the left, the result on the right
+   (stacked on phones). On failure the error stays on the upload page
    with **Try again**.
 8. On the review page, switch pages with the page chips or the preview's arrows (both sides follow).
    Coloured **regions** on the preview show where each element was found; click one to find its text,
    or hover a text block to see its region. Pages that need checking are listed at the top. Formulas
    are shown in readable form (source under "Show formula source"), and **Technical details** adds
-   the raw JSON. In mock mode the regions come from the sample, so they will not match your file.
+   the raw JSON.
 9. **Correct mistakes**: hover a block (on a phone the button is always shown) and press the pencil.
    Text, headings, captions and formulas open in a text box; tables open as a grid of cells. Press
    **Save correction** (or Ctrl/⌘ + Enter). Corrected blocks are marked *Corrected by you* with
@@ -308,8 +332,7 @@ image clean-up) and the same original bytes are what gets sent for processing.
 10. **Export** (top right) downloads the result as **Plain text**, **Markdown**, **Tables (.csv)** or
     **Full data (.json)**. The format that suits your goal is marked *Recommended*; formats with
     nothing to export are greyed out. The JSON file lists every correction next to the original OCR
-    text. Simulated results are saved as `name-ocr-simulated.ext` so they are never mistaken for a
-    real reading. The Tables view also has **Download CSV** for each table.
+    text. The Tables view also has **Download CSV** for each table.
 11. **Corrections are saved** with the document a moment after each change ("Saved."). The page
     address names the document (`/review/<id>`), so a reload brings back the result, the original file
     and your corrections.
@@ -328,7 +351,7 @@ From the command line:
 
 ```bash
 curl -X POST http://localhost:8000/api/ocr/process \
-  -F "document=@sample.pdf" -F "goal=tables" -F "mock_scenario=table"
+  -F "document=@sample.pdf" -F "goal=tables"
 ```
 
 ## Project layout
@@ -343,12 +366,12 @@ ocr-platform/
 │   │   ├── dependencies.py      shared settings / OCR client for routes
 │   │   ├── routes/              health.py, ocr.py  (thin HTTP handlers)
 │   │   ├── services/            file_service.py, processing_policy.py, document_processing.py,
-│   │   │                        ocr_client.py, mock_ocr.py, live_ocr.py, identity.py (session
+│   │   │                        ocr_client.py, live_ocr.py, identity.py (session
 │   │   │                        cookie), job_poller.py, retention.py (24 h sweeper)
 │   │   ├── storage/             documents.py (PostgreSQL JSONB, one document per job), accounts.py, connections.py, files.py
-│   │   ├── schemas/             ocr_service.py (service contract), platform.py (our API)
-│   │   └── mocks/fixtures/      8 synthetic JSON responses
+│   │   └── schemas/             ocr_service.py (service contract), platform.py (our API)
 │   ├── tests/                   pytest suite
+│   │   └── fakes/               test-only fake OCR service + fake Ollama (fixtures/: 9 synthetic JSON responses)
 │   ├── .env.example
 │   └── requirements.txt
 ├── frontend/
@@ -370,27 +393,25 @@ ocr-platform/
 - **Not ready for real client documents yet:** the production server needs the steps in
   [docs/PRIVACY_AND_SECURITY.md §9](docs/PRIVACY_AND_SECURITY.md#9-before-real-client-data-checklist)
   first (database password login and TLS, encryption at rest, backups, HTTPS, network fencing).
-- Mock mode only: the real OCR service has not been connected (by design, until the supervisor provides it).
 - Stored documents use PostgreSQL and a local folder (`backend/data`), for one backend process;
   they are not encrypted at rest (see docs/DATABASE.md). The job queue is in that one process, so the
   backend cannot be scaled to several workers without a shared queue.
-- Performance figures (docs/PERFORMANCE.md) were measured with **mock OCR only**; real OCR times
-  depend on the service and its GPU.
+- Performance figures (docs/PERFORMANCE.md) were measured with a fixed-delay stand-in for the OCR
+  service (the former mock mode), not the real one; real OCR times depend on the service and its GPU.
 - A document interrupted by a backend restart while it was being sent is marked failed, not re-sent
   automatically (the service may have done it already); the user presses Try again.
 - Accounts are created by an administrator on the server; there is no password reset by e-mail.
   All limits (rate, daily pages, simultaneous jobs) are illustrative defaults awaiting the
   supervisor's numbers (see docs/ACCESS_CONTROL.md).
 - Review page: formulas are shown in a readable plain-text form, not typeset; regions are read-only.
-  In mock mode every picture is the same striped placeholder (the sample results have no real images).
 - TIFF previews work only in Safari; other browsers show a file card instead.
 - The platform does not decode documents itself, so a password-protected or truncated PDF passes the
   backend's checks. The preview warns about these; the real OCR service will reject them.
-- Background jobs (PDFs over 10 pages) and the picture proxy are tested against a fake OCR service
-  only; they have not run against the real one yet. Cancel stops the platform waiting, but the OCR
+- Background jobs (PDFs over 10 pages) and the picture proxy are tested against the fake OCR service;
+  there is no recorded end-to-end check of them against the real service yet. Cancel stops the platform waiting, but the OCR
   service may still finish the job; its result then appears in My documents.
-- Live mode without `OCR_SERVICE_URL`: the backend starts and logs a warning, and every processing
-  request fails with `503 live_service_not_configured`. It never falls back to mock data.
+- Without `OCR_SERVICE_URL` the backend starts and logs a warning, and every processing request
+  fails with `503 live_service_not_configured`. It never falls back to sample data.
 - Corrections are saved per document, without a change history (one current version).
 - Corrections change text only: regions cannot be moved, elements cannot be added, removed or
   re-typed, and table editing cannot add or remove rows or columns. Pictures cannot be corrected.
@@ -412,11 +433,10 @@ ocr-platform/
 - `qwen3:4b-instruct` takes about 2–4 s per answer on an Apple M4 (`qwen3:1.7b` about 1–2 s).
 - The assistant sees at most `LLM_MAX_CONTEXT_CHARS` of document text (the beginning of the chosen
   page(s)); there is no search over long documents.
-- Mock scenario names in the development-only picker stay in English.
 
 ## Documentation
 
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how the pieces fit together and why
 - [docs/API_INTEGRATION.md](docs/API_INTEGRATION.md): the OCR service contract, the platform API, and how to go live
 - [docs/DEVELOPMENT_LOG.md](docs/DEVELOPMENT_LOG.md): daily progress, decisions and test results
-- [docs/PERFORMANCE.md](docs/PERFORMANCE.md): batch and queue measurements (mock OCR)
+- [docs/PERFORMANCE.md](docs/PERFORMANCE.md): batch and queue measurements (stand-in OCR, not the real service)

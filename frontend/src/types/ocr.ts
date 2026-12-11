@@ -80,19 +80,6 @@ export interface OcrResult {
 
 // ── 2. Platform API ─────────────────────────────────────────────────────────
 
-export type IntegrationMode = 'mock' | 'live'
-
-export type MockScenario =
-  | 'standard'
-  | 'multi_page'
-  | 'table'
-  | 'formula'
-  | 'pictures'
-  | 'quality_warnings'
-  | 'empty'
-  | 'failure'
-  | 'long_document'
-
 /** What the client wants from the document. The backend turns it into OCR settings. */
 export type ExtractionGoal = 'editable_copy' | 'text_only' | 'tables' | 'accessible'
 export type ResultView = 'document' | 'text' | 'tables'
@@ -137,15 +124,10 @@ export interface UploadedFileInfo {
   detected_format: string
 }
 
-/** Response of POST /api/ocr/process (HTTP 200). Same shape in mock and live mode. */
+/** Response of POST /api/ocr/process (HTTP 200). */
 export interface ProcessDocumentResponse {
   /** Always 'completed' for a finished result; tells it apart from a future job handle. */
   status: 'completed'
-  source: IntegrationMode
-  /** True when the result is predefined sample data, not a recognition of the upload. */
-  simulated: boolean
-  notice: string | null
-  mock_scenario: MockScenario | null
   goal: ExtractionGoal
   options: ServiceOptions
   expert_overrides_used: boolean
@@ -168,7 +150,6 @@ export interface StoredDocument {
   goal: ExtractionGoal
   /** queued: waiting for a processing slot; processing: being read; then done or failed. */
   status: 'queued' | 'processing' | 'done' | 'failed'
-  simulated: boolean
   created_at: string
   expires_at: string
   /** Pages, as counted by the server (missing for documents stored by an older version). */
@@ -195,7 +176,6 @@ export interface BatchSummary {
   counts: { queued: number; processing: number; done: number; failed: number }
   /** Every document that is expected has finished (done or failed). */
   finished: boolean
-  simulated: boolean
   created_at: string
   expires_at: string
 }
@@ -205,26 +185,21 @@ export interface BatchDetail extends BatchSummary {
   items: StoredDocument[]
 }
 
+/** How the OCR service answered the backend's health check. */
+export type OcrServiceState = 'ready' | 'degraded' | 'unreachable' | 'not_configured'
+
 export interface HealthResponse {
   status: 'ok'
   service: string
   version: string
   environment: string
-  ocr_mode: IntegrationMode
   live_service_configured: boolean
   live_service_auth_configured: boolean
-  ocr_service?: 'not_checked' | 'ready' | 'degraded' | 'unreachable'
-}
-
-export interface MockScenarioInfo {
-  id: MockScenario
-  label: string
-  description: string
+  ocr_service: OcrServiceState
 }
 
 /** Response of GET /api/ocr/options. */
 export interface OcrCapabilities {
-  ocr_mode: IntegrationMode
   supported_extensions: string[]
   max_upload_mb: number
   goals: GoalInfo[]
@@ -233,8 +208,6 @@ export interface OcrCapabilities {
   expert_mode: boolean
   modes: OcrMode[]
   engines: OcrEngine[]
-  /** Only listed in mock mode with APP_ENV=development. */
-  mock_scenarios: MockScenarioInfo[]
   /** How long the backend waits for the OCR service (OCR_REQUEST_TIMEOUT). */
   processing_timeout_seconds: number
   /** RETENTION_HOURS: stored documents are deleted this long after upload. */
@@ -251,22 +224,20 @@ export interface OcrCapabilities {
 
 /**
  * HTTP 202 from POST /api/ocr/process (and GET /api/ocr/jobs/{job_id}) while a long document is
- * processed in the background (PDFs over 10 pages; the "long_document" mock scenario).
+ * processed in the background (PDFs over 10 pages).
  * services/api.ts polls until a ProcessDocumentResponse arrives.
  * Mirrors ProcessingJobResponse in backend/app/schemas/platform.py.
  */
 export interface ProcessingJobResponse {
   status: 'queued' | 'running'
   job_id: string
-  source: IntegrationMode
-  simulated: boolean
   poll_url: string
   batch_id?: string | null
 }
 
 /** Error body returned by every platform endpoint. Limit errors add `details`. */
 export interface ApiErrorBody {
-  error: { code: string; message: string; simulated: boolean; details?: ErrorDetails }
+  error: { code: string; message: string; details?: ErrorDetails }
 }
 
 /** Extra facts about a limit error (rate limit, daily page quota, active jobs). */

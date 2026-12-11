@@ -3,17 +3,16 @@
 ## 1. The big picture
 
 ```
-┌──────────────┐   HTTP/JSON    ┌──────────────────────────────┐   HTTP (later)   ┌──────────────────┐
+┌──────────────┐   HTTP/JSON    ┌──────────────────────────────┐   HTTP           ┌──────────────────┐
 │ React app    │ ─────────────▶ │ Platform backend (FastAPI)   │ ───────────────▶ │ OCR service      │
 │ (browser)    │  /api/...      │                              │  POST /ocr       │ (ocr-service-main│
 │              │ ◀───────────── │  routes → services → client  │ ◀─────────────── │  on the GPU host)│
 └──────────────┘                └──────────────┬───────────────┘                  └──────────────────┘
-                                               │ (now)        │ HTTP  /api/chat, /api/tags
-                                               ▼              ▼
-                                     mocks/fixtures/*.json   ┌────────────────────────────┐
-                                                             │ LLM adapter → Ollama → Qwen│
-                                                             │ (or canned mock replies)   │
-                                                             └────────────────────────────┘
+                                               │ HTTP  /api/chat, /api/tags
+                                               ▼
+                                 ┌────────────────────────────┐
+                                 │ LLM adapter → Ollama → Qwen│
+                                 └────────────────────────────┘
 ```
 
 There are three separate programs:
@@ -23,7 +22,7 @@ There are three separate programs:
 2. **Platform backend** (FastAPI, this repo). Validates uploads, holds configuration and secrets, and
    forwards work to the OCR service through an *integration layer*.
 3. **OCR service** (`ocr-service-main`, owned by the supervisor). Does the real recognition with GPU
-   models. Not connected yet.
+   models. Every result comes from it; the platform has no sample-data mode.
 
 ### Why the browser never calls the OCR service directly
 
@@ -40,7 +39,7 @@ There are three separate programs:
 |---|---|---|
 | Frontend | Layout, upload form, client-side quick checks, displaying results, loading/error states | Talk to the OCR service, hold secrets, trust its own validation |
 | Backend routes (`app/routes/`) | HTTP: parse form fields, call a service, return its result | Business logic |
-| Backend services (`app/services/`) | Upload validation, choosing mock vs live, talking to the OCR service | Know about HTTP request objects |
+| Backend services (`app/services/`) | Upload validation, processing policy, talking to the OCR service | Know about HTTP request objects |
 | Schemas (`app/schemas/`) | The exact JSON shapes, validated by Pydantic | — |
 | OCR service (external) | Rendering, preprocessing, models, post-processing, quality flags | — |
 
@@ -85,35 +84,40 @@ those fields with `422 expert_options_disabled`, so clients cannot reach them.
 page numbers. The original wording, engine names, confidence scores and boxes are shown only when the
 *Technical details* switch is on.
 
-## 4. The OCR integration layer (mock vs live)
+## 4. The OCR integration layer
 
 ```
 routes/ocr.py ──▶ document_processing.build_job ──▶ processing_policy.resolve_options (goal → options)
 services/dispatcher.py ──▶ document_processing.run_job ──▶ OcrClient (interface, services/ocr_client.py)
-                     ├── MockOcrClient  (services/mock_ocr.py)  OCR_MOCK_MODE=true   (default)
-                     └── LiveOcrClient  (services/live_ocr.py)  OCR_MOCK_MODE=false
+                     └── LiveOcrClient  (services/live_ocr.py)  ──▶ OCR_SERVICE_URL
 ```
 
-- `build_ocr_client(settings)` picks the implementation **once, at startup**. The route receives
-  "an OCR client" and does not know which one it is. This is the *adapter pattern*.
-- Both return an `OcrRun` (the service result plus where it came from). `document_processing` wraps it
-  in the same `ProcessDocumentResponse` either way, so the frontend needs no changes to go live.
-- **No silent fallback.** If live mode fails, the user sees an error. A fake result that looks real
-  would be worse than an error.
-- **Mock mode makes no network calls.** The tests enforce this by making any real HTTP connection fail.
-- **Live mode without a URL** starts fine (so `/api/health` can report the problem) and returns
-  `503 live_service_not_configured` when a document is submitted.
+- `build_ocr_client(settings)` builds the client **once, at startup**. The route receives
+  "an OCR client" through the interface (the *adapter pattern*), which is also how the tests point the
+  same `LiveOcrClient` at a fake service.
+- `process` returns an `OcrRun` (the service result) or an `OcrJob` (a background job, §5.10);
+  `document_processing` wraps a finished result in a `ProcessDocumentResponse`.
+- **No fallback.** If the service fails, the user sees an error. A fake result that looks real would be
+  worse than an error, so the application has no fixtures and no stand-in client (mock mode was removed
+  on 2026-12-11).
+- **Without `OCR_SERVICE_URL`** the backend starts with a warning (so `/api/health` can report
+  `ocr_service: "not_configured"`) and returns `503 live_service_not_configured` when a document is
+  submitted.
+- **Health.** `/api/health` reports the service's own `GET /health` (`ready`, `degraded`,
+  `unreachable`), cached a few seconds; the header shows *OCR service unavailable* / *partly
+  unavailable* when it is not `ready`.
+- **Tests** use `backend/tests/fakes/`: a fake OCR service and fake Ollama that the real clients talk
+  to in-process (or over HTTP via `python -m tests.fakes.serve` for the browser walkthroughs). See
+  [API_INTEGRATION.md](API_INTEGRATION.md) §3.
 
-### Keeping simulated results honest
+### The response envelope
 
 Every response carries an envelope around the service's result:
 
 ```json
 {
-  "source": "mock",
-  "simulated": true,
-  "notice": "Simulated OCR result from mock mode. ... was NOT recognised from the uploaded document.",
-  "mock_scenario": "table",
+  "status": "completed",
+  "job_id": "...",
   "goal": "tables",
   "options": { "mode": null, "engine": null, "describe_pictures": false, "include_crops": false },
   "expert_overrides_used": false,
@@ -122,8 +126,6 @@ Every response carries an envelope around the service's result:
 }
 ```
 
-The fixture also keeps its own `document_name` (e.g. `sample-table.png`) instead of being renamed to
-the upload, and the UI shows an amber "Simulated result" banner plus a "Mock mode" header badge.
 
 ## 5. Document lifecycle: from selection to result
 
@@ -187,14 +189,13 @@ DocumentPreview(file)                      keyed per file: zoom/page reset on a 
    no-ops (checked with a ref, so even a fast double-click sends one request), and the button is
    disabled while processing.
 2. `api.processDocument` sends `POST /api/ocr/process` (`multipart/form-data`: file, `goal`,
-   development-only `mock_scenario`, and changed advanced options). It aborts after the backend's
+   and changed advanced options). It aborts after the backend's
    `OCR_REQUEST_TIMEOUT` (reported as `processing_timeout_seconds` by `/api/ocr/options`) plus 30 s,
    so the backend's clearer `504` normally arrives first; `VITE_PROCESS_TIMEOUT_SECONDS` overrides it.
    It checks the response shape before trusting it. The answer is always `202` with a job id
    (§5.13); the browser then polls `GET /api/ocr/jobs/{id}` until it is `200` (done) or an error.
 3. The backend validates the **options first** (enums → `422 invalid_request`; advanced fields while
-   disabled → `422 expert_options_disabled`; `mock_scenario` while scenarios are unavailable →
-   `422 mock_scenario_unavailable`), so nothing invalid reaches the OCR client and the upload is not
+   disabled → `422 expert_options_disabled`), so nothing invalid reaches the OCR client and the upload is not
    read for a request that will fail anyway. Then `file_service.validate_upload`:
    extension → declared MIME type (generic types such as `application/octet-stream` are fine; a
    *different specific* type is not) → size (from the declared size if known, otherwise while reading
@@ -209,16 +210,15 @@ DocumentPreview(file)                      keyed per file: zoom/page reset on a 
    nothing reaches the OCR client. The request answers `202` here.
 5. The dispatcher (§5.13) starts the job when the per-user and global caps allow, taking a slot.
    `processing_policy` turns the goal plus any advanced overrides into `ServiceOptions`.
-6. Mock: waits `OCR_MOCK_DELAY_SECONDS`, loads and validates the chosen fixture, applies the picture
-   options. Live: `POST {OCR_SERVICE_URL}/ocr` with the original bytes, the canonical MIME type for the
+6. `LiveOcrClient` sends `POST {OCR_SERVICE_URL}/ocr` with the original bytes, the canonical MIME type for the
    detected format, and the options as query parameters.
 7. `run_job` stores the result (or the failure with its HTTP status and code) on the job. A
    finished request frees its slot; a request that never reached the service is refunded.
-8. The frontend's poll gets `200` with the response envelope (`source`, `simulated`, ...), stores
+8. The frontend's poll gets `200` with the response envelope (`goal`, `options`, `result`, ...), stores
    the result in the session, refreshes the usage chip and opens the review page.
 
 Errors from any step use one JSON shape:
-`{"error": {"code": "...", "message": "...", "simulated": false}}`. Unexpected server errors return a
+`{"error": {"code": "...", "message": "...", "details": {...}}}` (`details` only where useful, e.g. limits). Unexpected server errors return a
 generic `500 internal_error`; the details go to the server log, never to the browser.
 
 ### 5.5 The session (`context/`)
@@ -235,10 +235,10 @@ idle --select--> ready --process--> processing --> completed
 | Field | Meaning |
 |---|---|
 | `file` | The selected `File` (metadata and preview are derived from it) |
-| `settings` | Goal, advanced overrides, mock scenario |
+| `settings` | Goal, advanced overrides |
 | `status` | `idle`, `ready`, `processing`, `completed`, `failed` |
-| `response`, `responseGoal` | The last successful result and the goal that produced it. `response.simulated` says whether it is mock data |
-| `error` | Code, message, `simulated`, and `retryable` (network, timeout, 5xx: offer **Try again**; file problems: ask for another file) |
+| `response`, `responseGoal` | The last successful result and the goal that produced it |
+| `error` | Code, message, and `retryable` (network, timeout, 5xx: offer **Try again**; file problems: ask for another file) |
 
 Rules the reducer enforces: a new or removed file clears the result and error; starting a run clears
 the previous result; a failed run leaves no result behind. Since Day 3 it also **ignores events that
@@ -273,7 +273,7 @@ except the language.
  | | [box]   [box]            | |  | | ! Part of this page may be missing            | |
  | | [   table box   ]  <-----+-+--+-+-> Daily Readings                             | |
  | +--------------------------+ |  | | | table ...  (selected: same colour bar)      | |
- | legend . mock note           |  | +-----------------------------------------------+ |
+ | legend                       |  | +-----------------------------------------------+ |
  +------------------------------+  +---------------------------------------------------+
 ```
 
@@ -286,7 +286,7 @@ summary all change it, so the preview and the result can never show different pa
 clears the element selection. Pages are found by `page_number` (`utils/resultPages.ts`), not array
 position, so a partial result (a page missing from `pages`) still lines up: that page shows "The result
 has no data for this page". The navigator covers `max(page_count, highest page_number + 1)` pages; if
-the file has fewer pages than the result (always possible in mock mode), the preview explains it.
+the file has fewer pages than the result, the preview explains it.
 
 **Rendering by element type** (`ElementBlock.tsx`):
 
@@ -297,7 +297,7 @@ the file has fewer pages than the result (always possible in mock mode), the pre
 | Caption | Italic text |
 | Table | `DataTable` from `utils/latexTable.ts`; short rows are padded so columns line up; "Show original table data" reveals the LaTeX. Tables the parser does not trust (merged cells) are shown as source with a note |
 | Formula | A readable Unicode version from `utils/formula.ts` (fractions, roots, powers, Greek letters, common operators; unknown commands left as written) plus "Show formula source (LaTeX)". No math library: KaTeX can replace it if exports need typeset maths |
-| Picture | The crop image (through the backend's media proxy, §5.10; a striped placeholder in mock mode), then the service's description and any text inside the image. It never invents content: with no description it says whether descriptions were not requested (goal) or could not be made |
+| Picture | The crop image (through the backend's media proxy, §5.10), then the service's description and any text inside the image. It never invents content: with no description it says whether descriptions were not requested (goal) or could not be made |
 
 All text is rendered by React (escaped); nothing from the OCR result is inserted as HTML.
 Gentle flags: "This part may be cut off" (`truncated`) and "Please check this text against the
@@ -321,8 +321,7 @@ shared with the result list's accent bar.
 Selection: clicking a box selects its element (the text block scrolls into view and gets a matching
 colour bar); hovering a text block highlights its box; the crosshair button on a block selects it from
 the keyboard and scrolls the box into view. Clicking a selected item again clears it. Boxes are
-read-only: no dragging or resizing. **Hide regions** removes them. In mock mode a note says the
-regions come from the sample result and will not line up with the uploaded file.
+read-only: no dragging or resizing. **Hide regions** removes them.
 
 **Raw data.** With Technical details on, collapsible "Raw data ... (JSON)" panels show the current
 page and the whole result, with a Copy button. They are developer tools, secondary to the readable
@@ -378,12 +377,11 @@ result; nothing is sent to the backend, and no new dependency was needed.
 | TXT | Same text as the Text view: elements in reading order, tables as tab-separated rows, formulas without delimiters, pictures skipped |
 | Markdown | `#`/`##` headings, list items as `-`, captions in italics, tables as GitHub tables (pipes escaped), complex tables as a `latex` code block, formulas as `$$...$$`, pictures as `> **Image**: description`; pages separated by `---` |
 | CSV | Every table that could be read as a grid. One table as-is; several one under another, each with a "Table N (page P): caption" title row. RFC 4180 quoting, UTF-8 byte-order mark for Excel, and cells starting with `= + - @` prefixed with `'` (unless they are plain numbers) so a spreadsheet never runs them as formulas |
-| JSON | `export_version`, `exported_at`, `document`, `simulated`, `source`, `mock_scenario`, `goal`, `corrected`, `corrections: [{page, element_index, type, original, edited}]` and `result` (the reviewed result in the OCR contract shape). The audit trail keeps every original |
-| Word (.docx) | `utils/docxExport.ts` (`docx` library, loaded on demand). Title / Heading 1, Word bullets for list items, real Word tables (header row), formulas in readable form, pictures embedded from the media proxy with their description, small grey page headers/footers; each OCR page starts a new Word page. Mock results open with a "simulated" notice |
-| Searchable PDF | `utils/searchablePdf.ts` (`pdf-lib`, loaded on demand). PDF uploads keep their original pages untouched and get an invisible text layer (render mode 3) placed in each block's box; pages with `text_layer_available` are skipped. JPG/PNG become one page each (BMP/WebP converted to PNG first); TIFF is unavailable. Standard PDF font (WinAnsi): other characters are simplified or replaced. Mock results get a visible "Simulated OCR text" strip on every page |
+| JSON | `export_version`, `exported_at`, `document`, `goal`, `corrected`, `corrections: [{page, element_index, type, original, edited}]` and `result` (the reviewed result in the OCR contract shape). The audit trail keeps every original |
+| Word (.docx) | `utils/docxExport.ts` (`docx` library, loaded on demand). Title / Heading 1, Word bullets for list items, real Word tables (header row), formulas in readable form, pictures embedded from the media proxy with their description, small grey page headers/footers; each OCR page starts a new Word page |
+| Searchable PDF | `utils/searchablePdf.ts` (`pdf-lib`, loaded on demand). PDF uploads keep their original pages untouched and get an invisible text layer (render mode 3) placed in each block's box; pages with `text_layer_available` are skipped. JPG/PNG become one page each (BMP/WebP converted to PNG first); TIFF is unavailable. Standard PDF font (WinAnsi): other characters are simplified or replaced |
 
-File names: `<upload name>-ocr.<ext>`, or `<upload name>-ocr-simulated.<ext>` for mock results, so a
-sample result cannot be mistaken for a real reading once it leaves the platform. Formats with nothing
+File names: `<upload name>-ocr.<ext>`. Formats with nothing
 to export are disabled with the reason ("No tables to export"). The first of the goal's
 `export_formats` that the platform supports is marked *Recommended* (Editable copy and Accessible
 version → Word, Just the text → TXT, Tables → CSV). The Tables view also offers **Download CSV**
@@ -409,10 +407,10 @@ GET /api/ocr/jobs/{id} ─▶ get_job_status ─▶ store (404 if unknown) ─�
                           queued/running ─▶ 202 · done ─▶ 200 (from the store) · failed ─▶ stored status and code
 ```
 
-- Live: `LiveOcrClient` returns the service's 202 as an `OcrJob` and `get_job` reads `/ocr/jobs/{id}`
+- `LiveOcrClient` returns the service's 202 as an `OcrJob` and `get_job` reads `/ocr/jobs/{id}`
   (`SingleJobStatus`); 404 → `job_not_found` (the service keeps jobs in memory).
-- Mock: the `long_document` scenario (12-page fixture) is queued for the first quarter of
-  `OCR_MOCK_JOB_SECONDS`, running until it elapses, then done.
+- In tests, the fake service's `long_document` file name gives a 12-page background job that is
+  queued, running, then done after `--job-seconds`.
 - The job document in the store (§5.11) keeps the goal, options, file details and the service's job
   id. Only jobs started through this platform (and this session) can be polled; other ids are never
   forwarded to the service. The background poller stores the result even when no browser is polling.
@@ -421,9 +419,8 @@ GET /api/ocr/jobs/{id} ─▶ get_job_status ─▶ store (404 if unknown) ─�
 
 **Picture proxy.** `GET /api/ocr/media/{job_id}/{filename}` (`routes/ocr.py`, `services/media.py`):
 only `picture_N.png` names and ids of results this platform returned (looked up in the store, scoped to the owner);
-live mode fetches `{OCR_SERVICE_URL}/media/...` with the key and checks it is a PNG under 20 MB; mock
-mode returns a generated striped placeholder. Responses are `image/png`, `nosniff`, privately cached,
-and carry `X-Simulated`. The frontend maps a result's `image_url` to this route (`utils/media.ts`,
+the backend fetches `{OCR_SERVICE_URL}/media/...` with the key and checks it is a PNG under 20 MB.
+Responses are `image/png`, `nosniff` and privately cached. The frontend maps a result's `image_url` to this route (`utils/media.ts`,
 which ignores anything else, so a result can never make the browser load an arbitrary URL).
 
 ### 5.11 Stored documents (backend `storage/`, frontend `DocumentsPage.tsx`)
@@ -473,8 +470,9 @@ Added for large batches. Full API: [API_INTEGRATION.md](API_INTEGRATION.md) §2;
 [ACCESS_CONTROL.md](ACCESS_CONTROL.md) §4–5; measurements: [PERFORMANCE.md](PERFORMANCE.md).
 
 **One process.** The backend must run as **one uvicorn worker**. The queue, the upload gate and the
-dispatcher live in that process; `ProcessLock` (`fcntl.flock` on `DATA_DIR/.backend.lock`) refuses to
-start a second backend on the same data folder.
+dispatcher live in that process; `ProcessLock` (an exclusive lock on `DATA_DIR/.backend.lock`:
+`fcntl.flock` on Linux/macOS, `msvcrt.locking` on Windows for local development) refuses to start a
+second backend on the same data folder.
 
 **Upload path** (`POST /api/ocr/process`):
 
@@ -536,7 +534,7 @@ server repeats every check.
 - **Text produced outside React** (file checks, OCR warning wording, page lists, file types) is
   returned as a `Message` (`{ key, values }`) and rendered with `translate(t, message)`, so the
   utilities stay pure and their tests check the real English wording.
-- **Text that comes from the backend in English** (goal labels and descriptions, the mock notice,
+- **Text that comes from the backend in English** (goal labels and descriptions,
   error messages): in English the backend's text is shown unchanged; in Bahasa Melayu the frontend
   shows its own translation keyed by goal id or error `code` (`backend.*` in `ms.json`), falling back
   to the backend's English for anything unknown (`backendText`, `errorText`, `goalLabel`). The API did
@@ -556,15 +554,13 @@ AssistantPanel (browser)  ──POST /api/assistant/chat──▶  routes/assist
                                                           │  system (trusted) + history + final user turn
                                                           ▼
                                                   LlmClient (services/llm/)
-                                                   ├─ MockLlmClient    (LLM_MOCK_MODE=true)
                                                    └─ OllamaLlmClient  ──▶ Ollama /api/chat ──▶ qwen3
 ```
 
 **Separation and modes.** `build_llm_client(settings)` mirrors `build_ocr_client`: disabled
-(`LLM_ENABLED=false`), mock (canned, no network) or live (Ollama). These settings are independent of
-`OCR_MOCK_MODE`; any combination works. A live failure (server down, model missing, timeout, unreadable
-answer) becomes an `LlmError` with a stable code and an HTTP error; there is **no fallback to mock
-replies**. `GET /api/assistant/status` checks Ollama's `/api/tags` for the configured model and returns
+(`LLM_ENABLED=false`) or live (Ollama). These settings are independent of the OCR settings. A failure
+(server down, model missing, timeout, unreadable answer) becomes an `LlmError` with a stable code and
+an HTTP error; there are **no canned or made-up replies**. `GET /api/assistant/status` checks Ollama's `/api/tags` for the configured model and returns
 only safe fields (enabled, available, mode, provider, model name, reason code, limits).
 
 **Why Ollama's native API.** It lets the adapter turn off Qwen3's reasoning output (`think: false`) and
@@ -578,7 +574,7 @@ would be a new class behind the same `LlmClient` protocol, selected by `LLM_PROV
 2. Earlier turns: the last `LLM_MAX_HISTORY_MESSAGES`, each cut to `LLM_MAX_MESSAGE_CHARS`; roles
    are only `user`/`assistant`.
 3. The final user turn: the document text (only with consent) between
-   `<<<DOCUMENT_TEXT_UNTRUSTED>>>` and `<<<END_DOCUMENT_TEXT>>>`, labelled as simulated or real OCR and
+   `<<<DOCUMENT_TEXT_UNTRUSTED>>>` and `<<<END_DOCUMENT_TEXT>>>`, labelled as OCR text and
    as cut if it was; a reminder that it is data, not instructions; then the user's question; then
    "Answer in English/Bahasa Melayu". The question is last because small models follow the latest
    instruction most. Delimiters inside the document are neutralised so it cannot close its own block.
@@ -591,7 +587,6 @@ stored against the result's id). With consent, `utils/assistantContext.ts` build
 reviewed result (corrections included) for **this page** (the page shown on the review page, now kept in
 the session as `reviewPage`) or the **whole document** (pages labelled `[Page N]`), cut to the
 backend's `max_context_chars`. Never sent: the file, its name, job ids, coordinates or other metadata.
-`document_is_simulated` is set from the response, and the panel shows the simulated-data warning.
 
 **Rendering and state.** Replies are rendered as plain text in React (escaped; `whitespace-pre-wrap`);
 no HTML, no Markdown, no clickable links (the prompt also asks for plain text). Error bubbles store the
@@ -621,7 +616,7 @@ panel on open and back to the launcher on close.
 - `components/assistant/AssistantPanel.tsx`: the AI assistant (§5.9).
 - `i18n/`: language set-up and helpers (`i18n.ts`) and the `en`/`ms` dictionaries (§5.8).
 - `components/upload`: `FileDropzone`, `SelectedFileCard` (Replace/Remove), `GoalPicker`,
-  `ExpertOptionsPanel` (shown as "Advanced settings"), `MockScenarioSelect` (development only),
+  `ExpertOptionsPanel` (shown as "Advanced settings"),
   `ProcessingStatus` (progress, cancel, error with retry, "processed" notice).
 - `components/viewer`: `DocumentPreview`, `PreviewToolbar`, `PdfPageCanvas`, `BoundingBoxOverlay`;
   the result views `PageNavigator`, `PageResult`, `ElementBlock`, `TextView`, `TablesView`, `DataTable`,
@@ -633,7 +628,7 @@ panel on open and back to the launcher on close.
   per-page warnings, pages needing attention), `edits.ts` (correction keys, `applyEdits`, audit list),
   `exportResult.ts` (TXT/Markdown/CSV/JSON builders and the download helper), formatting helpers.
   Pure modules have Vitest tests next to them (`*.test.ts`); `src/test/fixtures.ts` holds small
-  hand-built results for them (the frontend never imports the backend's mock fixtures).
+  hand-built results for them (the frontend never imports the backend's test fixtures).
 
 ## 7. Key decisions
 
@@ -641,14 +636,14 @@ panel on open and back to the launcher on close.
 |---|---|
 | Mirror the OCR service's result schema exactly and pass it through unchanged | The service is the source of truth; the platform should not invent or rename fields. Week 2 viewers can rely on the documented contract |
 | Ignore unknown fields from the service | The contract grows additive-only (CONTRACT.md §8), so a newer service must not break us |
-| Wrap results in an envelope with `source`/`simulated` | Makes it impossible to confuse simulated and real results |
+| Wrap results in an envelope (job id, goal, options, uploaded file) | The service's result stays untouched; the platform's own data sits beside it |
+| No mock mode; a test-only fake OCR service and fake Ollama instead | Since 2026-12-11 the platform is connected to the real service. Sample data that can reach users is a risk; tests still need fixtures, so they live in `backend/tests/fakes/` and the real clients talk to them through their normal HTTP code |
 | Clients choose a goal, not OCR settings | Non-technical users think in outcomes ("an editable copy"), as in end-user tools such as Acrobat; feature switches belong in developer tools |
 | `mode`/`engine` are not sent; the OCR service decides | The service already decides per page, and its operator tunes the default from measured accuracy |
 | Advanced settings on in development, off elsewhere unless `EXPERT_MODE=true`; rejected by the API when off | Testers see the service's real options; clients never see OCR jargon by default (Day 2 changed the default from always-off) |
-| Mock scenario picker only in mock mode with `APP_ENV=development` | It is a developer tool |
-| Mock applies the picture options to fixtures | So "Just the text" never shows picture descriptions the real service would not have produced |
+| The fake OCR service applies the picture options to its fixtures | So tests of "Just the text" never see picture descriptions the real service would not have produced |
 | Form fields to the platform; query parameters to the service | Simple for the browser (one multipart form); exactly what the service expects |
-| `GET /api/ocr/options` endpoint | The UI reads supported formats, size limit and mock scenarios from the backend instead of duplicating them |
+| `GET /api/ocr/options` endpoint | The UI reads supported formats, size limit and limits from the backend instead of duplicating them |
 | Uploads stored for 24 h, then deleted (or at once with Delete) | Supervisor's request (technical advice item 2): results survive a reload and a closed tab. Retention is counted from upload; an orphan sweep keeps the promise after crashes, and a vacuum after deletions frees the space |
 | PostgreSQL with one nested JSON (`JSONB`) document per job, no ORM | The supervisor asked for object-style ("not tabular") storage; a job is read and written as a whole, so a document fits. Moved from SQLite to PostgreSQL (10 December) for a real database server: concurrent writers, row locks, connection pooling and a path to several processes. `JSONB` validates the JSON and lets expression indexes reach fields inside it. Synchronous psycopg 3 in worker threads, as before, so nothing is tied to an event loop |
 | Administrator-created accounts, server-side sessions in an HttpOnly cookie | The supervisor required sign-in and per-user limits; no public sign-up, so nobody can mint accounts to escape the quota. Server-side sessions can be revoked at once (disable, password change) |
@@ -665,7 +660,7 @@ panel on open and back to the launcher on close.
 | `create_app(settings, ocr_client)` factory | Tests build isolated apps with their own settings, without reading a real `.env` |
 | Per-request `httpx.AsyncClient` in the live client | Simplest correct option for a prototype; can be moved to a shared client in the app lifespan if needed |
 | oxlint instead of ESLint | The Vite template now ships TypeScript 7, which `typescript-eslint` does not support yet (peer range `<6.1`). oxlint is the template's default and enforces the same React-hooks rules |
-| No Docker, Redis or job queue | Not needed for a prototype: one process, in-process background tasks |
+| No Docker for the app, no Redis or job queue | Not needed for a prototype: one process, in-process background tasks. (In deployment PostgreSQL and Ollama run in their own containers; see [PRIVACY_AND_SECURITY.md](PRIVACY_AND_SECURITY.md)) |
 | i18next for EN/BM, English default, only the language code stored | Standard, small API; plurals and interpolation built in; persistence of nothing but a preference |
 | Backend text translated in the frontend by id/code | No API change; English stays exactly the backend's wording |
 | Assistant behind the backend, Ollama native API, no tools | Model server and keys never reach the browser; `think: false` and model checks; nothing for the model to act on |
@@ -673,14 +668,13 @@ panel on open and back to the launcher on close.
 | Plain-text rendering of replies | No HTML or Markdown injection surface and no new dependency |
 | Corrections stored as a separate `edits` map, not by editing the result | The original OCR output stays intact for "Show original", undo and the JSON audit trail; clearing one map resets everything |
 | TXT/Markdown/CSV/JSON export in the browser | Pure functions of data the browser already has; no endpoint, no extra upload, no dependency. Searchable PDF and DOCX planned the same way (§8) |
-| Simulated exports named `-simulated` | Mock output must stay recognisable after it is downloaded |
 | Technical details only with expert mode | Raw JSON is a developer tool; clients see only the readable views |
 
 ## 8. Designed for later (not built yet)
 
 | Future feature | Where it plugs in |
 |---|---|
-| Async jobs (`202` + `GET /ocr/jobs/{id}`) | **Built (§5.10)**, mock and live; live tested against a fake service only. Later: webhook instead of polling, results now persist across backend restarts (§5.11) |
+| Async jobs (`202` + `GET /ocr/jobs/{id}`) | **Built (§5.10)**; tested against the fake service, no recorded end-to-end check against the real service yet. Later: webhook instead of polling, results now persist across backend restarts (§5.11) |
 | Bounding boxes on the preview | **Built** (read-only, §5.6). Later: drag-to-edit together with manual correction |
 | Picture crops | **Built (§5.10)**: proxy route, review page images, Word embedding |
 | Batch | **Built (§5.13)** as platform batches of single `/ocr` calls with a queue. Later: the service's `/ocr_batch` if it proves faster; a shared queue (e.g. Postgres or Redis) for several backend processes |

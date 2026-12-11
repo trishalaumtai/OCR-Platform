@@ -36,7 +36,7 @@ describe('page lookup', () => {
 })
 
 describe('warnings', () => {
-  // Warning texts as in the mock "quality_warnings" and "empty" fixtures.
+  // Warning texts as the OCR service words them.
   const warnings = sortWarnings([
     'page 0: nemotron-parse failed (nemotron-parse request failed: ConnectError); used nemoretriever-ocr fallback',
     'page 1: output trimmed by degeneracy guard (R2); output cut, content after it is missing',

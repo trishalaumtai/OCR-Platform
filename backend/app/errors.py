@@ -2,10 +2,10 @@
 
 Every error the frontend receives looks like:
 
-    {"error": {"code": "unsupported_file_type", "message": "...", "simulated": false}}
+    {"error": {"code": "unsupported_file_type", "message": "..."}}
 
 ``code`` is stable and machine-readable; ``message`` is written for a person.
-``simulated`` is true only for failures produced by mock mode. Limit errors add a ``details`` object
+Limit errors add a ``details`` object
 (e.g. ``{"limit": 100, "used": 96, "requested": 8, "remaining": 4, "resets_at": "..."}``) and, for
 HTTP 429, a ``Retry-After`` header.
 """
@@ -30,7 +30,6 @@ class PlatformError(Exception):
         code: str,
         message: str,
         *,
-        simulated: bool = False,
         details: dict | None = None,
         headers: dict[str, str] | None = None,
         not_dispatched: bool = False,
@@ -39,7 +38,6 @@ class PlatformError(Exception):
         self.status_code = status_code
         self.code = code
         self.message = message
-        self.simulated = simulated
         self.details = details
         self.headers = headers
         # True only when the OCR service provably never received the request (nothing was sent,
@@ -47,8 +45,8 @@ class PlatformError(Exception):
         self.not_dispatched = not_dispatched
 
 
-def _error_body(code: str, message: str, simulated: bool = False, details: dict | None = None) -> dict:
-    body: dict = {"code": code, "message": message, "simulated": simulated}
+def _error_body(code: str, message: str, details: dict | None = None) -> dict:
+    body: dict = {"code": code, "message": message}
     if details:
         body["details"] = details
     return {"error": body}
@@ -60,11 +58,11 @@ def register_error_handlers(app: FastAPI) -> None:
         # Technical context goes to the server log; the user only sees ``message``.
         log.info(
             "request failed",
-            extra={"path": request.url.path, "status": exc.status_code, "code": exc.code, "simulated": exc.simulated},
+            extra={"path": request.url.path, "status": exc.status_code, "code": exc.code},
         )
         return JSONResponse(
             status_code=exc.status_code,
-            content=_error_body(exc.code, exc.message, exc.simulated, exc.details),
+            content=_error_body(exc.code, exc.message, exc.details),
             headers=exc.headers,
         )
 

@@ -52,7 +52,8 @@ for (const language of ['en', 'ms']) {
   await page.reload({ waitUntil: 'networkidle0' })
   await wait(500)
   await axe(`${language} upload (empty)`)
-  await s.upload('three-pages.pdf')
+  // "table-three-pages.pdf": the fake OCR service returns its table result for it.
+  await s.upload(s.scenarioFile('table', 'three-pages.pdf'))
   await wait(800)
   await page.evaluate(() => document.querySelector('details')?.setAttribute('open', ''))
   await axe(`${language} upload (file, advanced settings open)`)

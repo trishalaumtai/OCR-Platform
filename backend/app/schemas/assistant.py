@@ -13,7 +13,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 Language = Literal["en", "ms"]
-LlmMode = Literal["disabled", "mock", "live"]
+LlmMode = Literal["disabled", "live"]
 
 # Absolute ceilings, whatever the configuration says. Anything larger is rejected with 422.
 HARD_MAX_MESSAGE_CHARS = 8_000
@@ -38,8 +38,6 @@ class AssistantChatRequest(BaseModel):
     # Document text is used only when the user ticked the consent box AND sent some text.
     include_document_context: bool = False
     document_context: str | None = Field(default=None, max_length=HARD_MAX_CONTEXT_CHARS)
-    # True when the text is predefined mock OCR data, not a recognition of the user's document.
-    document_is_simulated: bool = False
 
     @field_validator("message")
     @classmethod
@@ -55,8 +53,6 @@ class AssistantChatResponse(BaseModel):
     mode: LlmMode
     provider: str
     model: str | None
-    # True when the reply is canned text from LLM mock mode.
-    mock: bool
     document_context_used: bool
     # True when the document text was longer than LLM_MAX_CONTEXT_CHARS and was cut.
     document_context_truncated: bool
@@ -68,12 +64,10 @@ class AssistantStatus(BaseModel):
     mode: LlmMode
     provider: str
     model: str | None
-    mock: bool
     # Machine-readable reason when not available, e.g. "assistant_unreachable". Never a URL or key.
     reason: str | None = None
     max_message_chars: int
     max_context_chars: int
-    # Where shared text goes, for the consent wording: "mock" (nowhere: canned replies),
-    # "platform_server" (LLM_BASE_URL is this machine) or "other_server" (another machine set up by
-    # the administrator). Never the URL itself.
-    model_location: Literal["mock", "platform_server", "other_server"]
+    # Where shared text goes, for the consent wording: "platform_server" (LLM_BASE_URL is this
+    # machine) or "other_server" (another machine set up by the administrator). Never the URL itself.
+    model_location: Literal["platform_server", "other_server"]

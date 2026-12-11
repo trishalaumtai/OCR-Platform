@@ -40,10 +40,13 @@ await page.click('[role=group] button[lang=en]')
 await waitText('They are kept for 24 hours', 5000)
 await clickByText('a', 'How your documents are handled')
 check('privacy: the link opens the privacy page', await waitText('Where documents are read', 5000))
+// The retention section appears once the platform's settings have loaded.
+await waitText('24 hours after upload', 5000)
 const privacyText = await text()
 check(
-  'privacy: page describes this installation (simulated OCR, 24 h, assistant opt-in or off)',
-  privacyText.includes('demonstration mode') &&
+  'privacy: page describes this installation (OCR service, 24 h, assistant opt-in or off)',
+  privacyText.includes('Documents are sent to the OCR service run by this platform') &&
+    !privacyText.includes('demonstration mode') &&
     privacyText.includes('24 hours after upload') &&
     // The test backend may run with the assistant on (opt-in wording) or off.
     (privacyText.includes('unless you tick') || privacyText.includes('assistant is turned off')),
@@ -79,7 +82,18 @@ check('correct: saved to the server', await waitText('Saved.', 4000))
 
 await page.reload({ waitUntil: 'networkidle0' })
 check('reload: still on the same document', page.url() === reviewUrl)
-check('reload: the result is back', await waitText('Simulated result', 8000))
+check(
+  'reload: the result is back',
+  await page
+    .waitForFunction(
+      () =>
+        document.querySelector('button[aria-haspopup=menu]') &&
+        document.querySelectorAll('[role=tab]').length === 3,
+      { timeout: 8000 },
+    )
+    .then(() => true)
+    .catch(() => false),
+)
 let t = await text()
 check('reload: the correction is back', t.includes('PERSISTED CORRECTION'))
 check('reload: correction count shown', t.includes('You have made'))
@@ -91,7 +105,7 @@ await shot('reloaded.png')
 
 // ── My documents ────────────────────────────────────────────────────────────
 await clickByText('a', 'My documents')
-check('list: shows the document', await waitText('three-pages.pdf', 5000))
+check('list: shows the document', await waitText('multi_page-three-pages.pdf', 5000))
 t = await text()
 check('list: status and expiry', t.includes('Ready') && t.includes('Deleted automatically on'))
 await shot('my-documents.png')

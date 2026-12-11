@@ -11,7 +11,7 @@ import type { AssistantStatus } from '../types/assistant'
 
 /**
  * Plain-language privacy notice for the prototype. Wording that depends on the configuration
- * (retention period, simulated or real OCR, where the assistant's model runs) comes from the
+ * (retention period, where the assistant's model runs) comes from the
  * backend, so the page describes what this installation actually does.
  */
 export function PrivacyPage() {
@@ -25,19 +25,12 @@ export function PrivacyPage() {
     return () => controller.abort()
   }, [])
 
-  // Wait for the configuration: never describe a set-up (e.g. simulated OCR) this platform may not have.
+  // Wait for the configuration: never describe a set-up this platform may not have.
   const hours = capabilities?.retention_hours
   const sections: { key: string; body: string }[] = [
     { key: 'what', body: t('privacy.what.body') },
     { key: 'why', body: t('privacy.why.body') },
-    {
-      key: 'ocr',
-      body: !capabilities
-        ? ''
-        : capabilities.ocr_mode === 'live'
-          ? t('privacy.ocr.live')
-          : t('privacy.ocr.mock'),
-    },
+    { key: 'ocr', body: t('privacy.ocr.body') },
     { key: 'keep', body: hours ? t('privacy.keep.body', { hours }) : '' },
     { key: 'service', body: t('privacy.service.body') },
     {

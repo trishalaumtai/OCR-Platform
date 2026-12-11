@@ -15,10 +15,10 @@ from app.main import create_app
 from app.services.dispatcher import ProcessLock
 from app.services.limits import UploadGate, limits_from
 from app.services.live_ocr import LiveOcrClient
-from app.services.mock_ocr import MockOcrClient
 from app.storage.accounts import hash_token
 
-from .conftest import SAMPLE_BYTES, UserClient, follow, make_image, make_pdf, make_settings, run_sql
+from .conftest import SAMPLE_BYTES, UserClient, fake_ocr_client, follow, make_image, make_pdf, make_settings, run_sql
+from .fakes import FakeOcrService
 
 
 def run(coroutine):
@@ -33,20 +33,11 @@ def wait_until(condition, timeout=5.0):
         time.sleep(0.005)
 
 
-class CountingOcr(MockOcrClient):
-    def __init__(self, settings, **kwargs):
-        super().__init__(settings, **kwargs)
-        self.calls = 0
-
-    async def process(self, *args, **kwargs):
-        self.calls += 1
-        return await super().process(*args, **kwargs)
-
-
 def build(**overrides):
+    """An app with its own fake OCR service (``ocr.calls``: documents the service received)."""
     settings = make_settings(**overrides)
-    ocr = CountingOcr(settings)
-    return create_app(settings, ocr_client=ocr), ocr
+    ocr = FakeOcrService()
+    return create_app(settings, ocr_client=fake_ocr_client(settings, ocr)), ocr
 
 
 def upload(client, data=None, name="doc.pdf", media="application/pdf", headers=None, **form):
@@ -225,7 +216,7 @@ def test_at_most_two_uploads_per_session_at_the_same_time():
 def test_a_failed_document_can_be_retried_without_being_charged_again():
     app, ocr = build(max_job_attempts=2)
     with UserClient(app) as client:
-        failed = follow(client, upload(client, make_pdf(2), mock_scenario="failure"))
+        failed = follow(client, upload(client, make_pdf(2), name="x-failure.pdf"))
         assert failed.status_code == 502
         (listed,) = client.get("/api/ocr/jobs").json()
         job_id = listed["job_id"]
@@ -233,7 +224,7 @@ def test_a_failed_document_can_be_retried_without_being_charged_again():
         assert usage(client)["pages_used"] == 2
         again = client.post(f"/api/ocr/jobs/{job_id}/retry")
         assert again.status_code == 202 and again.json()["status"] == "queued"
-        assert follow(client, again).status_code == 502  # the failure scenario fails every time
+        assert follow(client, again).status_code == 502  # the service fails this document every time
         assert usage(client)["pages_used"] == 2  # one charge per document, however often it is tried
         (listed,) = client.get("/api/ocr/jobs").json()
         assert listed["attempts"] == 2 and not listed["retryable"]
@@ -256,7 +247,7 @@ def test_a_document_that_never_reached_the_service_is_refunded_then_charged_once
         calls.append(request)
         raise httpx.ConnectError("connection refused", request=request)
 
-    settings = make_settings(ocr_mock_mode=False, ocr_service_url="http://ocr.test:8088", ocr_daily_page_quota=2)
+    settings = make_settings(ocr_service_url="http://ocr.test:8088", ocr_daily_page_quota=2)
     app = create_app(settings, ocr_client=LiveOcrClient(settings, transport=httpx.MockTransport(refuse_then_answer)))
     with UserClient(app) as client:
         failed = follow(client, upload(client, make_pdf(2)))
@@ -288,7 +279,7 @@ def test_queued_documents_start_after_a_restart_and_are_charged_once():
         cookies = dict(client.cookies)
         assert usage(client)["pages_used"] == 6
     settings = make_settings(data_dir=first.state.settings.data_dir)
-    restarted = create_app(settings, ocr_client=(ocr := CountingOcr(settings)))
+    restarted = create_app(settings, ocr_client=fake_ocr_client(settings, ocr := FakeOcrService()))
     with UserClient(restarted, cookies=cookies) as client:
         wait_until(lambda: ocr.calls == 3)
         assert all(client.get(f"/api/ocr/jobs/{job_id}").status_code == 200 for job_id in jobs)
@@ -304,7 +295,7 @@ def test_a_document_interrupted_by_a_restart_is_not_resent_and_can_be_retried():
     # It was being sent when the process died.
     run(first.state.accounts.claim_next(limits_from(first.state.settings)))
     settings = make_settings(data_dir=first.state.settings.data_dir, ocr_request_timeout=30)
-    restarted = create_app(settings, ocr_client=(ocr := CountingOcr(settings)))
+    restarted = create_app(settings, ocr_client=fake_ocr_client(settings, ocr := FakeOcrService()))
     with UserClient(restarted, cookies=cookies) as client:
         answer = client.get(f"/api/ocr/jobs/{job_id}")
         assert error(answer) == (502, "job_interrupted")
@@ -357,7 +348,7 @@ def test_one_failure_does_not_stop_the_rest_of_the_batch():
     with UserClient(app) as client:
         batch_id = new_batch(client, planned=3).json()["batch_id"]
         upload(client, batch_id=batch_id)
-        upload(client, batch_id=batch_id, mock_scenario="failure")
+        upload(client, name="x-failure.pdf", batch_id=batch_id)
         upload(client, batch_id=batch_id)
         batch = wait_batch(client, batch_id)
         assert batch["counts"] == {"queued": 0, "processing": 0, "done": 2, "failed": 1} and batch["finished"]

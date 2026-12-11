@@ -40,10 +40,7 @@ const result: OcrResult = resultOf([
 
 describe('searchable PDF', () => {
   it('adds the OCR text to the original pages, keeping what was there', async () => {
-    const pdf = await buildSearchablePdf(await sourcePdf(), result, {
-      simulated: false,
-      simulatedNote: '',
-    })
+    const pdf = await buildSearchablePdf(await sourcePdf(), result)
     const pages = await extract(pdf.bytes)
     expect(pages).toHaveLength(2)
     expect(pages[0]).toContain('Original page 1')
@@ -54,30 +51,15 @@ describe('searchable PDF', () => {
   })
 
   it('skips pages that already have a text layer, so search hits are not doubled', async () => {
-    const pdf = await buildSearchablePdf(await sourcePdf(), result, {
-      simulated: false,
-      simulatedNote: '',
-    })
+    const pdf = await buildSearchablePdf(await sourcePdf(), result)
     const pages = await extract(pdf.bytes)
     expect(pages[1]).toContain('Original page 2')
     expect(pages[1]).not.toContain('Should be skipped')
     expect(pdf.pagesSkipped).toBe(1)
   })
 
-  it('marks every page of a mock result as simulated', async () => {
-    const pdf = await buildSearchablePdf(await sourcePdf(), result, {
-      simulated: true,
-      simulatedNote: 'Simulated OCR text (mock mode)',
-    })
-    const pages = await extract(pdf.bytes)
-    expect(pages.every((p) => p.includes('Simulated OCR text (mock mode)'))).toBe(true)
-  })
-
   it('writes the layer with the invisible text render mode', async () => {
-    const pdf = await buildSearchablePdf(await sourcePdf(), result, {
-      simulated: false,
-      simulatedNote: '',
-    })
+    const pdf = await buildSearchablePdf(await sourcePdf(), result)
     // Ask PDF.js how page 1 is drawn: render mode 3 (invisible) must be set before text is shown.
     const doc = await getDocument({ data: pdf.bytes.slice() }).promise
     const ops = await (await doc.getPage(1)).getOperatorList()
@@ -102,10 +84,6 @@ describe('searchable PDF', () => {
     const pdf = await buildSearchablePdf(
       file,
       resultOf([pageOf(0, [el('Text', 'Hello from a photo')])]),
-      {
-        simulated: false,
-        simulatedNote: '',
-      },
     )
     const doc = await PDFDocument.load(pdf.bytes)
     expect(doc.getPageCount()).toBe(1)
@@ -118,10 +96,7 @@ describe('searchable PDF', () => {
     expect(canMakeSearchablePdf(new File([], 'scan.pdf'))).toBe(true)
     expect(canMakeSearchablePdf(null)).toBe(false)
     await expect(
-      buildSearchablePdf(new File(['not a pdf'], 'broken.pdf'), result, {
-        simulated: false,
-        simulatedNote: '',
-      }),
+      buildSearchablePdf(new File(['not a pdf'], 'broken.pdf'), result),
     ).rejects.toMatchObject({ code: 'unreadable' })
   })
 })

@@ -1,4 +1,4 @@
-import { FlaskConical, LogOut, RefreshCw, Server, UserRound } from 'lucide-react'
+import { LogOut, RefreshCw, Server, TriangleAlert, UserRound } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '../../context/authContext'
 import { formatTime } from '../../utils/format'
@@ -16,7 +16,7 @@ export function TopBar({ status, onRetry }: TopBarProps) {
   const { t, i18n } = useTranslation()
   return (
     <header className="flex h-16 shrink-0 items-center justify-end gap-2 border-b border-stone-200/70 bg-white/80 px-3 backdrop-blur sm:gap-3 sm:px-6">
-      {status.state === 'online' && <IntegrationModeBadge status={status} />}
+      {status.state === 'online' && <OcrServiceBadge status={status} />}
 
       <div
         className="flex items-center gap-2 rounded-full border border-stone-200 bg-white px-3 py-1.5 text-sm font-medium"
@@ -99,30 +99,23 @@ function AccountMenu() {
   )
 }
 
-function IntegrationModeBadge({ status }: { status: Extract<BackendStatus, { state: 'online' }> }) {
+/** Shown only when the backend reports that the OCR service cannot read documents right now. */
+function OcrServiceBadge({ status }: { status: Extract<BackendStatus, { state: 'online' }> }) {
   const { t } = useTranslation()
-  const { ocr_mode, live_service_configured } = status.health
-  if (ocr_mode === 'mock') {
-    return (
-      <span
-        className="flex items-center gap-1.5 rounded-full border border-violet-200 bg-violet-50 px-3 py-1.5 text-sm font-semibold whitespace-nowrap text-violet-800"
-        title={t('status.mockTitle')}
-      >
-        <FlaskConical className="size-4" aria-hidden />
-        <span className="sm:hidden">{t('status.mockShort')}</span>
-        <span className="hidden sm:inline">{t('status.mockLong')}</span>
-      </span>
-    )
-  }
+  const state = status.health.ocr_service
+  if (state !== 'unreachable' && state !== 'not_configured' && state !== 'degraded') return null
+  const degraded = state === 'degraded'
   return (
     <span
-      className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-semibold ${
-        live_service_configured
-          ? 'border-brand-200 bg-brand-50 text-brand-800'
+      className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-semibold whitespace-nowrap ${
+        degraded
+          ? 'border-orange-200 bg-orange-50 text-orange-900'
           : 'border-red-200 bg-red-50 text-red-800'
       }`}
+      role="status"
     >
-      {live_service_configured ? t('status.live') : t('status.liveNotConfigured')}
+      <TriangleAlert className="size-4" aria-hidden />
+      {degraded ? t('status.ocrDegraded') : t('status.ocrUnavailable')}
     </span>
   )
 }

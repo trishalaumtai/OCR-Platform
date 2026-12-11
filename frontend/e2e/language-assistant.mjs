@@ -1,9 +1,10 @@
 /**
  * English / Bahasa Melayu switching and the AI assistant. Run with `npm run e2e`.
  *
- * Adapts to the backend's assistant mode (GET /api/assistant/status): with a live model it checks
- * real answers, in LLM mock mode the canned replies, and when the assistant is off only the
- * "unavailable" state. Unavailable/slow/error states are simulated with request interception.
+ * Adapts to the backend's assistant (GET /api/assistant/status): with a model server (the fake
+ * Ollama from backend/tests/fakes, or a real one) it checks real answers, and when the assistant
+ * is off or unreachable only the "unavailable" state. Unavailable/slow/error states are faked
+ * with request interception.
  */
 import path from 'node:path'
 import { api, BASE, start, wait } from './lib.mjs'
@@ -12,14 +13,15 @@ const s = await start('language-assistant')
 const { page, check, text, waitText, clickByText, setValue, upload, out } = s
 const shot = (name) => page.screenshot({ path: path.join(out, name) })
 const status = await api('/assistant/status')
-const mode = !status.enabled
-  ? 'disabled'
-  : status.available
-    ? status.mock
-      ? 'mock'
-      : 'live'
-    : 'down'
+const mode = !status.enabled ? 'disabled' : status.available ? 'live' : 'down'
+// The fake model server (tests/fakes/ollama.py) answers with fixed sentences we can check.
+const fakeModel = /^fake-model/.test(status.model ?? '')
 console.log(`assistant mode: ${mode}${status.model ? ` (${status.model})` : ''}`)
+check(
+  'assistant status: mode is disabled or live, no mock flag',
+  ['disabled', 'live'].includes(status.mode) && !('mock' in status),
+  JSON.stringify(status),
+)
 
 // Record what the browser sends, and allow faking assistant responses.
 const chatBodies = []
@@ -86,7 +88,10 @@ check(
 )
 check('switch needs no page reload', await page.evaluate(() => window.__noReload === true))
 check('<html lang> follows', (await lang()) === 'ms')
-check('mock label translated', t.includes('Mod simulasi'))
+check(
+  'header status translated, no OCR-service warning',
+  t.includes('Pelayan bersambung') && !t.includes('Perkhidmatan OCR tidak tersedia'),
+)
 await page.reload({ waitUntil: 'networkidle0' })
 await waitText('Proses dokumen')
 check('BM survives a refresh', (await lang()) === 'ms' && (await text()).includes('Proses dokumen'))
@@ -109,13 +114,16 @@ await upload('notes.docx')
 check('validation error translated', await waitText('Format fail ini tidak disokong', 3000))
 await upload('three-pages.pdf')
 await s.processScenario('standard', { fresh: false })
-await waitText('Hasil simulasi')
+await waitText('Dokumen asal')
 t = await text()
 check(
   'review page in BM',
   t.includes('Dokumen asal') && t.includes('Kembali ke muat naik') && t.includes('Eksport'),
 )
-check('mock notice translated', t.includes('TIDAK dikenal pasti'))
+check(
+  'correction hint translated (and no simulated notice)',
+  t.includes('Nampak kesilapan?') && !/simulasi/i.test(t),
+)
 check('OCR text is not translated', t.includes('Community Library Annual Notice'))
 check('page quality label translated', /Kelihatan baik|Sila semak|Tiada teks ditemui/.test(t))
 await setLanguage('en')
@@ -137,12 +145,12 @@ check(
 )
 check(
   'consent says where shared text goes',
-  mode === 'disabled' ||
-    /sample replies: nothing is sent|runs on this platform’s own server|separate server set up/.test(
-      t,
-    ),
+  mode === 'disabled' || /runs on this platform’s own server|separate server set up/.test(t),
 )
-check('simulated OCR warning shown', t.includes('Document text is simulated OCR data.'))
+check(
+  'consent label shown, no simulated-data warning',
+  t.includes('Allow assistant to use extracted document text') && !/simulated/i.test(t),
+)
 check(
   'message box labelled',
   await page.$eval('#assistant-panel textarea', (el) =>
@@ -150,11 +158,8 @@ check(
   ),
 )
 
-if (mode === 'live' || mode === 'mock') {
-  check(
-    'status line shows the mode',
-    mode === 'live' ? t.includes(status.model) : t.includes('Mock replies'),
-  )
+if (mode === 'live') {
+  check('status line shows the model', t.includes(`Ready · ${status.model}`))
   check(
     'message box focused once ready',
     await page.evaluate(() => document.activeElement?.tagName === 'TEXTAREA'),
@@ -174,11 +179,20 @@ if (mode === 'live' || mode === 'mock') {
   check(
     'assistant UI in BM',
     t.includes('Benarkan pembantu menggunakan teks dokumen yang diekstrak') &&
-      t.includes('Teks dokumen ialah data OCR simulasi.'),
+      t.includes(`Sedia · ${status.model}`),
   )
   const malay = await ask('Terangkan OCR dalam satu ayat ringkas.')
   body = chatBodies.at(-1)
   check('BM question answered', Boolean(malay) && malay.length > 10, JSON.stringify(malay))
+  if (fakeModel) {
+    check(
+      'answers come from the model server, in the asked language',
+      /^Fake assistant reply/.test(english ?? '') &&
+        /^Jawapan pembantu palsu/.test(malay ?? '') &&
+        /Tiada teks dokumen dikongsi/.test(malay ?? ''),
+      JSON.stringify([english, malay]),
+    )
+  }
   check(
     'BM request: language ms, history sent',
     body.language === 'ms' && body.history.length === 2,
@@ -191,18 +205,20 @@ if (mode === 'live' || mode === 'mock') {
   const answer = await ask('Apakah tajuk dokumen ini?')
   body = chatBodies.at(-1)
   check(
-    'opt-in sends this page only, marked simulated',
+    'opt-in sends this page only (no "simulated" flag)',
     body.include_document_context === true &&
-      body.document_is_simulated === true &&
+      !('document_is_simulated' in body) &&
       body.document_context.includes('Community Library Annual Notice') &&
       !body.document_context.includes('[Page 2]'),
   )
-  if (mode === 'live')
-    check(
-      'answer uses the document',
-      /Community Library/i.test(answer ?? ''),
-      JSON.stringify(answer),
-    )
+  check(
+    'answer uses the document',
+    // The fake says whether the document text reached the model; a real model names the title.
+    fakeModel
+      ? /Teks dokumen disertakan bersama soalan anda/.test(answer ?? '')
+      : /Community Library/i.test(answer ?? ''),
+    JSON.stringify(answer),
+  )
   check('reply marked as using document text', (await text()).includes('Teks dokumen digunakan'))
   await shot('assistant-ms.png')
   stored = await storage()
@@ -236,17 +252,17 @@ if (mode === 'live' || mode === 'mock') {
   await waitText('Proses dokumen', 5000).catch(() => null)
 }
 
-// ── Simulated unavailable / loading / error states ──────────────────────────
+// ── Faked unavailable / loading / error states ──────────────────────────────
 const unavailable = {
   enabled: true,
   available: false,
   mode: 'live',
   provider: 'ollama',
   model: 'qwen3',
-  mock: false,
   reason: 'assistant_unreachable',
   max_message_chars: 2000,
   max_context_chars: 12000,
+  model_location: 'platform_server',
 }
 const ready = { ...unavailable, available: true, reason: null }
 override = (request, url) =>
@@ -287,7 +303,6 @@ override = async (request, url) => {
         error: {
           code: 'assistant_unreachable',
           message: 'The AI assistant is currently unavailable.',
-          simulated: false,
         },
       }),
     })

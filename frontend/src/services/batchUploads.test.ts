@@ -21,7 +21,6 @@ const batch = {
   size_bytes: 0,
   counts: { queued: 0, processing: 0, done: 0, failed: 0 },
   finished: false,
-  simulated: true,
   created_at: '',
   expires_at: '',
 }
@@ -56,8 +55,6 @@ describe('batch uploads', () => {
         return json(202, {
           status: 'queued',
           job_id: `job-${calls.length}`,
-          source: 'mock',
-          simulated: true,
           poll_url: '',
         })
       }),
@@ -96,7 +93,6 @@ describe('batch uploads', () => {
               error: {
                 code: 'too_many_uploads',
                 message: 'Busy',
-                simulated: false,
                 details: { retry_after_seconds: 0 },
               },
             },
@@ -106,8 +102,6 @@ describe('batch uploads', () => {
         return json(202, {
           status: 'queued',
           job_id: 'job-1',
-          source: 'mock',
-          simulated: true,
           poll_url: '',
         })
       }),
@@ -132,15 +126,12 @@ describe('batch uploads', () => {
               error: {
                 code: 'too_many_pages',
                 message: 'Too many pages',
-                simulated: false,
                 details: { limit: 50, pages: 60 },
               },
             })
           : json(202, {
               status: 'queued',
               job_id: `job-${n}`,
-              source: 'mock',
-              simulated: true,
               poll_url: '',
             })
       }),

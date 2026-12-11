@@ -119,7 +119,7 @@ export function toCsv(result: OcrResult): string {
 // ── JSON ────────────────────────────────────────────────────────────────────
 
 /**
- * The reviewed result plus everything needed to trust it: whether it was simulated, which goal
+ * The reviewed result plus everything needed to trust it: which goal
  * produced it, and every correction with the OCR's original text.
  */
 export function toJson(
@@ -132,9 +132,6 @@ export function toJson(
     export_version: 1,
     exported_at: exportedAt.toISOString(),
     document: response.uploaded_file.filename,
-    simulated: response.simulated,
-    source: response.source,
-    mock_scenario: response.mock_scenario,
     goal: response.goal,
     corrected: corrections.length > 0,
     corrections,
@@ -146,20 +143,15 @@ export function toJson(
 // ── Files ───────────────────────────────────────────────────────────────────
 
 /**
- * "invoice.pdf" → "invoice-ocr.txt" (or "invoice-ocr-simulated.txt" for mock results, so a sample
- * result can never be mistaken for a real reading of the document once it leaves the platform).
+ * "invoice.pdf" → "invoice-ocr.txt".
  */
-export function exportFilename(
-  uploadedName: string,
-  format: SupportedExport,
-  simulated: boolean,
-): string {
+export function exportFilename(uploadedName: string, format: SupportedExport): string {
   const base =
     uploadedName
       .replace(/\.[^.]+$/, '')
       .replace(/[^\w\- ]+/g, '_')
       .trim() || 'document'
-  return `${base}-ocr${simulated ? '-simulated' : ''}.${format}`
+  return `${base}-ocr.${format}`
 }
 
 /** Builds the file for one format from the response and the current corrections. */
@@ -178,7 +170,7 @@ export function buildExport(
           ? toCsv(reviewed)
           : toJson(response, edits)
   return {
-    filename: exportFilename(response.uploaded_file.filename, format, response.simulated),
+    filename: exportFilename(response.uploaded_file.filename, format),
     content,
     mime: MIME[format],
   }

@@ -1,8 +1,10 @@
 """Platform configuration, loaded from environment variables (and backend/.env if present).
 
-Every setting has a safe default so the app starts with no .env file at all: mock mode
-on, no OCR service URL, no API key. These are the *platform's* variables; the OCR
-service has its own (OCR_SERVICE_HOST, OCR_PARSE_ENDPOINT_URL, ...) which we never read.
+Every setting has a default so the app starts with no .env file at all, but without
+OCR_SERVICE_URL every document fails with 503 live_service_not_configured (results only ever come
+from the real OCR service). Unknown keys in .env (e.g. settings removed in an older version) are
+ignored. These are the *platform's* variables; the OCR service has its own
+(OCR_SERVICE_HOST, OCR_PARSE_ENDPOINT_URL, ...) which we never read.
 """
 
 from __future__ import annotations
@@ -34,14 +36,11 @@ class Settings(BaseSettings):
     app_host: str = "127.0.0.1"
     app_port: int = 8000
 
-    ocr_mock_mode: bool = True
+    # Base URL of the OCR service (required for processing documents).
     ocr_service_url: str = ""
     # SecretStr hides the value in repr()/logs; call .get_secret_value() to read it.
     ocr_service_api_key: SecretStr = SecretStr("")
     ocr_request_timeout: float = Field(default=120, gt=0)
-    ocr_mock_delay_seconds: float = Field(default=0.8, ge=0)
-    # Mock "long document" scenario: total seconds from queued to done (the first quarter is "queued").
-    ocr_mock_job_seconds: float = Field(default=4, ge=0)
 
     # ── Upload limits (docs/ARCHITECTURE.md §5.13). ILLUSTRATIVE prototype defaults: larger values
     # only change these numbers, but must fit the hardware, storage, the OCR service and the quotas.
@@ -117,11 +116,10 @@ class Settings(BaseSettings):
     # Kept as a plain string: pydantic-settings would otherwise expect JSON for a list.
     cors_origins: str = "http://localhost:5173"
 
-    # ── AI assistant (LLM). Independent of the OCR settings above: OCR_MOCK_MODE does not affect it.
-    # LLM_ENABLED=false hides the assistant. LLM_MOCK_MODE=true answers with canned text (no network).
-    # LLM_MOCK_MODE=false calls the model server; if it fails the user gets an error, never mock text.
+    # ── AI assistant (LLM). Independent of the OCR settings above.
+    # LLM_ENABLED=false hides the assistant. LLM_ENABLED=true calls the model server (Ollama) at
+    # LLM_BASE_URL; if it fails the user gets an error, never made-up text.
     llm_enabled: bool = False
-    llm_mock_mode: bool = True
     llm_provider: Literal["ollama"] = "ollama"
     llm_base_url: str = "http://localhost:11434"
     llm_model: str = ""
@@ -163,10 +161,8 @@ class Settings(BaseSettings):
         return value.strip()
 
     @property
-    def llm_mode(self) -> Literal["disabled", "mock", "live"]:
-        if not self.llm_enabled:
-            return "disabled"
-        return "mock" if self.llm_mock_mode else "live"
+    def llm_mode(self) -> Literal["disabled", "live"]:
+        return "live" if self.llm_enabled else "disabled"
 
     @cached_property
     def trusted_proxy_networks(self) -> list:
@@ -202,12 +198,3 @@ class Settings(BaseSettings):
     @property
     def expert_options_enabled(self) -> bool:
         return self.is_development if self.expert_mode is None else self.expert_mode
-
-    @property
-    def mock_scenarios_enabled(self) -> bool:
-        """The mock-scenario picker is a developer tool: mock mode and APP_ENV=development only."""
-        return self.ocr_mock_mode and self.is_development
-
-    @property
-    def ocr_mode(self) -> str:
-        return "mock" if self.ocr_mock_mode else "live"

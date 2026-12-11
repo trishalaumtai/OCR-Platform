@@ -32,7 +32,7 @@ describe('stored documents', () => {
   })
 
   it('loads a stored result, waiting while it is still processing', async () => {
-    const running = { status: 'running', job_id: 'job-1', source: 'mock', simulated: true }
+    const running = { status: 'running', job_id: 'job-1', poll_url: '/api/ocr/jobs/job-1' }
     const fetchMock = stub(json(202, running), json(200, stored))
     const statuses: string[] = []
     const result = await getDocument('job-1', {
@@ -48,7 +48,7 @@ describe('stored documents', () => {
   })
 
   it('reports a deleted or expired document as job_not_found', async () => {
-    stub(json(404, { error: { code: 'job_not_found', message: 'gone', simulated: false } }))
+    stub(json(404, { error: { code: 'job_not_found', message: 'gone' } }))
     const error = await getDocument('job-1').catch((e: unknown) => e)
     expect(error).toBeInstanceOf(ApiError)
     expect((error as ApiError).code).toBe('job_not_found')

@@ -1,11 +1,10 @@
 import pytest
 
 from app.main import create_app
-from app.schemas.platform import MockScenario
 from app.services.file_service import sanitize_filename
-from app.services.mock_ocr import MOCK_NOTICE
 
 from .conftest import UserClient, SAMPLE_BYTES, make_settings, follow
+from .fakes.ocr_service import SUCCESS_SCENARIOS, load_fixture_json
 
 
 def post(client, filename, data, content_type="application/octet-stream", **form):
@@ -23,14 +22,15 @@ def test_supported_formats_are_accepted(client, filename, fmt):
     assert response.json()["uploaded_file"]["detected_format"] == fmt
 
 
-def test_mock_response_is_clearly_simulated(client):
+def test_response_is_the_ocr_service_result(client, fake_ocr):
     body = post(client, "my-scan.pdf", SAMPLE_BYTES["pdf"]).json()
-    assert body["source"] == "mock" and body["simulated"] is True
-    assert body["notice"] == MOCK_NOTICE
-    assert body["mock_scenario"] == "standard"
+    # No "where did this come from" envelope any more: every result is from the OCR service.
+    assert not {"source", "simulated", "notice", "mock_scenario"} & set(body)
     assert body["uploaded_file"]["filename"] == "my-scan.pdf"
-    # The fixture keeps its own name: we never pretend the upload was recognised.
-    assert body["result"]["document_name"] != "my-scan.pdf"
+    [sent] = fake_ocr.received
+    assert (sent.filename, sent.content_type, sent.size_bytes) == ("my-scan.pdf", "application/pdf", len(SAMPLE_BYTES["pdf"]))
+    assert body["result"] == fake_ocr.expected_result(sent.job_id)
+    assert body["result"]["document_name"] == "my-scan.pdf"
 
 
 def test_default_goal_and_resolved_options(client):
@@ -56,19 +56,22 @@ def test_unknown_goal_is_rejected(client):
     assert response.status_code == 422 and "goal" in response.json()["error"]["message"]
 
 
-def test_mock_applies_picture_options(client):
+def test_picture_options_reach_the_service(client, fake_ocr):
     pictures = lambda goal: [  # noqa: E731
-        e for p in post(client, "a.png", SAMPLE_BYTES["png"], goal=goal, mock_scenario="pictures").json()["result"]["pages"]
+        e for p in post(client, "a-pictures.png", SAMPLE_BYTES["png"], goal=goal).json()["result"]["pages"]
         for e in p["elements"] if e["type"] == "Picture"
     ]
     text_only = pictures("text_only")
     assert all(e["description"] == "" and e["image_url"] is None for e in text_only)
     accessible = pictures("accessible")
     assert any(e["description"] for e in accessible) and all(e["image_url"] for e in accessible)
+    assert [(r.params["describe_pictures"], r.params["include_crops"]) for r in fake_ocr.received] == [
+        ("false", "false"), ("true", "true")
+    ]
 
 
 def test_no_caption_warning_when_pictures_not_described(client):
-    body = post(client, "a.png", SAMPLE_BYTES["png"], goal="text_only", mock_scenario="pictures").json()
+    body = post(client, "pictures.png", SAMPLE_BYTES["png"], goal="text_only").json()
     assert not any("picture caption" in w for w in body["result"]["warnings"])
 
 
@@ -92,36 +95,21 @@ def test_expert_options_override_goal_when_enabled():
     assert options["expert_mode"] is True and options["modes"] == ["auto", "force_ocr", "text_layer"]
 
 
-def test_mock_scenario_rejected_outside_development():
-    # Day 3: rejected (it used to be silently ignored) so a misconfigured client finds out.
-    with UserClient(create_app(make_settings(app_env="production"))) as client:
-        response = post(client, "a.png", SAMPLE_BYTES["png"], mock_scenario="failure")
-        options = client.get("/api/ocr/options").json()
-    assert response.status_code == 422
-    assert response.json()["error"]["code"] == "mock_scenario_unavailable"
-    assert options["mock_scenarios"] == []
-    # Without a scenario the same server still processes normally.
-    with UserClient(create_app(make_settings(app_env="production"))) as client:
-        assert post(client, "a.png", SAMPLE_BYTES["png"]).json()["mock_scenario"] == "standard"
-
-
-# The failure and long_document (background job) scenarios have their own tests.
-@pytest.mark.parametrize(
-    "scenario",
-    [s for s in MockScenario if s not in (MockScenario.failure, MockScenario.long_document)],
-    ids=lambda s: s.value,
-)
-def test_each_scenario_returns_its_fixture(client, scenario):
-    response = post(client, "a.png", SAMPLE_BYTES["png"], mock_scenario=scenario.value)
+# Every result shape the fake service has (long documents, a background job, have their own tests).
+@pytest.mark.parametrize("scenario", [s for s in SUCCESS_SCENARIOS if s != "long_document"])
+def test_each_result_shape_is_passed_through(client, fake_ocr, scenario):
+    response = post(client, f"doc-{scenario}.png", SAMPLE_BYTES["png"], goal="accessible")
     assert response.status_code == 200
-    assert response.json()["mock_scenario"] == scenario.value
+    assert fake_ocr.received[-1].scenario == scenario
+    assert response.json()["result"]["page_count"] == load_fixture_json(scenario)["page_count"]
 
 
-def test_failure_scenario_is_a_simulated_502(client):
-    response = post(client, "a.png", SAMPLE_BYTES["png"], mock_scenario="failure")
+def test_service_failure_is_a_502(client):
+    response = post(client, "x-failure.png", SAMPLE_BYTES["png"])
     assert response.status_code == 502
     error = response.json()["error"]
-    assert error["code"] == "ocr_service_failed" and error["simulated"] is True
+    assert error["code"] == "ocr_service_failed" and set(error) == {"code", "message"}
+    assert "nemotron-parse request failed" in error["message"]
 
 
 @pytest.mark.parametrize("filename", ["notes.docx", "archive.zip", "README", "image.gif"])
@@ -176,18 +164,17 @@ def test_sanitize_filename(raw, expected):
 
 def test_options_endpoint(client):
     body = client.get("/api/ocr/options").json()
-    assert body["ocr_mode"] == "mock"
+    assert "ocr_mode" not in body and "mock_scenarios" not in body
     assert body["supported_extensions"] == ["bmp", "jpeg", "jpg", "pdf", "png", "tif", "tiff", "webp"]
     assert [g["id"] for g in body["goals"]] == ["editable_copy", "text_only", "tables", "accessible"]
     assert body["default_goal"] == "editable_copy"
     # Advanced settings default to on in development (the test settings use APP_ENV=development).
     assert body["expert_mode"] is True and body["modes"] == ["auto", "force_ocr", "text_layer"]
     assert body["engines"] == ["auto", "nemotron-parse", "nemoretriever-ocr"]
-    assert len(body["mock_scenarios"]) == len(MockScenario)
 
 
-def test_live_mode_without_url_gives_configuration_error():
-    with UserClient(create_app(make_settings(ocr_mock_mode=False))) as client:
+def test_missing_service_url_gives_configuration_error():
+    with UserClient(create_app(make_settings(ocr_service_url=""))) as client:
         assert client.get("/api/health").json()["live_service_configured"] is False
         response = post(client, "a.pdf", SAMPLE_BYTES["pdf"])
     assert response.status_code == 503

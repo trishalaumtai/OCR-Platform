@@ -2,7 +2,6 @@ import {
   Bot,
   CircleAlert,
   FileText,
-  FlaskConical,
   LoaderCircle,
   RefreshCw,
   SendHorizontal,
@@ -28,7 +27,6 @@ interface ChatMessage {
   /** Assistant replies: what went into the answer. */
   documentUsed?: boolean
   documentTruncated?: boolean
-  mock?: boolean
 }
 
 /** Turns sent back as context; the backend trims further to LLM_MAX_HISTORY_MESSAGES. */
@@ -152,7 +150,6 @@ export function AssistantPanel() {
           history,
           include_document_context: Boolean(context?.text),
           ...(context?.text ? { document_context: context.text } : {}),
-          document_is_simulated: Boolean(context?.text && response?.simulated),
         },
         controller.signal,
       )
@@ -161,7 +158,6 @@ export function AssistantPanel() {
         content: reply.reply,
         documentUsed: reply.document_context_used,
         documentTruncated: reply.document_context_truncated || Boolean(context?.truncated),
-        mock: reply.mock,
       })
     } catch (error) {
       if (controller.signal.aborted && !(error instanceof ApiError)) return
@@ -337,12 +333,6 @@ export function AssistantPanel() {
                     ))}
                   </fieldset>
                 )}
-                {response.simulated && (
-                  <p className="flex items-center gap-1.5 rounded-lg bg-violet-50 px-2 py-1 text-violet-800">
-                    <FlaskConical className="size-3.5 shrink-0" aria-hidden />
-                    {t('assistant.simulatedWarning')}
-                  </p>
-                )}
               </>
             ) : (
               <p className="text-stone-500">{t('assistant.consent.noDocument')}</p>
@@ -413,9 +403,6 @@ function StatusLine({
         ? t('assistant.status.disabled')
         : t('assistant.status.unavailable')
     tone = 'text-red-700'
-  } else if (status.mock) {
-    text = t('assistant.status.mock')
-    tone = 'text-violet-800'
   } else {
     text = t('assistant.status.ready', { model: status.model ?? status.provider })
     tone = 'text-emerald-700'
@@ -469,18 +456,11 @@ function MessageBubble({ message }: { message: ChatMessage }) {
       >
         <p className="sr-only">{mine ? t('assistant.you') : t('assistant.assistantName')}:</p>
         <p className="break-words whitespace-pre-wrap">{message.content}</p>
-        {!mine && (message.documentUsed || message.mock) && (
+        {!mine && message.documentUsed && (
           <p className="mt-1.5 flex flex-wrap gap-1.5 text-[11px]">
-            {message.mock && (
-              <span className="rounded-full bg-violet-50 px-2 py-0.5 text-violet-800">
-                {t('assistant.mockReply')}
-              </span>
-            )}
-            {message.documentUsed && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-stone-100 px-2 py-0.5 text-stone-600">
-                <FileText className="size-3" aria-hidden /> {t('assistant.documentUsed')}
-              </span>
-            )}
+            <span className="inline-flex items-center gap-1 rounded-full bg-stone-100 px-2 py-0.5 text-stone-600">
+              <FileText className="size-3" aria-hidden /> {t('assistant.documentUsed')}
+            </span>
           </p>
         )}
         {!mine && message.documentTruncated && (

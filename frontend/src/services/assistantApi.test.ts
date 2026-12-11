@@ -4,10 +4,9 @@ import { API_BASE_URL, ApiError, sendAssistantMessage } from './api'
 const okReply = {
   reply: 'Hello',
   language: 'en',
-  mode: 'mock',
-  provider: 'mock',
+  mode: 'live',
+  provider: 'ollama',
   model: null,
-  mock: true,
   document_context_used: false,
   document_context_truncated: false,
 }
@@ -23,14 +22,12 @@ describe('sendAssistantMessage', () => {
       language: 'ms',
       history: [],
       include_document_context: false,
-      document_is_simulated: false,
     })
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
     expect(url).toBe(`${API_BASE_URL}/assistant/chat`)
     expect(url).not.toContain('11434')
     const body = JSON.parse(String(init.body))
     expect(Object.keys(body).sort()).toEqual([
-      'document_is_simulated',
       'history',
       'include_document_context',
       'language',
@@ -46,7 +43,7 @@ describe('sendAssistantMessage', () => {
         async () =>
           new Response(
             JSON.stringify({
-              error: { code: 'assistant_unreachable', message: 'Unavailable', simulated: false },
+              error: { code: 'assistant_unreachable', message: 'Unavailable' },
             }),
             { status: 503 },
           ),
@@ -57,7 +54,6 @@ describe('sendAssistantMessage', () => {
       language: 'en',
       history: [],
       include_document_context: false,
-      document_is_simulated: false,
     }).catch((e: unknown) => e)
     expect(error).toBeInstanceOf(ApiError)
     expect((error as ApiError).code).toBe('assistant_unreachable')

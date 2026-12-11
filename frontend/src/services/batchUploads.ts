@@ -13,7 +13,7 @@
  * never create or charge a second document.
  */
 import { useSyncExternalStore } from 'react'
-import type { ErrorDetails, ExtractionGoal, MockScenario } from '../types/ocr'
+import type { ErrorDetails, ExtractionGoal } from '../types/ocr'
 import type { BatchFile } from '../utils/batchPlan'
 import { ApiError, createBatch, finishBatchUploads, uploadToBatch } from './api'
 
@@ -88,16 +88,11 @@ const WAIT_CODES = new Set(['too_many_uploads', 'user_rate_limited', 'ip_rate_li
  */
 export async function startBatchUpload(
   files: BatchFile[],
-  {
-    goal,
-    mockScenario,
-    concurrency = DEFAULT_CONCURRENCY,
-  }: { goal: ExtractionGoal; mockScenario?: MockScenario; concurrency?: number },
+  { goal, concurrency = DEFAULT_CONCURRENCY }: { goal: ExtractionGoal; concurrency?: number },
 ): Promise<string> {
   const batch = await createBatch({
     goal,
     planned_documents: files.length,
-    ...(mockScenario ? { mock_scenario: mockScenario } : {}),
   })
   const batchId = batch.batch_id
   uploads.set(batchId, {

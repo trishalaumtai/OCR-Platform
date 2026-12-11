@@ -75,11 +75,8 @@
     "offline": "Backend unavailable",
     "offlineShort": "Offline",
     "retry": "Retry connection",
-    "mockShort": "Mock",
-    "mockLong": "Mock mode · simulated OCR",
-    "mockTitle": "OCR results are predefined samples. No document is actually recognised.",
-    "live": "Live OCR",
-    "liveNotConfigured": "Live OCR · not configured"
+    "ocrUnavailable": "OCR service unavailable",
+    "ocrDegraded": "OCR service partly unavailable"
   },
   "upload": {
     "hero": {
@@ -105,15 +102,12 @@
     "processAgain": "Process again",
     "processing": "Processing…",
     "selectFirst": "Please select a document before processing.",
-    "mockNote": "Mock mode: the result will be predefined sample data, not text read from your document.",
     "rejectedTitle": "This file can't be used",
     "unavailableTitle": "The platform is not available right now",
     "loadOptionsFailed": "Could not load processing options.",
     "discardConfirm": "Your latest corrections have not been saved yet, so they will be lost. Continue?",
     "status": {
-      "sendingMock": "Sending your document and preparing a simulated result…",
-      "sendingLive": "Uploading and reading your document. Long documents can take a few minutes.",
-      "failedSimulated": "Simulated processing failure",
+      "sending": "Uploading and reading your document. Long documents can take a few minutes.",
       "failed": "We couldn't process this document",
       "notRetryable": "Choose a different file or change the settings, then try again.",
       "processedTitle": "This document has been processed",
@@ -161,10 +155,6 @@
         "nemotron-parse": "Layout, text, tables and formulas.",
         "nemoretriever-ocr": "Text with confidence scores."
       }
-    },
-    "mockScenario": {
-      "title": "Development only · mock scenario",
-      "intro": "Choose which sample result to return. Mock results are predefined; they are not read from your document."
     }
   },
   "fileProblems": {
@@ -202,8 +192,8 @@
         "body": "This PDF could not be previewed in the browser. You can still try processing it."
       }
     },
-    "notInPreview_one": "The original file has only one page, so page {{page}} of the result has no preview. In mock mode this is expected: the result is sample data, not a reading of this file.",
-    "notInPreview_other": "The original file has {{count}} pages, so page {{page}} of the result has no preview. In mock mode this is expected: the result is sample data, not a reading of this file.",
+    "notInPreview_one": "The original file has only one page, so page {{page}} of the result has no preview.",
+    "notInPreview_other": "The original file has {{count}} pages, so page {{page}} of the result has no preview.",
     "unavailableTitle": "Preview not available in this browser",
     "unavailableTiff": "This browser cannot display TIFF images, but the file can still be processed.",
     "unavailableOther": "This browser cannot display this file, but it can still be processed.",
@@ -221,7 +211,6 @@
     "processingTitle": "Still processing",
     "processingBody": "{{name}} is being processed. The result will appear here when it is ready.",
     "yourDocument": "Your document",
-    "failedSimulated": "Simulated processing failure",
     "failed": "Processing failed",
     "noDocTitle": "No document to review",
     "noDocBody": "Process a document first; the result will appear here. Processed documents are kept for 24 hours in My documents.",
@@ -230,8 +219,6 @@
     "resultFallback": "Result",
     "description_one": "{{goal}} · {{count}} page",
     "description_other": "{{goal}} · {{count}} pages",
-    "simulatedTitle": "Simulated result",
-    "scenario": "Scenario:",
     "corrections_one": "You have made <strong>{{count}}</strong> correction. It is included in the Text and Tables views and in every export, and is saved with the document.",
     "corrections_other": "You have made <strong>{{count}}</strong> corrections. They are included in the Text and Tables views and in every export, and are saved with the document.",
     "undoAll": "Undo all corrections",
@@ -242,7 +229,6 @@
     "hideRegions": "Hide regions",
     "showRegions": "Show regions",
     "regionColours": "Region colours",
-    "mockRegions": "In mock mode the regions come from the sample result, so they will not line up with your document.",
     "views": {
       "label": "Result view",
       "document": "Document",
@@ -321,7 +307,6 @@
     "loadFailed": "Your documents could not be loaded",
     "emptyTitle": "No documents yet",
     "emptyBody": "Documents you process appear here for 24 hours.",
-    "sample": "sample",
     "status": {
       "processing": "Processing",
       "done": "Ready",
@@ -453,7 +438,6 @@
     "includes_one": "Includes your {{count}} correction.",
     "includes_other": "Includes your {{count}} corrections.",
     "asShown": "Exports the OCR result as shown.",
-    "simulatedNote": "Simulated result: file names end in “-simulated”.",
     "planned": "Excel format is planned.",
     "downloaded": "Downloaded {{file}}",
     "noText": "No text was found",
@@ -489,9 +473,7 @@
     "preparing": "Preparing…",
     "failed": "The file could not be created. Please try again.",
     "failedEncrypted": "This PDF is password-protected, so a searchable copy cannot be made.",
-    "imageMissing": "[Image not available]",
-    "docxSimulatedNote": "Simulated OCR result (mock mode): this is sample data, not text read from your document.",
-    "pdfSimulatedNote": "Simulated OCR text (mock mode): sample data, not read from this document."
+    "imageMissing": "[Image not available]"
   },
   "assistant": {
     "title": "AI Assistant",
@@ -504,7 +486,6 @@
     "status": {
       "checking": "Checking availability…",
       "ready": "Ready · {{model}}",
-      "mock": "Mock replies (no AI model)",
       "unavailable": "AI Assistant is currently unavailable.",
       "disabled": "The AI Assistant is turned off on this platform."
     },
@@ -528,15 +509,12 @@
       "document": "Whole document",
       "noDocument": "Process a document to ask questions about it.",
       "where": {
-        "mock": "In this demonstration the assistant gives sample replies: nothing is sent to an AI model.",
         "platform_server": "The text goes to the AI model that runs on this platform’s own server, not to an outside AI service.",
         "other_server": "The text goes to an AI model on a separate server set up by this platform’s administrator."
       }
     },
-    "simulatedWarning": "Document text is simulated OCR data.",
     "documentUsed": "Used document text",
     "documentTruncated": "Only the first part of the text fitted; the rest was not shared.",
-    "mockReply": "Mock reply",
     "disclaimer": "Answers can be wrong. Check important details against the document."
   },
   "privacy": {
@@ -554,8 +532,7 @@
     },
     "ocr": {
       "title": "Where documents are read",
-      "mock": "This platform is in demonstration mode: documents are not sent to any OCR service, and the results are sample data.",
-      "live": "Documents are sent to the OCR service run by this platform’s operators, not to a public AI service."
+      "body": "Documents are sent to the OCR service run by this platform’s operators, not to a public AI service."
     },
     "keep": {
       "title": "How long they are kept",
@@ -624,7 +601,6 @@
     "deleteBatch": "Delete batch",
     "deleteConfirm_one": "Delete this batch and its {{count}} document, with results and corrections, now? This cannot be undone.",
     "deleteConfirm_other": "Delete this batch and its {{count}} documents, with results and corrections, now? This cannot be undone.",
-    "simulated": "Mock mode: every result in this batch is predefined sample data, not text read from your documents.",
     "actionFailed": "That did not work",
     "loadFailed": "This batch could not be loaded",
     "backToDocuments": "Back to My documents",

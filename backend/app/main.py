@@ -110,10 +110,7 @@ def create_app(
     app = FastAPI(
         title=f"{settings.app_name} API",
         version=__version__,
-        description=(
-            "Platform backend for the OCR web prototype. "
-            f"OCR integration mode: **{settings.ocr_mode}**."
-        ),
+        description="Platform backend for the OCR web prototype.",
         lifespan=lifespan,
     )
     app.state.settings = settings
@@ -145,7 +142,7 @@ def create_app(
         except PlatformError as exc:
             return JSONResponse(
                 status_code=exc.status_code,
-                content={"error": {"code": exc.code, "message": exc.message, "simulated": False}},
+                content={"error": {"code": exc.code, "message": exc.message}},
             )
         response = await call_next(request)
         # API answers carry private data (results, corrections, chat, usage): never cache them, in
@@ -164,18 +161,17 @@ def create_app(
     log = logging.getLogger(__name__)
     log.info(
         "platform started",
-        extra={"ocr_mode": settings.ocr_mode, "live_configured": settings.live_service_configured,
+        extra={"live_configured": settings.live_service_configured,
                "storage": "postgresql-jsonb"},  # no file system paths in logs
     )
-    if not settings.ocr_mock_mode and not settings.live_service_configured:
+    if not settings.live_service_configured:
         # Start anyway (health and options still work), but make the misconfiguration obvious.
-        # Every /ocr/process request will fail with 503 live_service_not_configured.
+        # Every processed document will fail with 503 live_service_not_configured.
         log.warning(
-            "OCR_MOCK_MODE=false but OCR_SERVICE_URL is not set: document processing will fail "
-            "until OCR_SERVICE_URL is configured or OCR_MOCK_MODE=true"
+            "OCR_SERVICE_URL is not set: document processing will fail until OCR_SERVICE_URL is configured"
         )
     if settings.llm_mode == "live" and not settings.llm_model:
-        log.warning("LLM_MOCK_MODE=false but LLM_MODEL is not set: the AI assistant will report unavailable")
+        log.warning("LLM_ENABLED=true but LLM_MODEL is not set: the AI assistant will report unavailable")
     log.info("assistant configured", extra={"llm_mode": settings.llm_mode, "llm_model": settings.llm_model or None})
     return app
 

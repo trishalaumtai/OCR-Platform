@@ -87,9 +87,6 @@ on it), and the NUL character (U+0000) cannot be stored, so it is removed from s
   "goal": "text_only",
   "options": { "mode": null, "engine": null, "describe_pictures": false, "include_crops": false },
   "expert_overrides_used": false,
-  "simulated": true,
-  "source": "mock",
-  "mock_scenario": "multi_page",
   "file": {
     "name": "invoice.pdf", "content_type": "application/pdf",
     "size_bytes": 10240, "detected_format": "pdf",
@@ -109,10 +106,13 @@ on it), and the NUL character (U+0000) cannot be stored, so it is removed from s
 {
   "v": 1, "id": "c41f…", "owner": "user:5b2e…", "user_id": "5b2e…",
   "goal": "editable_copy", "planned_documents": 10, "uploads_finished": true,
-  "mock_scenario": null, "simulated": true,
   "created_at": "…", "expires_at": "…"   // moved forward with each upload, like its documents
 }
 ```
+
+Documents and batches stored before 11 December 2026 may still hold `simulated`, `source` and
+`mock_scenario` keys from the removed mock mode; they are ignored when read and disappear with the
+24 h retention.
 
 Progress (counts, pages, size, finished) is never stored: it is computed from the batch's jobs on
 every read, so it cannot drift. Deleting a batch deletes its jobs and files; the sweeper removes an
@@ -223,6 +223,10 @@ Sign-in, rate-limit, quota and job-cap settings: [ACCESS_CONTROL.md](ACCESS_CONT
 
 ## Deployment notes
 
+- In deployment PostgreSQL 17 runs in its own Docker container on a private Docker network,
+  published only on `127.0.0.1` of the server. The backend connects as a **non-superuser role that
+  owns only its own databases**; it cannot reach other
+  databases or administer the server.
 - Outside development the session cookie is `Secure`: serve the platform over **HTTPS**, or
   nobody can stay signed in.
 - The cookie is `SameSite=Lax`: the frontend and `/api` must be on the **same site** (e.g. one

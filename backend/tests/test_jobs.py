@@ -1,4 +1,5 @@
-"""Background jobs for long documents: mock lifecycle, live polling against a fake service, routes."""
+"""Background jobs for long documents: the lifecycle against the fake OCR service, polling edge
+cases against a scripted transport, routes."""
 
 from __future__ import annotations
 
@@ -9,11 +10,10 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.main import create_app
-from app.schemas.platform import MockScenario
 from app.services.live_ocr import LiveOcrClient
-from app.services.mock_ocr import SCENARIOS, MockOcrClient, load_fixture_json
 
 from .conftest import UserClient, SAMPLE_BYTES, make_settings, follow
+from .fakes.ocr_service import load_fixture_json
 
 
 class Clock:
@@ -24,29 +24,30 @@ class Clock:
         return self.now
 
 
-def post(client, **form):
+def post(client, filename="long.pdf", **form):
     return follow(client, client.post(
-        "/api/ocr/process", files={"document": ("long.pdf", SAMPLE_BYTES["pdf"], "application/pdf")}, data=form
+        "/api/ocr/process", files={"document": (filename, SAMPLE_BYTES["pdf"], "application/pdf")}, data=form
     ))
 
 
 @pytest.fixture
-def mock_jobs():
+def jobs(fake_ocr):
+    """The fake OCR service's background jobs run on a settable clock (done 4 s after queued)."""
     clock = Clock()
-    settings = make_settings(ocr_mock_job_seconds=4)
-    with UserClient(create_app(settings, ocr_client=MockOcrClient(settings, clock=clock))) as client:
+    fake_ocr.clock, fake_ocr.job_seconds = clock, 4
+    with UserClient(create_app(make_settings())) as client:
         yield client, clock
 
 
-# ── Mock mode ───────────────────────────────────────────────────────────────
+# ── The job lifecycle (fake OCR service) ────────────────────────────────────
 
 
-def test_long_document_goes_queued_running_done(mock_jobs):
-    client, clock = mock_jobs
-    started = post(client, mock_scenario="long_document", goal="text_only")
+def test_long_document_goes_queued_running_done(jobs):
+    client, clock = jobs
+    started = post(client, "long_document.pdf", goal="text_only")
     assert started.status_code == 202
     job = started.json()
-    assert job["status"] == "queued" and job["simulated"] is True and job["source"] == "mock"
+    assert job["status"] == "queued" and set(job) == {"status", "job_id", "poll_url", "batch_id"}
     assert job["poll_url"] == f"/api/ocr/jobs/{job['job_id']}"
 
     assert client.get(job["poll_url"]).json()["status"] == "queued"
@@ -57,31 +58,30 @@ def test_long_document_goes_queued_running_done(mock_jobs):
     done = client.get(job["poll_url"])
     assert done.status_code == 200
     body = done.json()
-    assert body["status"] == "completed" and body["simulated"] is True
+    assert body["status"] == "completed"
     assert body["result"]["page_count"] == 12 and len(body["result"]["pages"]) == 12
     # The final response keeps what was asked for when the job started.
     assert body["goal"] == "text_only"
-    assert body["uploaded_file"]["filename"] == "long.pdf"
-    assert body["mock_scenario"] == "long_document"
-    assert "NOT recognised" in body["notice"]
+    assert body["uploaded_file"]["filename"] == "long_document.pdf"
 
 
-def test_picture_options_apply_to_the_finished_job(mock_jobs):
-    client, clock = mock_jobs
-    job = post(client, mock_scenario="long_document", goal="text_only").json()
+def test_picture_options_apply_to_the_finished_job(jobs, fake_ocr):
+    client, clock = jobs
+    job = post(client, "long_document.pdf", goal="text_only").json()
     clock.now += 10
     assert client.get(job["poll_url"]).json()["options"]["describe_pictures"] is False
+    assert fake_ocr.received[-1].params["describe_pictures"] == "false"
 
 
-def test_unknown_or_malformed_job_ids(mock_jobs):
-    client, _ = mock_jobs
+def test_unknown_or_malformed_job_ids(jobs):
+    client, _ = jobs
     missing = client.get("/api/ocr/jobs/never-started")
     assert missing.status_code == 404 and missing.json()["error"]["code"] == "job_not_found"
     assert client.get("/api/ocr/jobs/bad%20id%2F..").status_code in (404, 422)
 
 
 def test_long_document_fixture_is_contract_valid():
-    data = load_fixture_json(SCENARIOS[MockScenario.long_document].fixture)
+    data = load_fixture_json("long_document")
     assert data["page_count"] == 12 and len(data["pages"]) == 12
 
 
@@ -89,10 +89,10 @@ def test_long_document_fixture_is_contract_valid():
 # tests/test_persistence.py.
 
 
-# ── Live mode against a fake OCR service ────────────────────────────────────
+# ── Polling edge cases against a scripted service ───────────────────────────
 
 
-GOOD_RESULT = load_fixture_json(SCENARIOS[MockScenario.standard].fixture)
+GOOD_RESULT = load_fixture_json("standard")
 
 
 class FakeService:
@@ -116,7 +116,7 @@ class FakeService:
 
 
 def live(fake: FakeService) -> TestClient:
-    settings = make_settings(ocr_mock_mode=False, ocr_service_url="http://ocr.test:8088", ocr_service_api_key="k")
+    settings = make_settings(ocr_service_url="http://ocr.test:8088", ocr_service_api_key="k")
     return UserClient(create_app(settings, ocr_client=LiveOcrClient(settings, transport=httpx.MockTransport(fake.handler))))
 
 
@@ -127,12 +127,11 @@ def test_live_202_is_followed_until_done():
         assert started.status_code == 202
         job = started.json()
         # The job id is the platform's own (opaque) id; the service job id stays internal.
-        assert job["simulated"] is False
+        assert job["job_id"] != "svc-job-1"
         assert client.get(job["poll_url"]).json()["status"] == "running"
         done = client.get(job["poll_url"])
     assert done.status_code == 200
     assert done.json()["result"]["document_name"] == GOOD_RESULT["document_name"]
-    assert done.json()["notice"] is None
     polls = [r for r in fake.requests if r.method == "GET"]
     assert [str(r.url) for r in polls] == ["http://ocr.test:8088/ocr/jobs/svc-job-1"] * 2
     assert all(r.headers["authorization"] == "Bearer k" for r in polls)

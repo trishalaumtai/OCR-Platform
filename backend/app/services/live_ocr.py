@@ -1,8 +1,7 @@
 """Live OCR client: forwards a document to the existing OCR service over HTTP.
 
-Status (Day 3): implemented and unit-tested against a fake transport, but never
-run against the real service. It is only constructed when OCR_MOCK_MODE=false,
-so mock mode can never reach OCR_SERVICE_URL.
+The platform's only OCR client. Without OCR_SERVICE_URL every call fails
+with 503 live_service_not_configured. The tests run it against a fake service (tests/fakes/).
 
 Implemented:
 - POST {OCR_SERVICE_URL}/ocr with the multipart field ``document`` and the options
@@ -15,7 +14,7 @@ Implemented:
 
 - Async jobs: the service answers 202 + job handle for PDFs over OCR_SYNC_MAX_PAGES (10)
   pages; ``process`` returns that handle as an ``OcrJob`` and ``get_job`` polls
-  ``GET /ocr/jobs/{job_id}`` (contract §2.1/§2.2). Tested against a fake service only.
+  ``GET /ocr/jobs/{job_id}`` (contract §2.1/§2.2).
 - Picture crops: ``fetch_media`` reads ``/media/{job_id}/{filename}`` with the API key, for the
   platform's media proxy.
 
@@ -32,7 +31,7 @@ from pydantic import ValidationError
 from ..config import Settings
 from ..errors import PlatformError
 from ..schemas.ocr_service import JobAccepted, OcrResult, SingleJobStatus
-from ..schemas.platform import MockScenario, ServiceOptions
+from ..schemas.platform import ServiceOptions
 from .file_service import ValidatedDocument
 from .media import MAX_MEDIA_BYTES
 from .ocr_client import OcrJob, OcrRun
@@ -41,23 +40,16 @@ log = logging.getLogger(__name__)
 
 
 class LiveOcrClient:
-    source = "live"
-
     def __init__(self, settings: Settings, transport: httpx.AsyncBaseTransport | None = None):
         self._settings = settings
         # ``transport`` lets tests substitute a fake server; production uses the real network.
-        self._transport = transport
+        self.transport = transport
 
     def _headers(self) -> dict[str, str]:
         key = self._settings.ocr_service_api_key.get_secret_value().strip()
         return {"Authorization": f"Bearer {key}"} if key else {}
 
-    async def process(
-        self,
-        document: ValidatedDocument,
-        options: ServiceOptions,
-        mock_scenario: MockScenario | None = None,  # ignored: live mode never serves fixtures
-    ) -> OcrRun | OcrJob:
+    async def process(self, document: ValidatedDocument, options: ServiceOptions) -> OcrRun | OcrJob:
         self._require_configured()
 
         params = {
@@ -78,7 +70,7 @@ class LiveOcrClient:
                 async with httpx.AsyncClient(
                     base_url=self._settings.ocr_service_url,
                     timeout=self._settings.ocr_request_timeout,
-                    transport=self._transport,
+                    transport=self.transport,
                 ) as client:
                     response = await client.post("/ocr", params=params, files=files, headers=self._headers())
             except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
@@ -98,16 +90,15 @@ class LiveOcrClient:
         outcome = self._interpret(response)
         if isinstance(outcome, JobAccepted):
             log.info("OCR service queued a background job", extra={"job_id": outcome.job_id})
-            return OcrJob(job_id=outcome.job_id, status=outcome.status, source="live", simulated=False)
-        return OcrRun(result=outcome, source="live", simulated=False)
+            return OcrJob(job_id=outcome.job_id, status=outcome.status)
+        return OcrRun(result=outcome)
 
     def _require_configured(self) -> None:
         if not self._settings.live_service_configured:
             raise PlatformError(
                 503,
                 "live_service_not_configured",
-                "Live OCR mode is enabled but OCR_SERVICE_URL is not set. "
-                "Set OCR_SERVICE_URL in backend/.env or switch back to OCR_MOCK_MODE=true.",
+                "The OCR service is not configured on this server (OCR_SERVICE_URL is not set).",
                 not_dispatched=True,
             )
 
@@ -118,7 +109,7 @@ class LiveOcrClient:
             async with httpx.AsyncClient(
                 base_url=self._settings.ocr_service_url,
                 timeout=min(self._settings.ocr_request_timeout, 30),
-                transport=self._transport,
+                transport=self.transport,
             ) as client:
                 return await client.get(path, headers=self._headers())
         except httpx.TimeoutException:
@@ -153,8 +144,6 @@ class LiveOcrClient:
         return OcrJob(
             job_id=status.job_id,
             status=status.status,
-            source="live",
-            simulated=False,
             result=status.result,
             error=status.error,
         )

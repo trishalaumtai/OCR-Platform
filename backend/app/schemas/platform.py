@@ -1,8 +1,7 @@
 """The platform's own API shapes, returned to the browser.
 
 The OCR result itself is passed through unchanged (``result``). Around it we add
-an envelope that says where the result came from, so the UI can never mistake a
-simulated result for a real recognition of the uploaded document.
+an envelope with the platform job, the goal, the options used and the uploaded file.
 """
 
 from __future__ import annotations
@@ -13,8 +12,6 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from .ocr_service import Engine, Mode, OcrResult
-
-OcrSourceMode = Literal["mock", "live"]
 
 # Which results view the review page opens on.
 ResultView = Literal["document", "text", "tables"]
@@ -29,20 +26,6 @@ class ExtractionGoal(str, Enum):
     text_only = "text_only"
     tables = "tables"
     accessible = "accessible"
-
-
-class MockScenario(str, Enum):
-    """Which predefined fixture mock mode returns. Development only; ignored in live mode."""
-
-    standard = "standard"
-    multi_page = "multi_page"
-    table = "table"
-    formula = "formula"
-    pictures = "pictures"
-    quality_warnings = "quality_warnings"
-    empty = "empty"
-    failure = "failure"
-    long_document = "long_document"
 
 
 class ServiceOptions(BaseModel):
@@ -85,16 +68,12 @@ ProcessingStatus = Literal["queued", "running", "completed"]
 
 
 class ProcessDocumentResponse(BaseModel):
-    """Body of ``POST /api/ocr/process`` (HTTP 200). Identical shape in mock and live mode."""
+    """Body of ``GET /api/ocr/jobs/{job_id}`` (HTTP 200) for a finished document."""
 
     # Always "completed" here. Lets the frontend tell a finished result from a future job handle.
     status: Literal["completed"] = "completed"
     # The platform job id: reopen it later (GET /api/ocr/jobs/{job_id}), or delete it.
     job_id: str
-    source: OcrSourceMode
-    simulated: bool
-    notice: str | None = None
-    mock_scenario: MockScenario | None = None
     goal: ExtractionGoal
     options: ServiceOptions
     expert_overrides_used: bool = False
@@ -115,7 +94,6 @@ class StoredDocument(BaseModel):
     size_bytes: int
     goal: ExtractionGoal
     status: Literal["queued", "processing", "done", "failed"]
-    simulated: bool
     created_at: str
     expires_at: str
     pages: int | None = None
@@ -138,15 +116,13 @@ class CorrectionsRequest(BaseModel):
 class ProcessingJobResponse(BaseModel):
     """HTTP 202 body of ``POST /api/ocr/process`` and ``GET /api/ocr/jobs/{job_id}`` while a long
     document is still being processed in the background (the OCR service queues PDFs over
-    OCR_SYNC_MAX_PAGES=10 pages; mock mode does the same for the ``long_document`` scenario).
+    OCR_SYNC_MAX_PAGES=10 pages).
 
     The frontend polls ``poll_url`` until it answers 200 with a ``ProcessDocumentResponse``, or an error.
     """
 
     status: Literal["queued", "running"]
     job_id: str
-    source: OcrSourceMode
-    simulated: bool
     poll_url: str
     batch_id: str | None = None
 
@@ -156,11 +132,10 @@ class HealthResponse(BaseModel):
     service: str
     version: str
     environment: str
-    ocr_mode: OcrSourceMode
     live_service_configured: bool
     live_service_auth_configured: bool
-    # Live mode only: what the OCR service's own /health says ("not_checked" in mock mode).
-    ocr_service: Literal["not_checked", "ready", "degraded", "unreachable"] = "not_checked"
+    # What the OCR service's own /health says ("not_configured" when OCR_SERVICE_URL is empty).
+    ocr_service: Literal["ready", "degraded", "unreachable", "not_configured"] = "not_configured"
 
 
 class GoalInfo(BaseModel):
@@ -174,16 +149,9 @@ class GoalInfo(BaseModel):
     include_crops: bool
 
 
-class MockScenarioInfo(BaseModel):
-    id: MockScenario
-    label: str
-    description: str
-
-
 class OcrCapabilities(BaseModel):
     """Body of ``GET /api/ocr/options``: what the upload form may offer."""
 
-    ocr_mode: OcrSourceMode
     supported_extensions: list[str]
     max_upload_mb: int
     goals: list[GoalInfo]
@@ -192,8 +160,6 @@ class OcrCapabilities(BaseModel):
     expert_mode: bool
     modes: list[Mode]
     engines: list[Engine]
-    # Listed only in mock mode with APP_ENV=development.
-    mock_scenarios: list[MockScenarioInfo]
     # How long the backend waits for the OCR service (OCR_REQUEST_TIMEOUT). The frontend waits a
     # little longer, so the backend's clear 504 message arrives before the browser gives up.
     processing_timeout_seconds: float
@@ -215,8 +181,6 @@ class BatchCreateRequest(BaseModel):
     goal: ExtractionGoal
     # How many files the browser is about to upload (shown as "3 of 10 uploaded" after a refresh).
     planned_documents: int = Field(ge=1, le=1000)
-    # Development only (mock mode + APP_ENV=development), as for a single document.
-    mock_scenario: MockScenario | None = None
 
 
 class BatchCounts(BaseModel):
@@ -238,7 +202,6 @@ class BatchSummary(BaseModel):
     counts: BatchCounts
     # done + failed, out of planned_documents (or documents, if more were added)
     finished: bool
-    simulated: bool
     created_at: str
     expires_at: str
 

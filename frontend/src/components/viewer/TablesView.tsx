@@ -9,15 +9,7 @@ import { DataTable } from './DataTable'
  * Every table in the document, with its caption and a CSV download for each one that could be
  * read as a grid. `result` is the reviewed result, so corrected cells appear here and in the CSV.
  */
-export function TablesView({
-  result,
-  uploadedName,
-  simulated,
-}: {
-  result: OcrResult
-  uploadedName: string
-  simulated: boolean
-}) {
+export function TablesView({ result, uploadedName }: { result: OcrResult; uploadedName: string }) {
   const { t } = useTranslation()
   const tables = collectTables(result)
 
@@ -49,10 +41,7 @@ export function TablesView({
                 type="button"
                 onClick={() =>
                   downloadFile(
-                    exportFilename(uploadedName, 'csv', simulated).replace(
-                      /\.csv$/,
-                      `-table-${i + 1}.csv`,
-                    ),
+                    exportFilename(uploadedName, 'csv').replace(/\.csv$/, `-table-${i + 1}.csv`),
                     `${rowsToCsv(table.rows!)}\r\n`,
                     'text/csv;charset=utf-8',
                   )

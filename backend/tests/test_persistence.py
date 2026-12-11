@@ -13,14 +13,13 @@ import pytest
 
 from app.main import create_app
 from app.services.job_poller import poll_jobs_once
-from app.schemas.platform import MockScenario
 from app.services.live_ocr import LiveOcrClient
-from app.services.mock_ocr import SCENARIOS, MockOcrClient, load_fixture_json
 from app.services.retention import RetentionSweeper
 from app.storage.connections import Database
 from app.storage.documents import DocumentStore, parse_time
 
 from .conftest import TEST_DATABASE_URL, UserClient, SAMPLE_BYTES, TEST_DATA_DIR, make_settings, follow, run_sql
+from .fakes.ocr_service import SUCCESS_SCENARIOS, load_fixture_json
 from .test_jobs import FakeService
 
 
@@ -197,7 +196,33 @@ def test_results_survive_a_reload(client):
     assert body["result"] == first["result"] and body["goal"] == "text_only"
     assert body["uploaded_file"]["filename"] == "invoice.pdf" and body["expires_at"]
     (listed,) = client.get("/api/ocr/jobs").json()
-    assert listed["filename"] == "invoice.pdf" and listed["status"] == "done" and listed["simulated"] is True
+    assert listed["filename"] == "invoice.pdf" and listed["status"] == "done"
+    assert "simulated" not in listed and "source" not in listed
+
+
+def test_old_rows_with_removed_fields_are_still_read(client):
+    """Jobs and batches stored by an older version may still carry ``source``, ``simulated`` and
+    ``mock_scenario``: they are ignored, never an error."""
+    batch = client.post("/api/ocr/batches", json={"goal": "text_only", "planned_documents": 1}).json()
+    job = upload(client, batch_id=batch["batch_id"]).json()
+    old = '{"source": "mock", "simulated": true, "mock_scenario": "table", "notice": "x"}'
+    run_sql(client.app, "UPDATE documents SET body = body || %s::jsonb", (old,))
+    run_sql(client.app, "UPDATE batches SET body = body || %s::jsonb", (old,))
+    reread = client.get(f"/api/ocr/jobs/{job['job_id']}")
+    assert reread.status_code == 200 and reread.json()["result"] == job["result"]
+    (listed,) = client.get("/api/ocr/jobs").json()
+    detail = client.get(f"/api/ocr/batches/{batch['batch_id']}").json()
+    assert client.get("/api/ocr/batches").status_code == 200
+    for body in (reread.json(), listed, detail, detail["items"][0]):
+        assert not {"source", "simulated", "mock_scenario", "notice"} & set(body)
+
+
+def test_new_rows_store_no_removed_fields(client):
+    batch = client.post("/api/ocr/batches", json={"goal": "text_only", "planned_documents": 1}).json()
+    upload(client, batch_id=batch["batch_id"])
+    for table in ("documents", "batches"):
+        (row,) = run_sql(client.app, f"SELECT body FROM {table}")
+        assert not {"source", "simulated", "mock_scenario"} & set(row["body"]), table
 
 
 def test_the_original_file_can_be_downloaded(client):
@@ -255,11 +280,10 @@ def test_expired_documents_disappear_from_every_endpoint(app_clock):
 def test_pictures_only_for_the_owner_of_the_result():
     app = create_app(make_settings())
     with UserClient(app) as alice, UserClient(app) as bob:
-        job = upload(alice).json()
+        job = upload(alice, name="scan-pictures.pdf", goal="accessible").json()
         stored = run(app.state.store.get_job(job["job_id"]))
         result_job = stored["result_job_id"]
-        if result_job is None:
-            pytest.skip("the standard mock result has no job id for pictures")
+        assert result_job == job["result"]["job_id"]
         url = f"/api/ocr/media/{result_job}/picture_1.png"
         assert alice.get(url).status_code == 200
         assert bob.get(url).status_code == 404
@@ -269,7 +293,7 @@ def test_pictures_only_for_the_owner_of_the_result():
 
 
 def live_app(fake: FakeService):
-    settings = make_settings(ocr_mock_mode=False, ocr_service_url="http://ocr.test:8088", ocr_service_api_key="k")
+    settings = make_settings(ocr_service_url="http://ocr.test:8088", ocr_service_api_key="k")
     app = create_app(settings, ocr_client=LiveOcrClient(settings, transport=httpx.MockTransport(fake.handler)))
     clock = Clock()
     app.state.store._clock = clock
@@ -390,7 +414,7 @@ def restarted(app, **overrides):
 def test_jobs_results_and_files_survive_a_restart():
     first = create_app(make_settings())
     with UserClient(first) as browser:
-        job = upload(browser, goal="tables", mock_scenario="table").json()
+        job = upload(browser, name="invoice-table.pdf", goal="tables").json()
         cookies = dict(browser.cookies)
     with UserClient(restarted(first), cookies=cookies) as browser:
         again = browser.get(f"/api/ocr/jobs/{job['job_id']}")
@@ -435,16 +459,16 @@ def test_the_sweeper_runs_once_at_startup():
 # ── Deleting while a document is processed ──────────────────────────────────
 
 
-def test_a_document_deleted_while_processing_stays_deleted():
+def test_a_document_deleted_while_processing_stays_deleted(fake_ocr):
     settings = make_settings()
 
-    class DeletedMidway(MockOcrClient):
+    class DeletedMidway(LiveOcrClient):
         async def process(self, *args, **kwargs):
             (job,) = await self.store.processing_jobs()
             assert await self.store.delete_job(job["id"], owner=job["owner"]) is not None
             return await super().process(*args, **kwargs)
 
-    ocr = DeletedMidway(settings)
+    ocr = DeletedMidway(settings, transport=httpx.ASGITransport(app=fake_ocr.app))
     app = create_app(settings, ocr_client=ocr)
     ocr.store = app.state.store
     with UserClient(app) as client:
@@ -458,22 +482,22 @@ def test_a_document_deleted_while_processing_stays_deleted():
 # ── The OCR result is stored as one nested object, unchanged ────────────────
 
 
-@pytest.mark.parametrize("scenario", [s for s in SCENARIOS if s != MockScenario.failure], ids=lambda s: s.value)
-def test_every_result_shape_round_trips_unchanged(scenario):
-    settings = make_settings(ocr_mock_job_seconds=1)
+@pytest.mark.parametrize("scenario", SUCCESS_SCENARIOS)
+def test_every_result_shape_round_trips_unchanged(scenario, fake_ocr):
     clock = MonotonicClock()
-    app = create_app(settings, ocr_client=MockOcrClient(settings, clock=clock))
+    fake_ocr.clock, fake_ocr.job_seconds = clock, 1
+    app = create_app(make_settings())
     with UserClient(app) as client:
-        first = upload(client, mock_scenario=scenario.value)
+        first = upload(client, name=f"doc-{scenario}.pdf")
         job_id = first.json()["job_id"]
-        clock.now += 10  # long documents: let the mock job finish
+        clock.now += 10  # long documents: let the service's job finish
         result = client.get(f"/api/ocr/jobs/{job_id}").json()["result"]
         (row,) = run_sql(app, "SELECT body FROM documents WHERE id = %s", (job_id,))
-    expected = load_fixture_json(SCENARIOS[scenario].fixture)
+    expected = load_fixture_json(scenario)
     stored = row["body"]["result"]
     # Stored as one nested document (pages -> elements -> bbox, tables, formulas, pictures, warnings),
-    # read back exactly as stored. The mock's picture options can drop picture descriptions; nothing else changes.
-    assert stored == result
+    # read back exactly as the OCR service returned it.
+    assert stored == result == fake_ocr.expected_result(row["body"]["result_job_id"])
     assert result["page_count"] == expected["page_count"] and len(result["pages"]) == len(expected["pages"])
     for got, want in zip(result["pages"], expected["pages"]):
         assert [e["type"] for e in got["elements"]] == [e["type"] for e in want["elements"]]

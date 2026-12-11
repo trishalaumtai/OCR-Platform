@@ -4,7 +4,6 @@ import type {
   ExpertOverrides,
   ExtractionGoal,
   GoalInfo,
-  MockScenario,
   OcrCapabilities,
   ProcessDocumentResponse,
 } from '../types/ocr'
@@ -27,7 +26,6 @@ export type ProcessingStatus = 'idle' | 'ready' | 'processing' | 'completed' | '
 export interface ProcessingSettings {
   goal: ExtractionGoal | null
   expert: ExpertOverrides
-  mockScenario: MockScenario
 }
 
 export interface ProcessingError {
@@ -35,8 +33,6 @@ export interface ProcessingError {
   message: string
   /** Limit errors: remaining pages, reset time, ... (see ErrorDetails). */
   details?: ErrorDetails
-  /** True when mock mode produced the failure on purpose (the "Processing failure" scenario). */
-  simulated: boolean
   /** True when trying again might help (network, timeout, server errors); false for problems with the file. */
   retryable: boolean
 }

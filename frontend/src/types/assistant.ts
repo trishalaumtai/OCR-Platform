@@ -1,7 +1,7 @@
 /** Types for the AI assistant API (mirrors backend/app/schemas/assistant.py). */
 import type { Language } from '../i18n/i18n'
 
-export type LlmMode = 'disabled' | 'mock' | 'live'
+export type LlmMode = 'disabled' | 'live'
 
 export interface AssistantStatus {
   enabled: boolean
@@ -9,13 +9,12 @@ export interface AssistantStatus {
   mode: LlmMode
   provider: string
   model: string | null
-  mock: boolean
   /** Error code when not available, e.g. 'assistant_unreachable'. */
   reason: string | null
   max_message_chars: number
   max_context_chars: number
-  /** Where shared document text goes (never the URL): canned replies, this server, or another one. */
-  model_location: 'mock' | 'platform_server' | 'other_server'
+  /** Where shared document text goes (never the URL): this server, or another one. */
+  model_location: 'platform_server' | 'other_server'
 }
 
 export interface ChatTurn {
@@ -33,7 +32,6 @@ export interface AssistantChatRequest {
   history: ChatTurn[]
   include_document_context: boolean
   document_context?: string
-  document_is_simulated: boolean
 }
 
 export interface AssistantChatResponse {
@@ -42,7 +40,6 @@ export interface AssistantChatResponse {
   mode: LlmMode
   provider: string
   model: string | null
-  mock: boolean
   document_context_used: boolean
   document_context_truncated: boolean
 }

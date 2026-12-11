@@ -56,8 +56,8 @@ await wait(200)
 
 const word = await exportAs('Word')
 check(
-  'Word: downloaded with a simulated file name',
-  /-ocr-simulated\.docx$/.test(word?.name ?? ''),
+  'Word: named after the upload (no "-simulated" suffix)',
+  word?.name === 'three-pages-ocr.docx',
   word?.name,
 )
 const wordDoc = word ? docx(word) : { xml: '', media: [] }
@@ -65,17 +65,19 @@ check(
   'Word: corrected title, as a Word title',
   wordDoc.xml.includes('Corrected Library Notice') && /w:pStyle w:val="Title"/.test(wordDoc.xml),
 )
+const firstWordText = /<w:t(?: [^>]*)?>([^<]*)<\/w:t>/.exec(wordDoc.xml)?.[1]
 check(
-  'Word: opens with the simulated notice',
-  wordDoc.xml.includes('Simulated OCR result (mock mode)'),
+  'Word: opens with the document itself (no simulated notice)',
+  firstWordText === 'Corrected Library Notice' && !/Simulated|mock mode/i.test(wordDoc.xml),
+  firstWordText,
 )
 check('Word: list item is a Word bullet', /w:numPr/.test(wordDoc.xml))
 
 // ── Searchable PDF from a PDF upload ────────────────────────────────────────
 const pdf = await exportAs('Searchable PDF')
 check(
-  'PDF: downloaded with a simulated file name',
-  /-ocr-simulated\.pdf$/.test(pdf?.name ?? ''),
+  'PDF: named after the upload (no "-simulated" suffix)',
+  pdf?.name === 'three-pages-ocr.pdf',
   pdf?.name,
 )
 const pdfPages = pdf ? await pdfText(pdf.content) : []
@@ -87,8 +89,11 @@ check(
   pdfPages[0]?.slice(0, 160),
 )
 check(
-  'PDF: every page marked as simulated',
-  pdfPages.every((p) => p.includes('Simulated OCR text (mock mode)')),
+  'PDF: pages 2 and 3 keep their own text, no page has a watermark',
+  pdfPages[1]?.includes('Test page 2') &&
+    pdfPages[2]?.includes('Test page 3') &&
+    pdfPages.every((p) => !/Simulated|mock mode/i.test(p)),
+  pdfPages.map((p) => p.slice(0, 60)).join(' | '),
 )
 
 // ── Searchable PDF from an image ────────────────────────────────────────────
@@ -118,8 +123,8 @@ check(
 )
 const malayWord = await exportAs('Word')
 check(
-  'BM: Word notice in Bahasa Melayu',
-  malayWord ? docx(malayWord).xml.includes('Hasil OCR simulasi') : false,
+  'BM: Word picture labels in Bahasa Melayu',
+  malayWord ? docx(malayWord).xml.includes('Huraian:') : false,
   malayWord
     ? `${malayWord.name}: ${docx(malayWord)
         .xml.replace(/<[^>]+>/g, ' ')

@@ -316,7 +316,7 @@ function PictureContent({ element, described }: { element: OcrElement; described
   return (
     <div className="mr-6 space-y-2">
       {src && !failed && (
-        // The crop itself, through the platform's proxy (a striped placeholder in mock mode).
+        // The crop itself, through the platform's proxy.
         <img
           src={src}
           alt={element.description || t('elements.imageAlt')}

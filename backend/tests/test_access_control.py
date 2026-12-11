@@ -1,7 +1,7 @@
 """Sign-in, rate limits, the daily page quota and active-job caps (docs/ACCESS_CONTROL.md).
 
 The most important property: a request refused for any of these reasons never reaches the OCR
-client. ``CountingOcr`` counts every call that would go to the OCR service (mock or live).
+client: ``build`` returns the fake OCR service, whose ``calls`` counts every document it received.
 """
 
 from __future__ import annotations
@@ -21,11 +21,13 @@ from app.main import create_app
 from app.services.identity import SESSION_COOKIE
 from app.services.job_poller import poll_jobs_once
 from app.services.live_ocr import LiveOcrClient
-from app.services.mock_ocr import MockOcrClient
 from app.services.retention import RetentionSweeper
 from app.storage.accounts import Limits
 
-from .conftest import SAMPLE_BYTES, TEST_PASSWORD, UserClient, create_user, follow, make_image, make_pdf, make_settings, run_sql
+from .conftest import (
+    SAMPLE_BYTES, TEST_PASSWORD, UserClient, create_user, fake_ocr_client, follow, make_image, make_pdf, make_settings, run_sql,
+)
+from .fakes import FakeOcrService
 
 
 def run(coroutine):
@@ -45,8 +47,8 @@ class Clock:
         self.now += timedelta(**delta)
 
 
-class MockJobClock:
-    """Monotonic seconds for the mock OCR client's background jobs."""
+class JobClock:
+    """Monotonic seconds for the fake OCR service's background jobs."""
 
     def __init__(self):
         self.now = 1000.0
@@ -55,24 +57,14 @@ class MockJobClock:
         return self.now
 
 
-class CountingOcr(MockOcrClient):
-    """The mock OCR client, counting every document that would be sent to the OCR service."""
-
-    def __init__(self, settings, **kwargs):
-        super().__init__(settings, **kwargs)
-        self.calls = 0
-
-    async def process(self, *args, **kwargs):
-        self.calls += 1
-        return await super().process(*args, **kwargs)
-
-
 def build(**overrides):
-    """An app with a counting mock OCR client and one clock for both stores."""
+    """An app connected to its own fake OCR service (``ocr``: its ``calls`` counts the documents it
+    received; its background jobs are done 4 s after they start, by ``jobs_clock``) and one clock
+    for both stores."""
     settings = make_settings(**overrides)
-    jobs_clock = MockJobClock()
-    ocr = CountingOcr(settings, clock=jobs_clock)
-    app = create_app(settings, ocr_client=ocr)
+    jobs_clock = JobClock()
+    ocr = FakeOcrService(clock=jobs_clock, job_seconds=4)
+    app = create_app(settings, ocr_client=fake_ocr_client(settings, ocr))
     clock = Clock()
     app.state.store._clock = clock
     app.state.accounts._clock = clock
@@ -458,17 +450,18 @@ def statuses(app) -> list[str]:
     return sorted(row["status"] for row in run_sql(app, "SELECT body->>'status' AS status FROM documents"))
 
 
-def upload_raw(browser, **form):
-    """Upload without waiting for the answer: the job is queued (202)."""
+def upload_raw(browser, name="doc.pdf", **form):
+    """Upload without waiting for the answer: the job is queued (202). ``long_document.pdf`` becomes
+    a background job at the (fake) OCR service."""
     return browser.post(
-        "/api/ocr/process", files={"document": ("doc.pdf", SAMPLE_BYTES["pdf"], "application/pdf")}, data=form
+        "/api/ocr/process", files={"document": (name, SAMPLE_BYTES["pdf"], "application/pdf")}, data=form
     )
 
 
 def test_documents_over_the_per_user_cap_wait_in_the_queue_then_start_automatically():
-    app, ocr, _, jobs_clock = build(ocr_max_active_jobs_per_user=2, ocr_mock_job_seconds=4)
+    app, ocr, _, jobs_clock = build(ocr_max_active_jobs_per_user=2)
     with UserClient(app) as browser:
-        answers = [upload_raw(browser, mock_scenario="long_document") for _ in range(3)]
+        answers = [upload_raw(browser, "long_document.pdf") for _ in range(3)]
         assert [a.status_code for a in answers] == [202, 202, 202]  # accepted at once, never refused
         assert {a.json()["status"] for a in answers} == {"queued"}
         wait_until(lambda: statuses(app) == ["processing", "processing", "queued"])
@@ -488,14 +481,14 @@ def test_short_documents_hold_a_slot_only_while_processing():
 
 
 def test_deleting_a_running_job_does_not_free_its_slot():
-    app, ocr, _, jobs_clock = build(ocr_max_active_jobs_per_user=1, ocr_mock_job_seconds=4)
+    app, ocr, _, jobs_clock = build(ocr_max_active_jobs_per_user=1)
     with UserClient(app) as browser:
-        job = upload_raw(browser, mock_scenario="long_document").json()
+        job = upload_raw(browser, "long_document.pdf").json()
         wait_until(lambda: ocr.calls == 1 and statuses(app) == ["processing"])
         assert browser.delete(f"/api/ocr/jobs/{job['job_id']}").status_code == 200
         # The OCR service is still working on it (there is no cancel), so the slot stays taken
         # and the next document waits.
-        assert upload_raw(browser, mock_scenario="long_document").status_code == 202
+        assert upload_raw(browser, "long_document.pdf").status_code == 202
         settings = app.state.settings
         assert run(poll_jobs_once(app.state.ocr_client, app.state.store, settings, app.state.accounts))["slots_freed"] == 0
         assert ocr.calls == 1 and statuses(app) == ["queued"]
@@ -506,33 +499,33 @@ def test_deleting_a_running_job_does_not_free_its_slot():
 
 
 def test_a_global_cap_limits_everyone_together():
-    app, ocr, _, _ = build(ocr_max_active_jobs_global=1, ocr_mock_job_seconds=4)
+    app, ocr, _, _ = build(ocr_max_active_jobs_global=1)
     with UserClient(app) as alice, UserClient(app) as bob:
-        assert upload_raw(alice, mock_scenario="long_document").status_code == 202
+        assert upload_raw(alice, "long_document.pdf").status_code == 202
         wait_until(lambda: ocr.calls == 1)
-        waiting = upload_raw(bob, mock_scenario="long_document")
+        waiting = upload_raw(bob, "long_document.pdf")
         assert waiting.status_code == 202 and waiting.json()["status"] == "queued"
         app.state.dispatcher.notify()
         assert ocr.calls == 1 and statuses(app) == ["processing", "queued"]
 
 
 def test_one_users_big_batch_does_not_hold_back_another_user():
-    app, ocr, _, _ = build(ocr_max_active_jobs_per_user=1, ocr_max_active_jobs_global=2, ocr_mock_job_seconds=4)
+    app, ocr, _, _ = build(ocr_max_active_jobs_per_user=1, ocr_max_active_jobs_global=2)
     with UserClient(app) as alice, UserClient(app) as bob:
         for _ in range(3):
-            upload_raw(alice, mock_scenario="long_document")
+            upload_raw(alice, "long_document.pdf")
         wait_until(lambda: ocr.calls == 1)
-        upload_raw(bob, mock_scenario="long_document")  # queued after all of alice's documents
+        upload_raw(bob, "long_document.pdf")  # queued after all of alice's documents
         wait_until(lambda: ocr.calls == 2)  # ...but starts before them: alice already has her one slot
         assert usage(alice)["active_jobs"] == 1 and usage(alice)["queued_jobs"] == 2
         assert usage(bob)["active_jobs"] == 1
 
 
 def test_the_queue_per_user_is_bounded():
-    app, ocr, _, _ = build(max_queued_jobs_per_user=2, ocr_max_active_jobs_per_user=1, ocr_mock_job_seconds=4)
+    app, ocr, _, _ = build(max_queued_jobs_per_user=2, ocr_max_active_jobs_per_user=1)
     with UserClient(app) as browser:
-        assert [upload_raw(browser, mock_scenario="long_document").status_code for _ in range(2)] == [202, 202]
-        refused = upload_raw(browser, mock_scenario="long_document")
+        assert [upload_raw(browser, "long_document.pdf").status_code for _ in range(2)] == [202, 202]
+        refused = upload_raw(browser, "long_document.pdf")
         assert refused.status_code == 429 and refused.json()["error"]["code"] == "queue_full"
         assert refused.json()["error"]["details"] | {"retry_after_seconds": None} == {
             "limit": 2, "open": 2, "retry_after_seconds": None,
@@ -558,7 +551,7 @@ def test_slots_of_requests_cut_off_by_a_restart_are_freed_after_the_request_limi
 
 
 def live_app(handler, **overrides):
-    settings = make_settings(ocr_mock_mode=False, ocr_service_url="http://ocr.test:8088", **overrides)
+    settings = make_settings(ocr_service_url="http://ocr.test:8088", **overrides)
     app = create_app(settings, ocr_client=LiveOcrClient(settings, transport=httpx.MockTransport(handler)))
     return app
 
@@ -670,7 +663,7 @@ def test_two_dispatch_rounds_cannot_both_take_the_last_slot():
 
 
 def test_the_assistant_is_rate_limited_separately_from_the_page_quota():
-    app, _, _, _ = build(llm_enabled=True, llm_mock_mode=True, assistant_rate_limit_per_minute=2, ocr_daily_page_quota=1)
+    app, _, _, _ = build(llm_enabled=True, assistant_rate_limit_per_minute=2, ocr_daily_page_quota=1)
     body = {"message": "What is OCR?", "language": "en", "history": []}
     with UserClient(app) as browser:
         codes = [browser.post("/api/assistant/chat", json=body).status_code for _ in range(3)]

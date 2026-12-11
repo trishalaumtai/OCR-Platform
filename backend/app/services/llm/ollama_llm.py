@@ -5,7 +5,7 @@ output (``think: false``) and check that the configured model is installed, usin
 dependency the OCR adapter already has. Another server type would be a new adapter behind the same
 ``LlmClient`` interface.
 
-Every failure becomes an ``LlmError`` with a stable code. There is never a fallback to mock replies.
+Every failure becomes an ``LlmError`` with a stable code. There is never a fallback to made-up replies.
 Prompts and document text are not logged.
 """
 
@@ -35,13 +35,12 @@ def _model_missing(model: str) -> LlmError:
 
 class OllamaLlmClient:
     provider = "ollama"
-    mock = False
 
     def __init__(self, settings: Settings, transport: httpx.AsyncBaseTransport | None = None):
         self.model: str | None = settings.llm_model or None
         self._base_url = settings.llm_base_url
         self._timeout = settings.llm_timeout_seconds
-        self._transport = transport  # tests pass httpx.MockTransport
+        self._transport = transport  # tests pass a fake server's transport
         key = settings.llm_api_key.get_secret_value().strip()
         self._headers = {"Authorization": f"Bearer {key}"} if key else {}
 

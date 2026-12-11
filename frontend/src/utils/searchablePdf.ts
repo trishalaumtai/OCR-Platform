@@ -13,8 +13,6 @@
  *   It uses text render mode 3 (invisible), the standard way OCR text layers are written.
  * - Fonts: the PDF standard font (WinAnsi), which covers English and Malay including accents and
  *   typographic quotes. Other characters are simplified or replaced (see `toWinAnsi`).
- * - Mock results get a visible "Simulated OCR text" note on every page, because the sample text
- *   does not belong to the uploaded document.
  *
  * Loaded on demand (dynamic import) so pdf-lib is only downloaded when someone exports a PDF.
  */
@@ -24,7 +22,6 @@ import {
   TextRenderingMode,
   popGraphicsState,
   pushGraphicsState,
-  rgb,
   setTextRenderingMode,
   type PDFFont,
   type PDFPage,
@@ -34,12 +31,6 @@ import { usableBBox } from './bbox'
 import { searchablePdfSupported } from './exportResult'
 import { formulaToReadable } from './formula'
 import { parseLatexTable } from './latexTable'
-
-export interface SearchablePdfOptions {
-  simulated: boolean
-  /** Visible note on each page in mock mode (translated by the caller). */
-  simulatedNote: string
-}
 
 export interface SearchablePdfResult {
   bytes: Uint8Array
@@ -137,19 +128,6 @@ function addTextLayer(
   return drawn > 0
 }
 
-function addSimulatedNote(
-  page: PDFPage,
-  font: PDFFont,
-  note: string,
-  supported: ReadonlySet<number>,
-) {
-  const { width } = page.getSize()
-  const text = toWinAnsi(note, supported)
-  const size = 8
-  page.drawRectangle({ x: 0, y: 0, width, height: 14, color: rgb(0.93, 0.91, 1), opacity: 0.9 })
-  page.drawText(text, { x: 6, y: 4, size, font, color: rgb(0.36, 0.2, 0.62) })
-}
-
 type ImageKind = 'png' | 'jpeg' | 'convert' | 'unsupported'
 
 function imageKind(file: File): ImageKind {
@@ -178,7 +156,6 @@ async function convertToPng(file: File): Promise<Uint8Array> {
 export async function buildSearchablePdf(
   file: File,
   result: OcrResult,
-  options: SearchablePdfOptions,
 ): Promise<SearchablePdfResult> {
   const bytes = new Uint8Array(await file.arrayBuffer())
   const isPdf = file.name.toLowerCase().endsWith('.pdf')
@@ -214,7 +191,6 @@ export async function buildSearchablePdf(
     } else if (ocrPage && addTextLayer(page, font, supported, ocrPage)) {
       pagesWithText++
     }
-    if (options.simulated) addSimulatedNote(page, font, options.simulatedNote, supported)
   })
   doc.setProducer('OCR Platform')
   return { bytes: await doc.save(), pagesWithText, pagesSkipped }

@@ -1,4 +1,4 @@
-import { ArrowRight, FilePlus2, FlaskConical, Layers, LoaderCircle, RefreshCw } from 'lucide-react'
+import { ArrowRight, FilePlus2, Layers, LoaderCircle, RefreshCw } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { BatchBuilder } from '../components/upload/BatchBuilder'
 import { ApiError } from '../services/api'
@@ -14,7 +14,6 @@ import { Panel } from '../components/common/Panel'
 import { ExpertOptionsPanel } from '../components/upload/ExpertOptionsPanel'
 import { FileDropzone } from '../components/upload/FileDropzone'
 import { GoalPicker } from '../components/upload/GoalPicker'
-import { MockScenarioSelect } from '../components/upload/MockScenarioSelect'
 import { PrivacyNotice } from '../components/upload/PrivacyNotice'
 import { ProcessingStatus } from '../components/upload/ProcessingStatus'
 import { SelectedFileCard } from '../components/upload/SelectedFileCard'
@@ -125,7 +124,6 @@ export function UploadPage() {
     try {
       const batchId = await startBatchUpload(batch, {
         goal: goal.id,
-        mockScenario: settings.mockScenario ?? undefined,
         concurrency: capabilities.max_concurrent_uploads,
       })
       setBatch(null)
@@ -298,18 +296,11 @@ export function UploadPage() {
                   </Alert>
                 )}
                 <UsageLine />
-                {capabilities.ocr_mode === 'mock' && (
-                  <p className="flex items-start gap-1.5 text-xs text-violet-800">
-                    <FlaskConical className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-                    {t('upload.mockNote')}
-                  </p>
-                )}
                 {batch === null && (
                   <ProcessingStatus
                     status={status}
                     jobStatus={session.jobStatus}
                     error={error}
-                    isMock={capabilities.ocr_mode === 'mock'}
                     onCancel={session.cancel}
                     onRetry={handleProcess}
                     onDismiss={session.dismissError}
@@ -325,14 +316,6 @@ export function UploadPage() {
                 onChange={(expert) => updateSettings({ expert })}
                 goal={goal}
                 fileKind={file ? previewKind(file.name) : null}
-                disabled={isProcessing}
-              />
-            )}
-            {capabilities.mock_scenarios.length > 0 && (
-              <MockScenarioSelect
-                scenarios={capabilities.mock_scenarios}
-                value={settings.mockScenario}
-                onChange={(mockScenario) => updateSettings({ mockScenario })}
                 disabled={isProcessing}
               />
             )}

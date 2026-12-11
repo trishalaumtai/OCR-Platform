@@ -6,8 +6,6 @@ const request = { goal: 'editable_copy' as const }
 
 const goodBody = {
   status: 'completed',
-  source: 'mock',
-  simulated: true,
   job_id: 'job-1',
   uploaded_file: { filename: 'a.pdf' },
   result: { page_count: 1, pages: [{ elements: [] }], warnings: [] },
@@ -54,7 +52,6 @@ describe('processDocument', () => {
     const fetchMock = stubFetch(async () => jsonResponse(200, goodBody))
     const result = await processDocument(file, {
       goal: 'tables',
-      mockScenario: 'table',
       expert: { mode: 'auto', describe_pictures: false, engine: undefined },
     })
     expect(result.status).toBe('completed')
@@ -65,7 +62,7 @@ describe('processDocument', () => {
     const form = init?.body as FormData
     expect(form.get('document')).toBeInstanceOf(File)
     expect(form.get('goal')).toBe('tables')
-    expect(form.get('mock_scenario')).toBe('table')
+    expect([...form.keys()].sort()).toEqual(['describe_pictures', 'document', 'goal', 'mode'])
     expect(form.get('mode')).toBe('auto')
     expect(form.get('describe_pictures')).toBe('false')
     expect(form.has('engine')).toBe(false) // unset advanced values are not sent
@@ -78,18 +75,17 @@ describe('processDocument', () => {
     expect(error.message).toMatch(/Cannot reach the platform backend/)
   })
 
-  it('keeps the backend error code, message and simulated flag', async () => {
+  it('keeps the backend error code and message', async () => {
     stubFetch(async () =>
       jsonResponse(502, {
-        error: { code: 'ocr_service_failed', message: 'Simulated failure', simulated: true },
+        error: { code: 'ocr_service_failed', message: 'The OCR service failed' },
       }),
     )
     const error = await failure(processDocument(file, request))
-    expect([error.status, error.code, error.message, error.simulated]).toEqual([
+    expect([error.status, error.code, error.message]).toEqual([
       502,
       'ocr_service_failed',
-      'Simulated failure',
-      true,
+      'The OCR service failed',
     ])
   })
 
@@ -149,10 +145,8 @@ describe('processTimeoutMs', () => {
 describe('processDocument: long documents (background jobs)', () => {
   const job = (status: 'queued' | 'running') => ({
     status,
-    job_id: 'mock-job-1',
-    source: 'mock',
-    simulated: true,
-    poll_url: '/api/ocr/jobs/mock-job-1',
+    job_id: 'job-42',
+    poll_url: '/api/ocr/jobs/job-42',
   })
 
   it('polls the job until the result arrives, reporting each status', async () => {
@@ -172,8 +166,8 @@ describe('processDocument: long documents (background jobs)', () => {
     const urls = fetchMock.mock.calls.map(([url]) => url)
     expect(urls[0]).toMatch(/\/ocr\/process$/)
     expect(urls.slice(1)).toEqual([
-      expect.stringMatching(/\/ocr\/jobs\/mock-job-1$/),
-      expect.stringMatching(/\/ocr\/jobs\/mock-job-1$/),
+      expect.stringMatching(/\/ocr\/jobs\/job-42$/),
+      expect.stringMatching(/\/ocr\/jobs\/job-42$/),
     ])
   })
 
@@ -191,7 +185,7 @@ describe('processDocument: long documents (background jobs)', () => {
   it('reports a failed job with its code', async () => {
     const answers = [
       jsonResponse(202, job('queued')),
-      jsonResponse(502, { error: { code: 'ocr_job_failed', message: 'failed', simulated: false } }),
+      jsonResponse(502, { error: { code: 'ocr_job_failed', message: 'failed' } }),
     ]
     stubFetch(async () => answers.shift()!)
     const error = await failure(processDocument(file, request, { pollIntervalMs: 1 }))

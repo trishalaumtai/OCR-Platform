@@ -15,7 +15,7 @@ from app.storage.documents import DocumentStore
 
 async def main(files):
     s = Settings()
-    print("mock mode:", s.ocr_mock_mode, "| url set:", s.live_service_configured, "| key set:", s.api_key_configured)
+    print("url set:", s.live_service_configured, "| key set:", s.api_key_configured)
     print("service health:", await probe_ocr_service(s))
     client = LiveOcrClient(s)
     import tempfile
@@ -36,7 +36,7 @@ async def main(files):
             doc = await validate_upload(up, s.max_upload_bytes, files_root)
             stored_as = Path(doc.storage_path).relative_to(files_root.root).as_posix()
             job = build_job(
-                store, client, doc, ExtractionGoal.editable_copy, "smoke-live",
+                store, doc, ExtractionGoal.editable_copy, "smoke-live",
                 user_id="smoke-live", stored_as=stored_as, pages=1,
             )
             job["status"] = "processing"  # run it now, without the queue

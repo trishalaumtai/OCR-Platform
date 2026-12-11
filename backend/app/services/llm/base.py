@@ -41,7 +41,6 @@ class LlmError(Exception):
 class LlmClient(Protocol):
     provider: str
     model: str | None
-    mock: bool
 
     async def chat(self, messages: list[LlmMessage]) -> str:
         """Return the assistant's reply text. Raises LlmError."""

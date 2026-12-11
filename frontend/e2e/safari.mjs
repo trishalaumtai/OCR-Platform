@@ -4,14 +4,15 @@
  * between browsers: TIFF previews (only Safari decodes TIFF), PDF rendering, Word / PDF exports built
  * in WebKit, background jobs, pictures, the assistant, language switching and an axe-core scan.
  *
- * Needs: Safari → Settings → Developer → "Allow remote automation", both servers running in mock
- * mode with APP_ENV=development, and the test account from e2e/lib.mjs. Safari opens its own automation window. Downloads are captured in
- * the page (never written to ~/Downloads).
+ * Needs: Safari → Settings → Developer → "Allow remote automation", the fake OCR/model servers,
+ * the backend pointed at them with APP_ENV=development, the frontend dev server, and the test
+ * account (all described in e2e/lib.mjs). Uploaded file names pick the fake's result. Safari opens
+ * its own automation window. Downloads are captured in the page (never written to ~/Downloads).
  */
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
-import { BASE, E2E_PASSWORD, E2E_USER, makePdf, makePng, wait } from './lib.mjs'
+import { BASE, E2E_PASSWORD, E2E_USER, makePdf, makePng, scenarioName, wait } from './lib.mjs'
 
 const PORT = Number(process.env.SAFARIDRIVER_PORT ?? 4445)
 const WD = `http://localhost:${PORT}`
@@ -122,20 +123,18 @@ const upload = (name, bytes, type) =>
     Buffer.from(bytes).toString('base64'),
     type,
   )
-const setScenario = (value) =>
-  exec(
-    `const s = [...document.querySelectorAll('select')].find((x) => [...x.options].some((o) => o.value === 'multi_page')); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, arguments[0]); s.dispatchEvent(new Event('change', { bubbles: true }))`,
-    value,
-  )
-async function processScenario(scenario, file, goal) {
+/**
+ * Uploads `file` ([name, bytes, type]) under the name that makes the fake OCR service return
+ * `scenario` (e.g. "picture-photo.png"), then processes it and waits for the review page.
+ */
+async function processScenario(scenario, [name, bytes, type], goal) {
   await go('/upload')
-  await upload(...file)
+  await upload(scenarioName(scenario, name), bytes, type)
   await wait(600)
-  await setScenario(scenario)
   if (goal) await clickText('label', goal)
   await exec(`document.querySelector('button.w-full[class*="from-brand-300"]').click()`)
   return waitFor(
-    `location.pathname.startsWith('/review/') && document.body.innerText.includes('Simulated')`,
+    `location.pathname.startsWith('/review/') && document.querySelector('button[aria-haspopup=menu]')`,
     20000,
   )
 }
@@ -289,9 +288,8 @@ try {
 
   // ── Background job ────────────────────────────────────────────────────────
   await go('/upload')
-  await upload(...pdf)
+  await upload(scenarioName('long_document', pdf[0]), pdf[1], pdf[2])
   await wait(500)
-  await setScenario('long_document')
   await exec(`document.querySelector('button.w-full[class*="from-brand-300"]').click()`)
   check(
     'long document: background status shown',
@@ -332,7 +330,7 @@ try {
   // ── Assistant ─────────────────────────────────────────────────────────────
   await exec(`document.querySelector('button[aria-controls=assistant-panel]').click()`)
   const status = await waitFor(
-    `/Ready|Mock replies|unavailable|turned off/.test(document.querySelector('#assistant-panel')?.innerText ?? '')`,
+    `/Ready|unavailable|turned off/.test(document.querySelector('#assistant-panel')?.innerText ?? '')`,
     10000,
   )
   check('assistant panel opens with a status', status)

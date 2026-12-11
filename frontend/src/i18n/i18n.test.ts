@@ -53,7 +53,7 @@ describe('dictionaries', () => {
     expect(tMs('assistant.consent.label')).toBe(
       'Benarkan pembantu menggunakan teks dokumen yang diekstrak',
     )
-    expect(tMs('assistant.simulatedWarning')).toBe('Teks dokumen ialah data OCR simulasi.')
+    expect(tMs('assistant.documentUsed')).toBe('Teks dokumen digunakan')
     expect(tMs('assistant.status.unavailable')).toBe('Pembantu AI tidak tersedia buat masa ini.')
   })
 
@@ -65,7 +65,7 @@ describe('dictionaries', () => {
   })
 
   it('says where shared document text goes, for every assistant set-up', () => {
-    for (const location of ['mock', 'platform_server', 'other_server']) {
+    for (const location of ['platform_server', 'other_server']) {
       expect(tEn(`assistant.consent.where.${location}`)).not.toContain('assistant.consent')
       expect(tMs(`assistant.consent.where.${location}`)).not.toContain('assistant.consent')
     }
@@ -144,7 +144,7 @@ describe('text from the backend', () => {
 
   it('shows the backend wording unchanged in English', () => {
     expect(goalLabel(tEn, 'en', goal)).toBe('Tables to a spreadsheet')
-    expect(backendText(tEn, 'en', 'notice.mock', 'Backend notice')).toBe('Backend notice')
+    expect(backendText(tEn, 'en', 'goals.tables.label', 'Backend label')).toBe('Backend label')
   })
 
   it('translates by id or code in Bahasa Melayu', () => {
@@ -152,9 +152,9 @@ describe('text from the backend', () => {
     expect(
       errorText(tMs, 'ms', { code: 'empty_file', message: 'The selected file is empty.' }),
     ).toBe('Fail yang dipilih kosong.')
-    expect(
-      errorText(tMs, 'ms', { code: 'ocr_service_failed', message: 'x', simulated: true }),
-    ).toMatch(/^Kegagalan simulasi/)
+    expect(errorText(tMs, 'ms', { code: 'ocr_service_failed', message: 'x' })).toBe(
+      'Perkhidmatan OCR gagal memproses dokumen ini.',
+    )
   })
 
   it('words limit errors itself, with the numbers and a local reset time', () => {
@@ -238,7 +238,6 @@ describe('text from the backend', () => {
       'invalid_ocr_response',
       'live_service_not_configured',
       'expert_options_disabled',
-      'mock_scenario_unavailable',
       'invalid_request',
       'internal_error',
       'http_error',

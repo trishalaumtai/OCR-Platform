@@ -223,11 +223,8 @@ class DocumentStore:
             (Jsonb({"service_job_id": service_job_id, "updated_at": self._stamp()}), job_id),
         )
 
-    async def complete_job(
-        self, job_id: str, *, result: dict, result_job_id: str | None, mock_scenario: str | None = None
-    ) -> bool:
-        """Store the result. Only a job still processing can complete (first writer wins).
-        ``mock_scenario``: the sample the mock client chose, if the job did not name one."""
+    async def complete_job(self, job_id: str, *, result: dict, result_job_id: str | None) -> bool:
+        """Store the result. Only a job still processing can complete (first writer wins)."""
         now = self._stamp()
         changes = {
             "status": "done",
@@ -238,10 +235,8 @@ class DocumentStore:
         }
         changed = await self._run(
             self._write,
-            "UPDATE documents SET body = body || %s || jsonb_build_object('mock_scenario', "
-            "COALESCE(NULLIF(body->'mock_scenario', 'null'::jsonb), to_jsonb(%s::text))) "
-            "WHERE id = %s AND body->>'status' = 'processing'",
-            (Jsonb(changes), mock_scenario, job_id),
+            "UPDATE documents SET body = body || %s WHERE id = %s AND body->>'status' = 'processing'",
+            (Jsonb(changes), job_id),
         )
         return changed > 0
 
