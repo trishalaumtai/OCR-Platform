@@ -15,7 +15,7 @@ import {
   processTimeoutMs,
   saveCorrections,
 } from '../services/api'
-import type { OcrCapabilities } from '../types/ocr'
+import type { OcrCapabilities, ReviewedFields } from '../types/ocr'
 import type { ElementEdits } from '../utils/edits'
 import { useAuth } from './authContext'
 import {
@@ -83,7 +83,10 @@ export function OcrSessionProvider({ children }: { children: ReactNode }) {
   )
 
   const process = useCallback(
-    async (capabilities: OcrCapabilities): Promise<ProcessOutcome> => {
+    async (
+      capabilities: OcrCapabilities,
+      { pdfPassword }: { pdfPassword?: string } = {},
+    ): Promise<ProcessOutcome> => {
       const file = latestFile.current
       // A request is already running: ignore the duplicate instead of sending it twice.
       if (!file || inFlight.current) return 'ignored'
@@ -103,6 +106,8 @@ export function OcrSessionProvider({ children }: { children: ReactNode }) {
           file,
           {
             goal: goal.id,
+            fields: settings.fields,
+            pdfPassword,
             expert: capabilities.expert_mode && hasExpertValues ? settings.expert : undefined,
           },
           {
@@ -147,6 +152,11 @@ export function OcrSessionProvider({ children }: { children: ReactNode }) {
     [cancel],
   )
 
+  const setFields = useCallback(
+    (forJob: string, fields: ReviewedFields) => dispatch({ type: 'fields', jobId: forJob, fields }),
+    [],
+  )
+
   const deleteDocument = useCallback(async (jobId: string) => {
     await deleteStoredDocument(jobId)
     dispatch({ type: 'forget', jobId })
@@ -157,7 +167,25 @@ export function OcrSessionProvider({ children }: { children: ReactNode }) {
   const saved = useRef<{ jobId: string; edits: ElementEdits } | null>(null)
   const [correctionsSync, setCorrectionsSync] = useState<CorrectionsSync>('saved')
   const saveSequence = useRef(0) // only the latest save may report its outcome
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const jobId = state.response?.job_id ?? null
+
+  /** PUTs `edits` now. Resolves once the server has them; rejects (and reports 'failed') if not. */
+  const saveNow = useCallback(async (forJob: string, edits: ElementEdits) => {
+    const sequence = ++saveSequence.current
+    const isLatest = () => sequence === saveSequence.current && saved.current?.jobId === forJob
+    try {
+      await saveCorrections(forJob, edits)
+    } catch (error) {
+      if (isLatest()) setCorrectionsSync('failed')
+      throw error
+    }
+    if (isLatest()) {
+      saved.current = { jobId: forJob, edits }
+      setCorrectionsSync('saved')
+    }
+  }, [])
+
   useEffect(() => {
     if (!jobId || !state.response) {
       saved.current = null
@@ -171,27 +199,35 @@ export function OcrSessionProvider({ children }: { children: ReactNode }) {
     setCorrectionsSync('saving')
     const edits = state.edits
     const timer = setTimeout(() => {
-      const sequence = ++saveSequence.current
-      const isLatest = () => sequence === saveSequence.current && saved.current?.jobId === jobId
-      saveCorrections(jobId, edits).then(
-        () => {
-          if (!isLatest()) return
-          saved.current = { jobId, edits }
-          setCorrectionsSync('saved')
-        },
-        () => {
-          if (isLatest()) setCorrectionsSync('failed')
-        },
-      )
+      saveTimer.current = undefined
+      saveNow(jobId, edits).catch(() => undefined)
     }, CORRECTIONS_SAVE_DELAY_MS)
-    return () => clearTimeout(timer)
-  }, [jobId, state.response, state.edits])
+    saveTimer.current = timer
+    return () => {
+      clearTimeout(timer)
+      if (saveTimer.current === timer) saveTimer.current = undefined
+    }
+  }, [jobId, state.response, state.edits, saveNow])
 
   // Closing the tab inside the save delay: send the latest corrections anyway.
   const latestEdits = useRef(state.edits)
   useEffect(() => {
     latestEdits.current = state.edits
   })
+
+  // Exports are made on the server from the saved corrections: save any pending ones right away
+  // (skipping the delay), and wait for that save. Rejects if the server could not save them.
+  const flushCorrections = useCallback(async () => {
+    const current = saved.current
+    const edits = latestEdits.current
+    if (!current) return
+    clearTimeout(saveTimer.current)
+    saveTimer.current = undefined
+    // Also re-sends while an earlier save of the same edits is still on its way: a PUT replaces
+    // the whole set, so sending it twice is harmless, and this one is known to have finished.
+    if (sameEdits(current.edits, edits)) return
+    await saveNow(current.jobId, edits)
+  }, [saveNow])
   useEffect(() => {
     const flush = () => {
       const current = saved.current
@@ -234,6 +270,8 @@ export function OcrSessionProvider({ children }: { children: ReactNode }) {
       setReviewPage,
       openDocument,
       deleteDocument,
+      flushCorrections,
+      setFields,
     }),
     [
       state,
@@ -250,6 +288,8 @@ export function OcrSessionProvider({ children }: { children: ReactNode }) {
       setReviewPage,
       openDocument,
       deleteDocument,
+      flushCorrections,
+      setFields,
     ],
   )
   return <OcrSessionContext.Provider value={value}>{children}</OcrSessionContext.Provider>

@@ -3,7 +3,7 @@
  * See ocrSessionContext.ts for the lifecycle diagram.
  */
 import { ApiError } from '../services/api'
-import type { GoalInfo, ProcessDocumentResponse } from '../types/ocr'
+import type { GoalInfo, ProcessDocumentResponse, ReviewedFields } from '../types/ocr'
 import { elementAtKey, isEditable, type ElementEdits } from '../utils/edits'
 import type { ProcessingError, ProcessingSettings, ProcessingStatus } from './ocrSessionContext'
 
@@ -38,11 +38,12 @@ export type Action =
   | { type: 'jobProgress'; status: 'queued' | 'running' }
   | { type: 'open'; file: File; response: ProcessDocumentResponse; goal: GoalInfo | null }
   | { type: 'forget'; jobId: string }
+  | { type: 'fields'; jobId: string; fields: ReviewedFields }
 
 export const INITIAL_STATE: State = {
   file: null,
   status: 'idle',
-  settings: { goal: null, expert: {} },
+  settings: { goal: null, expert: {}, fields: { category: 'general', custom_fields: [] } },
   response: null,
   responseGoal: null,
   error: null,
@@ -130,6 +131,10 @@ export function reducer(state: State, action: Action): State {
       // The document was deleted: if it is the one on screen, drop it entirely.
       if (state.response?.job_id !== action.jobId) return state
       return { ...INITIAL_STATE, settings: state.settings }
+    case 'fields':
+      // Key information lives beside the result; the OCR result itself is untouched.
+      if (state.response?.job_id !== action.jobId) return state
+      return { ...state, response: { ...state.response, fields: action.fields } }
     case 'fail':
       if (!processing) return state
       return { ...state, jobStatus: null, status: 'failed', error: action.error }

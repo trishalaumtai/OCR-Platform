@@ -23,17 +23,17 @@ The design is sound: goal-based, the browser never talks to the OCR service, the
 8. **Single process only.** Do not run several workers until job state is in the database (item 2).
 
 ## Product gaps (your goal: any document, any output)
-9. **"Tell us what you want" box.** Today four fixed goals. Free text needs a second stage: read the OCR text, then pull the named fields into JSON against a schema, validate it, and highlight the source box. The local 4B-class model (Gemma 4 E4B) is too small to trust for numbers: use a larger model and always show where each value came from.
-10. **Excel.** The goal policy lists xlsx for tables, but only CSV is built. Add real `.xlsx`.
+9. **"Tell us what you want" box.** At the time four fixed goals (now six, including *Searchable PDF* and *Extract key information*). Free text needs a second stage: read the OCR text, then pull the named fields into JSON against a schema, validate it, and highlight the source box. The local 4B-class model (Gemma 4 E4B) is too small to trust for numbers: use a larger model and always show where each value came from. *Status (11 Dec, Priority 1): partly done. "Extract key information" takes a document type and up to 20 named fields of the user's own; deterministic rules (no model) fill them from the OCR text with page, element and evidence, never inventing a value. An optional AI step, behind per-run consent, suggests values for missing fields; each suggestion is checked against the page text (marked "AI-inferred" when not found) and applied only if the user accepts it. The review page links each value to its page and highlights the element. Free-text requests beyond named fields are not built. Tested only against fake OCR and model services and unit fixtures.*
+10. **Excel.** The goal policy lists xlsx for tables, but only CSV is built. Add real `.xlsx`. *Status (11 Dec, Priority 0): done on the server with openpyxl: a Summary sheet plus one sheet per table, conservative number detection, no formula cells.*
 11. **Language.** Do not ask the user. The service wrapper now decides (Malay or official prompt), so the platform needs nothing. Later, an optional "language" hint can be passed down.
 12. **Handwriting.** Not supported yet. Show a plain warning, and use the page `quality` and `trimmed` flags to mark pages that need checking, so unreliable pages are never presented as clean.
-13. **Large exports.** Word and searchable PDF are built in the browser: fine for small files, heavy for 100 pages. Move long-document export to the backend.
+13. **Large exports.** Word and searchable PDF were built in the browser: fine for small files, heavy for 100 pages. Move long-document export to the backend. *Status (11 Dec, Priority 0): done. Every export (Word, searchable PDF, Excel, TXT, Markdown, CSV, JSON, HTML) is generated on the backend in worker threads, and several documents can be downloaded as a ZIP built in the background. Tested only against the fake OCR service and unit fixtures; the cost on real 100-page documents has not been measured.*
 
 ## Engineering
 14. Pin dependencies (ranges only today, no lock file) and add CI that runs both test suites.
 15. Add a contract test that compares the platform's schema with the service's (I did this by hand today, so it can be automated).
 16. Add request IDs, structured logs and an alert when the service is unreachable.
-17. Production settings: `APP_ENV=production` (hides advanced settings), reverse proxy with HTTPS, CORS set to the real domain only.
+17. Production settings: `APP_ENV=production` (hides advanced settings), reverse proxy with HTTPS, CORS set to the real domain only. *Status (11 Dec): `EXPERT_MODE=false` now hides both Advanced settings and the Technical details panel; the deployed server sets it.*
 
 ## Suggested split
 - **Intern:** items 6 (banner), 10, 12, 13, 14, 17, and the free-text box interface.

@@ -1,0 +1,115 @@
+{
+  "document_name": "sample-receipt.png",
+  "page_count": 1,
+  "mode_used": "auto",
+  "job_id": "mock-receipt-0001",
+  "pages": [
+    {
+      "page_number": 0,
+      "text_layer_available": false,
+      "trimmed": null,
+      "quality": "ok",
+      "elements": [
+        {
+          "type": "Title",
+          "text": "Kedai Runcit Contoh Sdn Bhd",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.05,
+            "xmax": 0.92,
+            "ymax": 0.1
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "Lot 5, Jalan Contoh 2\n50000 Kuala Lumpur, Wilayah Persekutuan Kuala Lumpur\nTel: 03-2000 5678",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.12,
+            "xmax": 0.92,
+            "ymax": 0.21
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "Receipt No: R-000123\nDate: 05/03/2024 14:32\nCashier: 01",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.23,
+            "xmax": 0.92,
+            "ymax": 0.31
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Table",
+          "text": "\\begin{tabular}{lrrr}\nItem & Qty & Price & Total \\\\\n\\hline\nRoti & 2 & 3.50 & 7.00 \\\\\nSusu 1L & 1 & 6.90 & 6.90 \\\\\nTelur (10) & 1 & 5.10 & 5.10 \\\\\n\\end{tabular}",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.33,
+            "xmax": 0.92,
+            "ymax": 0.48
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "Subtotal RM 19.00\nSST 6% RM 1.14\nTotal RM 20.14\nCash RM 50.00\nChange RM 29.86",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.5,
+            "xmax": 0.92,
+            "ymax": 0.62
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "Thank you. Please come again.",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.64,
+            "xmax": 0.92,
+            "ymax": 0.68
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        }
+      ]
+    }
+  ],
+  "parser": "mtai/member-parse",
+  "parser_version": "mock-fixture@00000000",
+  "warnings": []
+}

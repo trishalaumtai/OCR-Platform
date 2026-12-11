@@ -8,17 +8,20 @@ import {
   RotateCcw,
   Trash2,
 } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { Alert } from '../components/common/Alert'
 import { PRIMARY_BUTTON, SECONDARY_BUTTON } from '../components/common/buttonStyles'
+import { SelectBox } from '../components/exports/SelectBox'
+import { ZipExportPanel } from '../components/exports/ZipExportPanel'
 import { PageHeader } from '../components/common/PageHeader'
 import { Panel } from '../components/common/Panel'
 import { useOcrSession } from '../context/ocrSessionContext'
 import { errorText } from '../i18n/i18n'
 import { ApiError, listBatches, listDocuments, retryDocument } from '../services/api'
 import type { BatchSummary, StoredDocument } from '../types/ocr'
+import { pruneSelection } from '../utils/exportOptions'
 import { formatBytes, formatDateTime } from '../utils/format'
 
 /** While a document is waiting or processing, the list refreshes this often. */
@@ -39,6 +42,15 @@ export function DocumentsPage() {
   const [deleting, setDeleting] = useState<string | null>(null)
   const [deleteFailed, setDeleteFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
+  // Documents chosen for a ZIP export (only finished ones; others are ignored).
+  const [chosen, setChosen] = useState<Set<string>>(() => new Set())
+  const selected = useMemo(() => pruneSelection(chosen, documents ?? []), [chosen, documents])
+  const toggle = (jobId: string, on: boolean) => {
+    const next = new Set(selected)
+    if (on) next.add(jobId)
+    else next.delete(jobId)
+    setChosen(next)
+  }
 
   useEffect(() => {
     const controller = new AbortController()
@@ -156,6 +168,9 @@ export function DocumentsPage() {
           </ul>
         </Panel>
       )}
+      {documents !== null && documents.length > 0 && (
+        <ZipExportPanel documents={documents} selected={selected} onSelectedChange={setChosen} />
+      )}
       {deleteFailed && (
         <Alert variant="error" title={t('documents.deleteFailed')}>
           {t('documents.deleteFailedBody')}
@@ -183,6 +198,11 @@ export function DocumentsPage() {
                 key={document.job_id}
                 className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5"
               >
+                <SelectBox
+                  document={document}
+                  checked={selected.has(document.job_id)}
+                  onChange={(on) => toggle(document.job_id, on)}
+                />
                 <FileText className="text-brand-600 size-5 shrink-0" aria-hidden />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-semibold text-stone-800">

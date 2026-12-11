@@ -6,12 +6,14 @@ import {
   FileSearch,
   LoaderCircle,
   PencilLine,
+  ScanText,
   Trash2,
   Undo2,
 } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 import { Link, Navigate, useNavigate, useParams } from 'react-router'
+import { AiToolsPanel } from '../components/ai/AiToolsPanel'
 import { Alert } from '../components/common/Alert'
 import { PRIMARY_BUTTON, SECONDARY_BUTTON } from '../components/common/buttonStyles'
 import { PageHeader } from '../components/common/PageHeader'
@@ -19,6 +21,7 @@ import { Panel } from '../components/common/Panel'
 import { BoundingBoxOverlay } from '../components/viewer/BoundingBoxOverlay'
 import { DocumentPreview } from '../components/viewer/DocumentPreview'
 import { ExportMenu } from '../components/viewer/ExportMenu'
+import { KeyInformationView } from '../components/viewer/KeyInformationView'
 import { LEGEND } from '../components/viewer/elementStyles'
 import { PageNavigator, type PageStatus } from '../components/viewer/PageNavigator'
 import { PageResult } from '../components/viewer/PageResult'
@@ -28,15 +31,15 @@ import { TablesView } from '../components/viewer/TablesView'
 import { TextView } from '../components/viewer/TextView'
 import { WarningsList } from '../components/viewer/WarningsList'
 import { useOcrSession } from '../context/ocrSessionContext'
+import { useAiTasks, useAssistantStatus } from '../hooks/useAiTasks'
 import { useOcrCapabilities } from '../hooks/useOcrCapabilities'
 import { errorText, goalLabel } from '../i18n/i18n'
-import { ApiError } from '../services/api'
+import { ApiError, extractFields } from '../services/api'
 import type { ResultView } from '../types/ocr'
 import { applyEdits } from '../utils/edits'
+import { resultViews, viewOrDefault } from '../utils/fields'
 import { formatDateTime } from '../utils/format'
 import { pageAt, pagesNeedingAttention, sortWarnings, totalPages } from '../utils/resultPages'
-
-const VIEWS: { id: ResultView }[] = [{ id: 'document' }, { id: 'text' }, { id: 'tables' }]
 
 /**
  * The review workspace: the original document on the left, the OCR result on the right
@@ -158,9 +161,14 @@ function ReviewResult() {
     revertAllEdits,
     reviewPage: pageIndex,
     setReviewPage,
+    setFields,
   } = useOcrSession()
   const { t, i18n } = useTranslation()
   const navigate = useNavigate()
+  const assistant = useAssistantStatus()
+  const aiTasks = useAiTasks(response?.job_id ?? '')
+  const [findingFields, setFindingFields] = useState(false)
+  const [findFieldsError, setFindFieldsError] = useState<ApiError | null>(null)
   const { capabilities } = useOcrCapabilities()
   const [deleting, setDeleting] = useState(false)
   const [deleteFailed, setDeleteFailed] = useState(false)
@@ -174,6 +182,11 @@ function ReviewResult() {
   const warnings = useMemo(() => sortWarnings(result?.warnings ?? []), [result])
   const reviewed = useMemo(() => (result ? applyEdits(result, edits) : null), [result, edits])
   if (!response || !result || !reviewed) return null
+
+  // Tables only when there is a table; Key information once it has been extracted.
+  const views = resultViews(result, response.fields)
+  const activeView = viewOrDefault(view, views)
+  const jobId = response.job_id
 
   const editCount = Object.keys(edits).length
   const technicalAvailable = capabilities?.expert_mode === true
@@ -213,6 +226,32 @@ function ReviewResult() {
     setSelected((current) => (current === index ? null : index))
     setView('document')
   }
+  // A page link in Key information or an AI result: show that page (and element) in the preview,
+  // without leaving the current view.
+  const locate = (index: number, element?: number | null) => {
+    goToPage(index)
+    if (element !== null && element !== undefined) {
+      setShowBoxes(true)
+      setSelected(element)
+    }
+    document
+      .getElementById('review-original')
+      ?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }
+
+  /** "Find key information" for documents processed with another goal (rules, no AI). */
+  async function findKeyInformation() {
+    setFindingFields(true)
+    setFindFieldsError(null)
+    try {
+      setFields(jobId, await extractFields(jobId, { category: 'general', custom_fields: [] }))
+      setView('fields')
+    } catch (err) {
+      setFindFieldsError(err instanceof ApiError ? err : new ApiError(0, 'unexpected', String(err)))
+    } finally {
+      setFindingFields(false)
+    }
+  }
 
   return (
     <div className="space-y-5 p-4 sm:p-6">
@@ -230,7 +269,6 @@ function ReviewResult() {
             <ExportMenu
               response={response}
               edits={edits}
-              file={file}
               goalFormats={goal?.export_formats ?? []}
             />
             <button
@@ -311,6 +349,7 @@ function ReviewResult() {
         <div className="grid items-start gap-5 lg:grid-cols-2">
           {/* Left: the original, sticky on desktop so it stays beside the result while scrolling. */}
           <Panel
+            id="review-original"
             title={t('review.original')}
             className="flex flex-col overflow-hidden lg:sticky lg:top-4"
             actions={
@@ -371,26 +410,26 @@ function ReviewResult() {
               <div
                 role="tablist"
                 aria-label={t('review.views.label')}
-                className="flex gap-1 rounded-full border border-stone-200/70 bg-white p-1 shadow-xs"
+                className="flex max-w-full gap-1 overflow-x-auto rounded-full border border-stone-200/70 bg-white p-1 shadow-xs"
               >
-                {VIEWS.map((item, index) => (
+                {views.map((id, index) => (
                   <button
-                    key={item.id}
-                    id={`result-tab-${item.id}`}
+                    key={id}
+                    id={`result-tab-${id}`}
                     type="button"
                     role="tab"
-                    aria-selected={view === item.id}
+                    aria-selected={activeView === id}
                     aria-controls="result-view"
                     // Tabs pattern: one Tab stop for the group; arrows, Home and End switch views.
-                    tabIndex={view === item.id ? 0 : -1}
-                    onClick={() => setView(item.id)}
+                    tabIndex={activeView === id ? 0 : -1}
+                    onClick={() => setView(id)}
                     onKeyDown={(event) => {
-                      const last = VIEWS.length - 1
+                      const last = views.length - 1
                       const next =
                         event.key === 'ArrowRight'
-                          ? (index + 1) % VIEWS.length
+                          ? (index + 1) % views.length
                           : event.key === 'ArrowLeft'
-                            ? (index + last) % VIEWS.length
+                            ? (index + last) % views.length
                             : event.key === 'Home'
                               ? 0
                               : event.key === 'End'
@@ -398,19 +437,35 @@ function ReviewResult() {
                                 : null
                       if (next === null) return
                       event.preventDefault()
-                      setView(VIEWS[next].id)
-                      document.getElementById(`result-tab-${VIEWS[next].id}`)?.focus()
+                      setView(views[next])
+                      document.getElementById(`result-tab-${views[next]}`)?.focus()
                     }}
-                    className={`rounded-full px-4 py-1.5 text-sm font-semibold transition ${
-                      view === item.id
+                    className={`rounded-full px-3 py-1.5 text-sm font-semibold whitespace-nowrap transition sm:px-4 ${
+                      activeView === id
                         ? 'from-brand-300 to-brand-500 shadow-brand-500/25 text-brand-950 bg-linear-to-r shadow-md'
                         : 'hover:bg-brand-50 text-stone-600 hover:text-stone-800'
                     }`}
                   >
-                    {t(`review.views.${item.id}`)}
+                    {t(`review.views.${id}`)}
                   </button>
                 ))}
               </div>
+              {!response.fields && (
+                <button
+                  type="button"
+                  onClick={() => void findKeyInformation()}
+                  disabled={findingFields}
+                  aria-busy={findingFields}
+                  className={`${SECONDARY_BUTTON} px-3 py-1 text-xs`}
+                >
+                  {findingFields ? (
+                    <LoaderCircle className="size-3.5 animate-spin" aria-hidden />
+                  ) : (
+                    <ScanText className="size-3.5" aria-hidden />
+                  )}
+                  {t('review.findKeyInfo')}
+                </button>
+              )}
               {technicalAvailable && (
                 <label className="flex items-center gap-2 text-xs text-stone-600">
                   <input
@@ -424,6 +479,12 @@ function ReviewResult() {
               )}
             </div>
 
+            {findFieldsError && (
+              <Alert variant="error" title={t('keyInfo.extractFailed')}>
+                {errorText(t, i18n.language, findFieldsError)}
+              </Alert>
+            )}
+
             {detailsOn && (
               <Panel title={t('review.technicalDetails')}>
                 <ResultSummary response={response} />
@@ -436,8 +497,8 @@ function ReviewResult() {
               </Panel>
             )}
 
-            <div role="tabpanel" id="result-view" aria-labelledby={`result-tab-${view}`}>
-              {view === 'document' && (
+            <div role="tabpanel" id="result-view" aria-labelledby={`result-tab-${activeView}`}>
+              {activeView === 'document' && (
                 <>
                   <PageNavigator
                     pageIndex={pageIndex}
@@ -463,13 +524,36 @@ function ReviewResult() {
                   />
                 </>
               )}
-              {view === 'text' && <TextView result={reviewed} correctionCount={editCount} />}
-              {view === 'tables' && (
-                <TablesView result={reviewed} uploadedName={response.uploaded_file.filename} />
+              {activeView === 'text' && <TextView result={reviewed} correctionCount={editCount} />}
+              {activeView === 'tables' && <TablesView result={reviewed} jobId={jobId} />}
+              {activeView === 'fields' && response.fields && (
+                <KeyInformationView
+                  jobId={jobId}
+                  fields={response.fields}
+                  onFields={(fields) => setFields(jobId, fields)}
+                  onLocate={locate}
+                  pageCount={pageCount}
+                  assistant={assistant}
+                  aiTasks={aiTasks}
+                />
               )}
             </div>
           </div>
         </div>
+      )}
+
+      {/* AI document tools: apart from the OCR result, and from the chat assistant. */}
+      {result.pages.length > 0 && (
+        <AiToolsPanel
+          documentName={response.uploaded_file.filename}
+          reviewed={reviewed}
+          pageCount={pageCount}
+          currentPage={pageIndex}
+          assistant={assistant}
+          aiTasks={aiTasks}
+          editElement={editElement}
+          onLocate={locate}
+        />
       )}
     </div>
   )

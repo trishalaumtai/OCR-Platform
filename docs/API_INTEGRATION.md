@@ -152,8 +152,28 @@ header: `{"error": {"code", "message", "details"?}}`.
 | 422 | `batch_limit_exceeded` | batch create, `POST /api/ocr/process` with `batch_id` | `details`: `limit`, `unit` (`documents`/`MB`/`pages`), `current`, `kind` (`batch_files`/`batch_size`/`batch_pages`) |
 | 429 | `assistant_rate_limited` | `POST /api/assistant/chat` | Too many assistant messages in the last minute |
 | 422 | `page_count_unknown` | `POST /api/ocr/process` | The server could not count the pages (damaged/encrypted PDF, TIFF without images, over 10,000 pages) |
+| 422 | `goal_unavailable` | `POST /api/ocr/process`, `POST /api/ocr/batches` | A goal that is listed but not available yet (none at the moment); `details`: `goal`, `reason` |
+| 429 | `rate_limited` | `GET /api/ocr/jobs/{id}/export` | More than `EXPORT_RATE_LIMIT_PER_MINUTE` single downloads in the last minute (`details`: `limit`, `window_seconds`) |
+| 429 | `export_limit` | `POST /api/ocr/exports` | `EXPORT_MAX_ACTIVE_PER_USER` ZIP exports already queued or running (`details`: `limit`, `active`); `Retry-After: 10` |
+| 422 | `export_unavailable` | `GET /api/ocr/jobs/{id}/export` | This document cannot be exported in this format; `details`: `format`, `reason` (see "Exports" below) |
+| 422 | `invalid_export_format` | export routes | Unknown format (`details.allowed`) |
+| 422 | `export_too_many_documents` / `export_empty` | `POST /api/ocr/exports` | More than `EXPORT_MAX_DOCUMENTS` documents (`details`: `limit`, `requested`) / no documents (e.g. an empty batch) |
+| 404 | `export_not_found` | `/api/ocr/exports/{id}...` | Unknown, expired, deleted or someone else's export (or its file is gone) |
+| 409 | `export_not_ready` | `GET /api/ocr/exports/{id}/download` | Still queued or running, or it failed (`details.status`) |
+| 409 | `job_not_done` | `POST /api/ocr/jobs/{id}/fields/extract` (and exports) | The document has not finished processing |
+| 409 | `fields_not_extracted` | `PUT /api/ocr/jobs/{id}/fields/corrections` | No key information was extracted from this document yet (run `fields/extract` first) |
+| 429 | `rate_limited` | `POST /api/ocr/jobs/{id}/fields/extract` | Shares the `EXPORT_RATE_LIMIT_PER_MINUTE` budget with single downloads |
+| 422 | `pdf_password_required` | `POST /api/ocr/process` | The PDF needs a password to open and none was sent (`pdf_password`) |
+| 422 | `pdf_password_incorrect` | `POST /api/ocr/process` | The `pdf_password` sent does not open the PDF |
+| 422 | `consent_required` | `POST /api/ocr/jobs/{id}/ai` | `consent` was not literally `true` (checked before anything else) |
+| 422 | `document_too_long` | `POST /api/ocr/jobs/{id}/ai` | Summary, translation or review of a document over `AI_MAX_DOCUMENT_CHARS` (`details`: `limit`, `chars`); the text is never cut silently |
+| 429 | `ai_limit` | `POST /api/ocr/jobs/{id}/ai` | `AI_MAX_ACTIVE_PER_USER` AI tasks already queued or running (`details`: `limit`, `active`); `Retry-After: 10` |
+| 409 | `fields_not_extracted` | `POST /api/ocr/jobs/{id}/ai` (`fields` tool) | No key information to complete |
+| 404 | `ai_task_not_found` | `/api/ocr/jobs/{id}/ai/{task_id}...` | Unknown, deleted or expired AI task, someone else's, or an unknown suggestion id |
+| 503 | `assistant_disabled` | `POST /api/ocr/jobs/{id}/ai` | `LLM_ENABLED=false` |
 
-Every `429` has `details.retry_after_seconds` equal to `Retry-After`.
+Every `429` has `details.retry_after_seconds` equal to `Retry-After`. CORS exposes `Retry-After` and
+`Content-Disposition` to the allowed origins, so the page can read them (export file names).
 
 ### `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`
 
@@ -181,8 +201,9 @@ unavailable** for `degraded`) whenever it is not `ready`.
 
 ### `GET /api/ocr/options`
 
-Supported extensions, `max_upload_mb`, the `goals` (id, label, description, `result_view`,
-`export_formats`, and the goal's `describe_pictures`/`include_crops`) and `default_goal`, `expert_mode`,
+Supported extensions, `max_upload_mb`, the `goals` in upload-page order (id, label, description,
+`result_view`, `export_formats` (recommended first), the goal's `describe_pictures`/`include_crops`,
+`available` and `unavailable_reason`) and `default_goal`, `expert_mode`,
 the allowed `modes` and `engines` (empty unless Advanced settings are enabled), `processing_timeout_seconds` (the backend's
 `OCR_REQUEST_TIMEOUT`; the browser waits this plus 30 s) and `retention_hours` (`RETENTION_HOURS`,
 shown in the privacy notice), and the limits `max_pages_per_document`, `max_image_megapixels`,
@@ -199,8 +220,10 @@ Every `/api` answer carries `Cache-Control: no-store` (the original file and pic
 | Field | Default | Notes |
 |---|---|---|
 | `document` | required | One file, same formats as the service |
-| `goal` | `editable_copy` | `editable_copy`, `text_only`, `tables`, `accessible`. The platform turns it into service options (table below) |
+| `goal` | `editable_copy` | `editable_copy`, `text_only`, `searchable_pdf`, `tables`, `key_information` (see "Key information" below), `accessible`. The platform turns the goal into service options (table below) |
 | `batch_id` | — | Adds the document to a batch made with `POST /api/ocr/batches`. The batch's goal is used; the batch limits are checked in the same transaction |
+| `field_category`, `custom_field` (repeated) | `general`, none | `key_information` only: see "Key information" below |
+| `pdf_password` | — | Only for a PDF that needs a password to open (≤ 1024 characters). The backend unlocks it in memory (`services/pdf_unlock.py`), then stores and sends the **unlocked copy**; the password is never stored, logged or sent to the OCR service or the model. Ignored for files that are not encrypted or are protected only against editing (they open with an empty password). Missing → `422 pdf_password_required`; wrong → `422 pdf_password_incorrect` (the password is never echoed). The OCR service has no password parameter |
 | `mode`, `engine`, `describe_pictures`, `include_crops` | — | **Advanced settings.** Accepted when enabled (`APP_ENV=development` by default, or `EXPERT_MODE=true`); otherwise `422 expert_options_disabled`. Override the goal's choice. Values exactly as the service's: `mode` ∈ `auto`, `force_ocr`, `text_layer`; `engine` ∈ `auto`, `nemotron-parse`, `nemoretriever-ocr` |
 
 Optional header `Idempotency-Key` (8–100 of `A–Z a–z 0–9 _ -`): a repeat from the same user with
@@ -228,21 +251,29 @@ follows those jobs) and `webhook_url`.
 | Pages | ≤ `MAX_PAGES_PER_DOCUMENT` (50) | `422 too_many_pages` |
 | Image size | ≤ `MAX_IMAGE_MEGAPIXELS` (90 million pixels), read from the header with Pillow without decoding | `422 image_too_large` |
 
-What is **not** checked: whether the document actually decodes (a password-protected or truncated PDF
-can pass). The OCR service decodes it and answers `422` (mapped to `ocr_service_rejected_document`).
-The frontend preview warns about password-protected and damaged PDFs before upload.
+After these checks, a PDF that needs a password is unlocked with `pdf_password` (or refused with
+`pdf_password_required` / `pdf_password_incorrect`), before the pages are counted.
+
+What is **not** checked: whether the document actually decodes (a truncated PDF can pass). The OCR
+service decodes it and answers `422` (mapped to `ocr_service_rejected_document`). The frontend preview
+warns about damaged PDFs before upload, and asks for the password of a protected PDF (checked with
+PDF.js) before **Process** is enabled.
 
 The frontend repeats the extension, empty, size and magic-byte checks for instant feedback
 (`frontend/src/utils/fileValidation.ts`); the backend never relies on them.
 
 How a goal becomes service options (`backend/app/services/processing_policy.py`):
 
-| Goal | `describe_pictures` | `include_crops` | `mode` / `engine` |
-|---|---|---|---|
-| `editable_copy` | false | true | not sent: the service's configured defaults apply |
-| `text_only` | false | false | not sent |
-| `tables` | false | false | not sent |
-| `accessible` | true | true | not sent |
+| Goal (label) | `describe_pictures` | `include_crops` | `mode` / `engine` | `export_formats` |
+|---|---|---|---|---|
+| `editable_copy` (Editable document) | false | true | not sent: the service's configured defaults apply | docx, md, html, json |
+| `text_only` (Just the text) | false | false | not sent | txt, md, docx |
+| `searchable_pdf` (Searchable PDF) | false | false | not sent | pdf |
+| `tables` (Tables to a spreadsheet) | false | false | not sent | xlsx, csv, json |
+| `key_information` (Extract key information) | false | false | not sent | xlsx, csv, json (`result_view: "fields"`) |
+| `accessible` (Screen-reader friendly) | true | true | not sent | html, docx |
+
+No goal adds a new OCR service parameter: the service has none for searchable PDFs or key information.
 
 **Always `202`** (since the batch work): the job is stored as `queued` before any processing, and
 the answer is `ProcessingJobResponse`
@@ -291,7 +322,10 @@ Client-side errors (no HTTP status from the backend): `network_error` (backend u
 service job.
 
 Every result (`200` or finished job) now also has `job_id` (the platform's id for the stored
-document), `corrections` (saved corrections, `{}` at first) and `expires_at` (ISO 8601, UTC).
+document), `corrections` (saved corrections, `{}` at first), `expires_at` (ISO 8601, UTC) and
+`exports`: all eight formats in the order docx, pdf, xlsx, txt, md, csv, json, html, each
+`{"format", "available", "reason"}` (see "Exports" below), and `fields`: the key information with the
+user's field corrections applied, or `null` when none was extracted (see "Key information" below).
 
 ### `GET /api/ocr/jobs`
 
@@ -324,10 +358,34 @@ Body `{"corrections": {"<page>:<element>": "text", ...}}` (zero-based indexes, a
 lengths; `404 job_not_found` if the job is not finished, not yours, deleted or expired. The OCR result
 itself is never changed.
 
+### Key information (`backend/app/routes/fields.py`, rules in `backend/app/services/fields/`)
+
+The `key_information` goal (`result_view: "fields"`) takes upload form fields `field_category`
+(`general` default, `invoice`, `receipt`, `purchase_order`, `financial`, `application_form`,
+`government_form`, `custom`) and a repeated `custom_field` (0-20 names, 1-60 characters, duplicates
+ignored); a batch takes `field_category` / `custom_fields` in `POST /api/ocr/batches` and its documents
+use those. Other goals ignore them. Invalid values: `422 invalid_request`. When the job finishes, the
+deterministic rules run (no model) and `ProcessDocumentResponse.fields` holds the result with the
+user's corrections applied (`null` when never extracted).
+
+- `POST /api/ocr/jobs/{job_id}/fields/extract` body `{"category", "custom_fields"}`: any goal, runs the
+  rules again (on the corrected text) -> `200 ReviewedFields`; keeps field corrections whose key still
+  exists. `404 job_not_found`, `409 job_not_done`, `422 invalid_request`, `429 rate_limited`.
+- `PUT /api/ocr/jobs/{job_id}/fields/corrections` body `{"corrections": {"<key>": {"values": [...]},
+  "line_items": {"rows": [...]}}}` replaces the whole map -> `200 ReviewedFields`. `values: []` = "not
+  in the document". Value `source` is `user`, `ai` or `ai_inferred`. `422 invalid_request` for unknown
+  keys or invalid values, `409 fields_not_extracted`, `404 job_not_found`.
+
+Values are document text with `page`/`element` (0-based) and `evidence`; `normalized` is an ISO date,
+a plain decimal or a cleaned reference only when certain (an ambiguous date such as 03/04/2024 stays
+`null`). Missing fields have `status: "missing"` and no values. Stored in the job (`field_request`,
+`fields`, `field_corrections`) and deleted with it.
+
 ### `DELETE /api/ocr/jobs/{job_id}`
 
-Deletes the job document (result and corrections) and the stored file at once:
-`200 {"status": "deleted", "job_id"}`. `404 job_not_found` if it does not exist or is not yours.
+Deletes the job document (result, corrections and key information), the stored file, every ZIP
+export that contains it and its AI tool tasks, at once: `200 {"status": "deleted", "job_id"}`. `404 job_not_found` if it does not
+exist or is not yours.
 
 ### `POST /api/ocr/jobs/{job_id}/retry`
 
@@ -346,18 +404,131 @@ retry, delete) with a `batch_id`.
 
 | Method and path | Answer |
 |---|---|
-| `POST /api/ocr/batches` | Body `{"goal", "planned_documents"}` → `201 BatchSummary`. More than `MAX_FILES_PER_BATCH` planned → `422 batch_limit_exceeded` |
+| `POST /api/ocr/batches` | Body `{"goal", "planned_documents", "field_category"?, "custom_fields"?}` (the last two for `key_information` only) → `201 BatchSummary`. More than `MAX_FILES_PER_BATCH` planned → `422 batch_limit_exceeded` |
 | `POST /api/ocr/process` with form field `batch_id` | Adds one document (as above). Limits are checked against what the batch already holds |
 | `POST /api/ocr/batches/{id}/uploads-finished` | The browser has sent everything it will send (some files may have been refused) → `BatchSummary` |
 | `GET /api/ocr/batches` | My batches, newest first → `[BatchSummary]` |
 | `GET /api/ocr/batches/{id}` | `BatchDetail` = `BatchSummary` + `items` (`StoredDocument[]`, no results). Cheap enough to poll every 2 s |
-| `DELETE /api/ocr/batches/{id}` | Deletes the batch and every document (queued ones get their pages back) → `{"status": "deleted", "job_id": "<batch id>"}` |
+| `DELETE /api/ocr/batches/{id}` | Deletes the batch, every document (queued ones get their pages back), every ZIP export containing one of them and their AI tool tasks → `{"status": "deleted", "job_id": "<batch id>"}` |
 
 `BatchSummary`: `{batch_id, goal, planned_documents, documents, pages, size_bytes,
 counts: {queued, processing, done, failed}, finished, created_at, expires_at}`.
 `finished` is true when done + failed reaches `planned_documents` (or the documents really uploaded,
 after `uploads-finished`). Unknown, deleted, expired or someone else's batch → `404 batch_not_found`.
 A batch expires with its documents (`RETENTION_HOURS` after its last upload).
+
+### Exports (`backend/app/routes/exports.py`)
+
+Every export file is generated on the server (`backend/app/services/exports/`) from the stored
+result with the saved corrections applied; the browser only downloads it. All routes need sign-in
+and see only the caller's documents and exports (anything else is `404`).
+
+**One document:** `GET /api/ocr/jobs/{job_id}/export?format=<fmt>[&table=N][&language=en|ms]`
+
+| Parameter | Notes |
+|---|---|
+| `format` | `docx`, `pdf`, `xlsx`, `txt`, `md`, `csv`, `json` or `html` (otherwise `422 invalid_export_format`) |
+| `table` | CSV only (1-based, numbered like the review page): just that table. Without it, a document **with key information** gets the key-information CSV (`<name>-ocr-key-information.csv`: field, value, normalised, source, page (1-based), evidence), or with line items a ZIP of `key-information.csv` and `line-items.csv` (`<name>-ocr-key-information.zip`); otherwise a document with several readable tables gets a ZIP of one CSV per table (`<name>-ocr-tables.zip`). `table` with another format → `422 invalid_request` |
+| `language` | `en` (default) or `ms`: the language of the labels written inside the file ("Page 1", "Table 1", sheet names, image labels). The frontend sends the interface language. Document text is never translated |
+
+`200` with the file as an attachment (`Content-Disposition` with an RFC 5987 `filename*`, e.g.
+`invoice-ocr.xlsx`; `Cache-Control: no-store`). Errors: `404 job_not_found`, `409 job_not_done`,
+`422 export_unavailable` (`details`: `format`, `reason`), `422 invalid_export_format`,
+`429 rate_limited`. At most `EXPORT_SINGLE_CONCURRENCY` files are generated at once; other requests wait.
+
+When key information was extracted it is included, with the field corrections applied: JSON
+`fields`; Excel "Key information" (Field, Value, Normalised, Source, Page, Evidence; one row per value,
+a missing field as one row with source "Not found") and "Line items" sheets right after Summary;
+HTML, Word and Markdown a "Key information" section before the content. Source labels are
+translated (`language`). HTML and Word also carry a screen-reader-oriented structure (see
+ARCHITECTURE.md §5.7); no accessibility standard conformance is claimed.
+
+**Availability reasons** (in `ProcessDocumentResponse.exports` and in `export_unavailable`):
+
+| `reason` | Meaning |
+|---|---|
+| `no_tables` | xlsx/csv: the document has no table and no key information (csv: no table that reads as a grid; also for `table=N` that is not a grid) |
+| `no_text` | Nothing recognised to export in this format |
+| `no_positions` | pdf: no element has a usable box |
+| `original_missing` | pdf: the original upload is no longer stored |
+| `unsupported_source` | pdf: the source cannot be rebuilt (unreadable file, or an encrypted PDF that does not open with an empty password; PDFs unlocked with `pdf_password` are stored unlocked, so this applies only to files stored before that) |
+| `table_not_found` | csv: `table` is beyond the document's tables |
+| `no_images` | ZIP `images` format: the document has no picture crops |
+
+Searchable PDF sources: PDF, PNG, JPEG, BMP, WebP and TIFF (multi-page TIFF included). Text is placed
+per block (the service gives one box per block, not per word); the font covers Latin-1, Malay,
+common symbols and readable maths, not CJK, Arabic or Tamil; JPEG EXIF orientation is not applied.
+
+**Several documents as one ZIP (background):**
+
+| Method and path | Answer |
+|---|---|
+| `POST /api/ocr/exports` | Body `{"format", "job_ids"?: [...], "batch_id"?, "language"?: "en"\|"ms"}`, exactly one of `job_ids` (1..`EXPORT_MAX_DOCUMENTS`) and `batch_id` (all its documents). `format`: the eight above or `images` (picture crops + `descriptions.txt`) → `202 ExportJob`. Errors: `422 invalid_export_format`, `422 invalid_request` (both or neither of job_ids/batch_id), `422 export_empty`, `422 export_too_many_documents`, `404 job_not_found` / `batch_not_found` (never says which document), `429 export_limit` |
+| `GET /api/ocr/exports[?batch_id=...]` | My live exports, newest first → `[ExportJob]` |
+| `GET /api/ocr/exports/{id}` | One `ExportJob` (poll for progress) |
+| `GET /api/ocr/exports/{id}/download` | The ZIP (`OCR_Batch_Results.zip`) once `status` is `done`; otherwise `409 export_not_ready` |
+| `DELETE /api/ocr/exports/{id}` | Deletes the export and its file now → `{"status": "deleted", "export_id"}`. One still being built stops at its next document |
+
+`ExportJob`: `{export_id, status: queued|running|done|failed, format, batch_id|null, total, completed,
+failed, skipped, created_at, expires_at, download_url|null, error_code|null}`. Progress is the number
+of documents handled so far, never a guessed percentage. Selected documents that all belong to one
+batch make the export belong to that batch, so the batch page finds it again.
+
+ZIP layout: `OCR_Batch_Results/<unique safe name>.<ext>` per exported document (CSV:
+`<name>-key-information.csv` and `<name>-line-items.csv` when key information was extracted, then
+`<name>-table-N.csv` per readable table; images: `<name>-images/...`) and `OCR_Batch_Results/batch_summary.json`
+`{export_id, batch_id, format, submitted, exported, failed, skipped, items: [{job_id, file|null,
+status: exported|failed|skipped, reason|null}]}`. Only finished documents are exported; others are
+`skipped` (`not_found`, `not_done`, `export_unavailable:<reason>`); one failure (`export_failed`)
+never stops the rest. An export's `expires_at` is the earliest `expires_at` of its documents, and
+deleting any of its documents deletes it.
+
+### AI document tools (`backend/app/routes/ai_tools.py`, `backend/app/services/ai_tools/`)
+
+Background tasks that send a finished document's **reviewed** text (the user's corrections applied)
+to the configured model server (`LLM_*`, Ollama). Never the original file. All routes need sign-in
+and see only the caller's documents (`404 job_not_found` / `ai_task_not_found` otherwise).
+
+| Method and path | Answer |
+|---|---|
+| `POST /api/ocr/jobs/{job_id}/ai` | Body `{"tool", "consent": true, "language": "en"\|"ms", "params": {...}}` (unknown fields rejected) → `202 AiTask` |
+| `GET /api/ocr/jobs/{job_id}/ai` | This document's tasks, newest first → `[AiTask]` |
+| `GET /api/ocr/jobs/{job_id}/ai/{task_id}` | One task (poll while `queued`/`running`) |
+| `DELETE /api/ocr/jobs/{job_id}/ai/{task_id}` | Deletes it (a running task stops) → `{"status": "deleted", "task_id"}` |
+| `POST /api/ocr/jobs/{job_id}/ai/{task_id}/suggestions/{s<n>}` | Body `{"status": "accepted"\|"rejected"}` → `AiTask`. Only records the decision for a finished `review` or `fields` task (else `422 invalid_request`); applying it is a separate, undoable correction made by the browser |
+
+| `tool` | `params` | `result` |
+|---|---|---|
+| `summary` | `{"length": "short"\|"detailed"}` | `{overview, key_points: [{text, pages}], important_dates, action_items, pages_covered}`; long documents are summarised in chunks and combined |
+| `translation` | `{"target": "en"\|"ms", "source": "auto"\|"en"\|"ms"}` | `{source_language, target, pages: [{page, text}]}`, page by page, headings kept. Same source and target (or an auto-detected source equal to the target) → `422 invalid_request` |
+| `question` | `{"question"}` (1–1000 chars) | `{answer, found, citations: [{page, excerpt, verified}]}` over the most relevant pages only |
+| `find` | `{"request"}` (1–500 chars) | `{items: [{label, value, page, excerpt, verified}], found}` |
+| `review` | `{"pages": [0-based] \| null}` | `{suggestions: [{id, page, element, original, suggestion, reason, status}]}` (OCR mistakes: spelling, character, broken_word, spacing, paragraph, inconsistency; tables, pictures and formulas are not reviewed) |
+| `fields` | `{}` (needs extracted key information, else `409 fields_not_extracted`) | `{suggestions: [{id, key, value, page, evidence, verified, status}]}` for missing and custom fields |
+
+`AiTask`: `{id, job_id, tool, status: queued|running|done|failed, language, params, created_at,
+updated_at, started_at, finished_at, expires_at, progress: {done, total}, result|null,
+error_code|null, model|null, pages_used: [0-based]}` (no owner). Pages are 0-based in results.
+
+- **Consent** is checked first: `consent` must be literally `true`, else `422 consent_required`. Then
+  `503 assistant_disabled` (no model configured), `422 invalid_request` (params), the assistant rate
+  limit (`429 assistant_rate_limited`), ownership (`404`), `409 job_not_done`, length
+  (`422 document_too_long` for summary, translation and review over `AI_MAX_DOCUMENT_CHARS`; never cut
+  silently) and the active-task cap (`429 ai_limit`, `AI_MAX_ACTIVE_PER_USER`, `Retry-After: 10`).
+- Each model request carries at most `AI_CHUNK_CHARS` of text (whole pages where possible).
+  `question` and `find` send only the most relevant pages (term overlap, English and Malay stop
+  words removed; `find` reads every chunk of a short document) and report them in `pages_used`.
+- Replies are requested as JSON (Ollama `format` with a schema), validated, retried once if
+  invalid, then the task fails with `assistant_invalid_response`. Other failures:
+  `assistant_timeout`, `assistant_unreachable`, `assistant_model_missing`, or `interrupted` (stopped
+  by two restarts).
+- Citations, excerpts and evidence get `verified: true` only when the quoted text is found
+  (whitespace and case normalised) on that page. Review suggestions are kept only when `original`
+  occurs in that element's current text and differs from the suggestion.
+- The document text sits between the untrusted-document delimiters of `services/llm/prompt.py`
+  (copies inside the document are neutralised), with the task instruction last.
+- Tasks expire with their document, are deleted with it (job or batch DELETE, expiry sweep) and are
+  requeued after a restart.
 
 ### `GET /api/ocr/media/{job_id}/{filename}`
 
@@ -446,6 +617,10 @@ file name (lower-cased, `-` and spaces read as `_`, first match wins):
 | `picture` | `pictures.json` | Pictures with descriptions, crop URLs, a failed caption + warning |
 | `formula` | `formula.json` | LaTeX formulas |
 | `table` | `table.json` | Caption + LaTeX `tabular` |
+| `injection` | `injection.json` | Normal text plus a line that tries to instruct the AI model (prompt-injection test) |
+| `receipt` | `receipt.json` | A receipt for key information |
+| `application_form` | `application_form.json` | An application form for key information |
+| `invoice` | `invoice.json` | An invoice with line items (matched after `table`, so `invoice-table.pdf` still picks the table) |
 | `empty` | `empty.json` | `empty` page and a fragmented text-layer page |
 | `fail` | `failure.json` | Service `502` with a `detail` message |
 | *(none)* | `standard_text.json` | Title, headers, text, remapped `List-item`/`Page-footer` |
@@ -457,6 +632,10 @@ file name (lower-cased, `-` and spaces read as `_`, first match wins):
   caption-failure warnings are dropped; without crops, `image_url` is `null`. `mode` and `engine` are
   not simulated. Its `/media/...` answers a small generated PNG.
 - `--ocr-delay` (default 0.8 s) makes the loading state visible.
+- The fake Ollama answers structured requests (the AI document tools, `format` = JSON schema) with
+  deterministic, schema-valid JSON chosen by the `TOOL: <name>` line of the system prompt, quoting
+  real lines of the document so citations and evidence verify (`tests/fakes/fake_tools.py`). Tests can
+  queue raw (e.g. invalid) replies. It is not a model: it says nothing about real answer quality.
 - None of this is reachable from the application code: `app/` has no fixtures and no fallback.
 
 ---
@@ -507,16 +686,23 @@ still present in a `.env`.
 
 ### What review, correction and export expect from a live result
 
-Nothing new on the wire: Day 5 features run in the browser on the `OcrResult` the backend already
-returns (contract v2.3, unchanged). They rely on:
+Nothing new on the service side: review and correction run in the browser, and every export is
+generated by the backend (`services/exports/`), all from the `OcrResult` the service already returns
+(contract v2.3, unchanged; no new service parameters). They rely on:
 
 - `pages[].page_number` (zero-based) and the order of `elements` on a page: corrections are keyed by
   `page_number:element index`, so the result must not be re-ordered after it is shown (it is not).
-- `Table.text` as a LaTeX `tabular`: simple tables become editable grids and CSV; tables with
-  `\multicolumn`/`\multirow` stay as source (still correctable as text, kept in Markdown/JSON, not in CSV).
-- `Formula.text` as LaTeX (corrected as source; exported as `$$...$$` in Markdown).
-- The JSON export's `result` keeps the contract shape, so a later backend DOCX/XLSX export can accept it
-  as input unchanged.
+  The exporter applies the saved corrections with the same keys.
+- `Table.text` as a LaTeX `tabular`: simple tables become editable grids, CSV and Excel sheets; merged
+  cells (`\multicolumn`/`\multirow`) are merged in Word, Excel and HTML, kept in the first cell in
+  CSV, and written as LaTeX source in Markdown. Tables that cannot be read as a grid stay as source.
+- `Formula.text` as LaTeX (corrected as source; exported as `$$...$$` in Markdown, readable text elsewhere).
+- `bbox` per element (block level): the searchable PDF places each block's text in its box. The
+  service has no word or line geometry, page size or rotation, so selection is approximate.
+- `image_url` crops: fetched by the backend with the service key for Word, HTML and the ZIP `images`
+  format; a crop that cannot be fetched is left out and marked as unavailable.
+- Exports have been tested only against the fake OCR service and unit fixtures; **no recorded check
+  against live OCR results yet**.
 
 ### AI assistant (independent of the OCR service)
 
@@ -527,8 +713,44 @@ Do not expose Ollama's port to browsers.
 
 ### Day 5 changes that affect going live
 
-- None on the backend or the API. Correction and TXT/Markdown/CSV/JSON export are client-side.
+- None on the backend or the API at the time: correction ran in the browser, and the Day 5 exports
+  were built there too (they have since moved to the server; see "Priority 0 changes" below).
 - Technical details (raw JSON) on the review page now follows expert mode like Advanced settings.
+
+### Priority 0 changes that affect going live
+
+- All exports are generated on the server: new routes in `routes/exports.py`, new Python dependencies
+  python-docx, openpyxl and reportlab (`pip install -r requirements.txt` again). The frontend no longer
+  ships the `docx` and `pdf-lib` packages.
+- Background ZIP exports write to `DATA_DIR/exports/` (needs disk space beside `DATA_DIR/files/`), and
+  a new `exports` table is created at startup. Settings: `EXPORT_MAX_DOCUMENTS`, `EXPORT_CONCURRENCY`,
+  `EXPORT_MAX_ACTIVE_PER_USER`, `EXPORT_RATE_LIMIT_PER_MINUTE`, `EXPORT_SINGLE_CONCURRENCY`
+  (`backend/.env.example`).
+- Export generation is CPU work on the backend host (in worker threads, capped by the settings
+  above); its cost on real documents has not been measured.
+- Goals: `searchable_pdf` added, `key_information` listed but refused (`422 goal_unavailable`) at the
+  time (available since Priority 1); labels renamed (ids unchanged, so stored documents stay valid).
+  No new OCR service parameters.
+- CORS now exposes `Content-Disposition` and `Retry-After`; a reverse proxy in front of the backend
+  must not strip them.
+
+### Priority 1 changes that affect going live
+
+- **Still no new OCR service parameters.** Key information is found by platform rules on the result
+  the service already returns; password-protected PDFs are unlocked by the platform (the service has
+  no password option), so the service only ever receives unlocked PDFs.
+- New dependency `cryptography` (lets pypdf open AES-encrypted PDFs); `pip install -r
+  requirements.txt` again.
+- A new `ai_tasks` table is created at startup. New settings `AI_MAX_ACTIVE_PER_USER`,
+  `AI_MAX_DOCUMENT_CHARS`, `AI_CHUNK_CHARS`, `AI_CONCURRENCY`, `AI_WORKER_ENABLED`
+  (`backend/.env.example`). The AI document tools need `LLM_ENABLED=true` and a model that supports
+  Ollama structured outputs (`format`); they send far more document text per request than the chat
+  assistant, so each request may need a longer `LLM_TIMEOUT_SECONDS`.
+- `EXPERT_MODE=false` on a client-facing server hides both Advanced settings and the Technical
+  details panel.
+- Everything above was tested only against the fake OCR service, the fake model server and unit
+  fixtures; there is **no recorded check against the live OCR service or the live model yet**, and
+  the quality of the rules and the AI tools on real documents has not been measured.
 
 ### Live client status
 

@@ -81,14 +81,46 @@ export interface OcrResult {
 // ── 2. Platform API ─────────────────────────────────────────────────────────
 
 /** What the client wants from the document. The backend turns it into OCR settings. */
-export type ExtractionGoal = 'editable_copy' | 'text_only' | 'tables' | 'accessible'
-export type ResultView = 'document' | 'text' | 'tables'
+export type ExtractionGoal =
+  'editable_copy' | 'text_only' | 'searchable_pdf' | 'tables' | 'key_information' | 'accessible'
+export type ResultView = 'document' | 'text' | 'tables' | 'fields'
 /**
- * A goal's preferred formats, best first. txt, md, csv and json are exported in the browser
- * (utils/exportResult.ts); docx and xlsx are planned. The review page marks the first supported
- * one as "Recommended".
+ * A file the server can make from a finished document (GET /api/ocr/jobs/{job_id}/export). Every
+ * export is generated on the server from the result plus the saved corrections. A goal lists its
+ * preferred formats best first; the review page marks the first available one as "Recommended".
  */
-export type ExportFormat = 'docx' | 'txt' | 'xlsx' | 'csv' | 'md' | 'json'
+export type ExportFormat = 'docx' | 'pdf' | 'xlsx' | 'txt' | 'md' | 'csv' | 'json' | 'html'
+/** Every export format, in the order the server lists them. */
+export const EXPORT_FORMATS: readonly ExportFormat[] = [
+  'docx',
+  'pdf',
+  'xlsx',
+  'txt',
+  'md',
+  'csv',
+  'json',
+  'html',
+]
+/** Formats of a multi-document ZIP: every export format, plus the picture crops ("images"). */
+export type BatchExportFormat = ExportFormat | 'images'
+
+/** Why the server cannot make a format for a document. A newer server may add codes. */
+export type ExportUnavailableReason =
+  | 'no_tables'
+  | 'no_text'
+  | 'no_positions'
+  | 'original_missing'
+  | 'unsupported_source'
+  | 'table_not_found'
+  | 'no_images'
+
+/** One entry of ProcessDocumentResponse.exports. */
+export interface ExportAvailability {
+  format: ExportFormat
+  available: boolean
+  /** An ExportUnavailableReason when not available. */
+  reason: string | null
+}
 
 export interface GoalInfo {
   id: ExtractionGoal
@@ -99,6 +131,10 @@ export interface GoalInfo {
   /** The picture options this goal sends (shown as "Goal default" in Advanced settings). */
   describe_pictures: boolean
   include_crops: boolean
+  /** False for a goal that is shown but cannot be chosen yet (key_information). */
+  available: boolean
+  /** Why it cannot be chosen, e.g. "planned". */
+  unavailable_reason: string | null
 }
 
 /** Options actually sent to the OCR service. null = not sent (the service decides). */
@@ -139,7 +175,120 @@ export interface ProcessDocumentResponse {
   corrections: Record<string, string>
   /** When the platform deletes the document and its result automatically (ISO 8601, UTC). */
   expires_at: string | null
+  /**
+   * Which formats the server can export for this document (all eight, in EXPORT_FORMATS order).
+   * Missing from an older backend.
+   */
+  exports?: ExportAvailability[]
+  /**
+   * Key information found by the extraction rules, with the user's field corrections applied.
+   * null (or missing, from an older backend) until it has been extracted.
+   */
+  fields?: ReviewedFields | null
 }
+
+// ── Key information (Priority 1 contract §1) ────────────────────────────────
+
+/** Document types the key-information rules know, in the order they are offered. */
+export const FIELD_CATEGORIES = [
+  'general',
+  'invoice',
+  'receipt',
+  'purchase_order',
+  'financial',
+  'application_form',
+  'government_form',
+  'custom',
+] as const
+export type FieldCategory = (typeof FIELD_CATEGORIES)[number]
+
+/** Limits on the user's own fields (checked again on the server). */
+export const MAX_CUSTOM_FIELDS = 20
+export const MAX_CUSTOM_FIELD_CHARS = 60
+
+/** What to look for: sent at upload (key_information goal) or to POST /fields/extract. */
+export interface FieldRequest {
+  category: FieldCategory
+  custom_fields: string[]
+}
+
+export type FieldKind =
+  | 'text'
+  | 'name'
+  | 'organisation'
+  | 'date'
+  | 'amount'
+  | 'currency'
+  | 'reference'
+  | 'phone'
+  | 'email'
+  | 'address'
+  | 'id_number'
+  | 'percentage'
+
+/** Where a value came from. Only the rules write "document"; corrections use the other three. */
+export type FieldSource = 'document' | 'ai' | 'ai_inferred' | 'user'
+
+export interface FieldValue {
+  /** Text exactly as in the document (or as the user typed it). */
+  value: string
+  /** ISO date or plain decimal when unambiguous; else null. */
+  normalized: string | null
+  /** Zero-based page index, or null when the value has no place in the document. */
+  page: number | null
+  /** Zero-based element index on that page, or null. */
+  element: number | null
+  /** The source line or cell, or null. */
+  evidence: string | null
+  source: FieldSource
+}
+
+export interface ReviewedField {
+  /** Catalogue key, or `custom:<n>` for the user's own fields. */
+  key: string
+  /** English label, or the custom field's own label. */
+  label: string
+  kind: FieldKind
+  multiple: boolean
+  status: 'found' | 'missing'
+  /** The reviewed values (corrections applied). */
+  values: FieldValue[]
+  corrected: boolean
+  /** What the rules found. */
+  original_values: FieldValue[]
+}
+
+export const LINE_ITEM_COLUMNS = ['description', 'quantity', 'unit_price', 'amount'] as const
+export type LineItemColumn = (typeof LINE_ITEM_COLUMNS)[number]
+
+export type LineItemRow = Record<LineItemColumn, string | null> & {
+  /** Zero-based page of the table the row came from. */
+  page: number | null
+  /** 1-based table number over the whole document (as in exports). */
+  table: number | null
+}
+
+export interface ReviewedLineItems {
+  columns: LineItemColumn[]
+  rows: LineItemRow[]
+  source: FieldSource
+  corrected: boolean
+}
+
+export interface ReviewedFields {
+  category: FieldCategory
+  custom_fields: string[]
+  extracted_at: string
+  method: string
+  items: ReviewedField[]
+  line_items: ReviewedLineItems | null
+}
+
+/**
+ * The user's field edits as sent to PUT /fields/corrections (it replaces the whole map):
+ * `{"<field key>": {"values": [...]}, "line_items": {"rows": [...]}}`.
+ */
+export type FieldCorrections = Record<string, { values: FieldValue[] } | { rows: LineItemRow[] }>
 
 /** One entry of GET /api/ocr/jobs ("My documents"). Mirrors StoredDocument in the backend. */
 export interface StoredDocument {
@@ -183,6 +332,26 @@ export interface BatchSummary {
 /** GET /api/ocr/batches/{batch_id}: the batch and its documents (no results). */
 export interface BatchDetail extends BatchSummary {
   items: StoredDocument[]
+}
+
+/**
+ * A multi-document ZIP built in the background (POST /api/ocr/exports). Progress is the number of
+ * documents handled so far (completed + failed + skipped of total), never a guessed percentage.
+ */
+export interface ExportJob {
+  export_id: string
+  status: 'queued' | 'running' | 'done' | 'failed'
+  format: BatchExportFormat
+  batch_id: string | null
+  total: number
+  completed: number
+  failed: number
+  skipped: number
+  created_at: string
+  expires_at: string
+  /** Set once the ZIP is ready. */
+  download_url: string | null
+  error_code: string | null
 }
 
 /** How the OCR service answered the backend's health check. */
@@ -260,6 +429,9 @@ export interface ErrorDetails {
   /** image_too_large */
   limit_megapixels?: number
   megapixels?: number | null
+  /** export_unavailable: the format asked for and why it cannot be made (ExportUnavailableReason). */
+  format?: string
+  reason?: string
 }
 
 /** GET /api/auth/me and POST /api/auth/login. */

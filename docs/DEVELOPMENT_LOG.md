@@ -1286,3 +1286,145 @@ Audit first, then only the gaps. Full description: [PRIVACY_AND_SECURITY.md](PRI
   and the walkthroughs with the live model. `qwen3:4b-instruct` stays installed for a quick switch back.
 - README, ARCHITECTURE, API_INTEGRATION, PRIVACY_AND_SECURITY, TECHNICAL_ADVICE and `.env.example`
   now name Gemma; the earlier Qwen measurements are kept and labelled as Qwen's.
+
+## Priority 0: server-side exports, new goals, ZIP batches (11 December 2026)
+
+- **Why:** the user decided that every export is generated on the server. Word and searchable PDF in
+  the browser were heavy for long documents, Excel was missing, TIFF could not be made searchable, and
+  batches had no way to download several results at once.
+- **Exports moved to the backend:**
+  - Removed `frontend/src/utils/docxExport.ts`, `searchablePdf.ts` and `exportResult.ts`, and the
+    `docx` and `pdf-lib` npm packages.
+  - New package `backend/app/services/exports/` (pure, synchronous, run in worker threads), one module
+    per format: `text.py` (txt), `markdown.py` (md), `csv_export.py` (csv), `json_export.py` (json),
+    `html.py` (html), `xlsx.py` (xlsx), `docx_export.py` (docx), `pdf.py` (searchable PDF), plus
+    `images.py` (picture crops, ZIP batches only). New dependencies: python-docx, openpyxl, reportlab.
+    Saved corrections are applied on the server.
+  - `GET /api/ocr/jobs/{id}/export?format=&table=&language=` (`routes/exports.py`): one file, generated
+    now, as an attachment. `language` (`en`|`ms`) sets the labels written inside the file; the frontend
+    sends the interface language.
+  - `ProcessDocumentResponse.exports`: every format with `available` and a `reason` (`no_tables`,
+    `no_text`, `no_positions`, `original_missing`, `unsupported_source`; also `table_not_found` and,
+    for ZIPs, `no_images`).
+  - CORS now exposes `Content-Disposition` and `Retry-After`, so the page can read export file names.
+- **Background ZIP exports:**
+  - `POST/GET /api/ocr/exports`, `GET/DELETE /api/ocr/exports/{id}`, `GET /api/ocr/exports/{id}/download`.
+  - `services/export_worker.py` builds them on disk (`storage/export_files.py`, `DATA_DIR/exports/`);
+    an `exports` table in `storage/documents.py`; progress is documents handled so far.
+  - ZIP layout `OCR_Batch_Results/...` plus `batch_summary.json` (exported / failed / skipped per
+    document).
+  - An export expires with the earliest of its documents; deleting a document or batch deletes its
+    exports; the sweeper (`services/retention.py`) removes expired exports and stray export files;
+    at startup interrupted exports are requeued and partial files removed.
+  - Settings `EXPORT_MAX_DOCUMENTS`, `EXPORT_CONCURRENCY`, `EXPORT_MAX_ACTIVE_PER_USER`,
+    `EXPORT_RATE_LIMIT_PER_MINUTE`, `EXPORT_SINGLE_CONCURRENCY` (`config.py`, `.env.example`).
+  - New errors: `export_limit` (429), `export_too_many_documents`, `export_empty`, `export_not_found`,
+    `export_not_ready`, `export_unavailable`.
+- **Goals** (`services/processing_policy.py`), in this order: `editable_copy` "Editable document",
+  `text_only` "Just the text", `searchable_pdf` "Searchable PDF" (new), `tables` "Tables to a
+  spreadsheet", `key_information` "Extract key information" (new, listed with `available=false`,
+  "planned"; an upload with it answers `422 goal_unavailable`), `accessible` "Screen-reader friendly".
+  Ids are unchanged, so stored documents stay valid. Malay labels in `ms.json` under `backend.goals`.
+  `key_information` is planned for Priority 1.
+- **Frontend:** `ExportMenu` downloads from the API (saving pending corrections first) and lists the
+  8 formats, marking the goal's recommended one and disabling unavailable ones with a translated
+  reason. `ZipExportPanel` on the batch page and on My documents. Supporting code:
+  `utils/exportOptions.ts` and the export functions in `services/api.ts`. The `documents` walkthrough
+  (`frontend/e2e/documents.mjs`) now covers a ZIP export.
+- **Known limitations:**
+  - Exports have been tested only against the fake OCR service and unit fixtures, not with live OCR
+    results. No performance figures were measured.
+  - Searchable PDF supports PDF, PNG, JPEG, BMP, WebP and TIFF (multi-page TIFF included). The font is
+    reportlab's bundled Vera subset with a ToUnicode map: Latin-1, Malay, common symbols and readable
+    maths; CJK, Arabic and Tamil are not supported. Text placement is block-level (the OCR service
+    gives one box per block, not per word). JPEG EXIF orientation is not applied. Encrypted PDFs work
+    only if they open with an empty password.
+  - Excel: a Summary sheet plus one sheet per table; number detection is conservative; no formula
+    cells are written. CSV has a formula-injection guard.
+  - ZIP exports are stored on the server until they expire or are deleted.
+  - `tests/test_privacy.py` now also runs single exports (txt, docx, html, json, pdf, xlsx) and a ZIP
+    export with sentinel file names and text, and checks none of them reach the logs.
+- **Docs:** README, ARCHITECTURE (§3, §5.7, new §5.14, §6–8), API_INTEGRATION, DATABASE,
+  PRIVACY_AND_SECURITY and TECHNICAL_ADVICE updated.
+
+## Priority 1: key information, AI document tools, password-protected PDFs (11 December 2026)
+
+- **Key information** (the `key_information` goal is now available, `result_view: "fields"`):
+  - Code: `backend/app/services/fields/` (`catalogue.py` 8 categories and their fields in English and
+    Malay, `model.py` stored shapes and `reviewed_fields`, `rules.py` the extraction rules),
+    `services/key_information.py` (request checks, rules on completion), `routes/fields.py`.
+  - Upload form fields `field_category` (default `general`) and repeated `custom_field` (up to 20);
+    batch body `field_category` / `custom_fields`, used by the batch's documents.
+  - When a `key_information` job completes, the rules run in a worker thread and `fields` is stored in
+    the same atomic write as the result; a rules failure never fails the OCR job.
+  - `POST /api/ocr/jobs/{id}/fields/extract` (any goal; "Find key information" / "Extract again") and
+    `PUT /api/ocr/jobs/{id}/fields/corrections`; `GET /api/ocr/jobs/{id}` returns `fields`
+    (`reviewed_fields`). Stored in the job as `field_request`, `fields` and `field_corrections`,
+    separate from `result` and `corrections`.
+  - The rules are deterministic, need no model, never invent values (every value has page, element
+    and evidence; missing fields are `missing`), and leave ambiguous dates such as 03/04/2024
+    un-normalised.
+  - Fake OCR scenarios `invoice`, `receipt`, `application_form` and `injection`.
+  - Frontend: `KeyInformationView`, `FieldRequestEditor`, and a "Find key information" action for
+    other goals.
+- **Exports with key information:** JSON `fields`; Excel "Key information" and "Line items" sheets;
+  the key-information CSV (or a ZIP with `line-items.csv`); a section in HTML, Word and Markdown; the
+  batch ZIP's CSV adds each document's key-information CSVs. Code: `services/exports/fields_export.py`
+  and the format modules. The batch ZIP's CSV now also skips tables that are not a grid instead of
+  skipping the whole document.
+- **Screen-reader structure** (HTML and Word; no WCAG or PDF/UA conformance is claimed): `<main>`, a
+  `<nav>` table of contents for 3+ headings, no skipped heading levels, `<figure>`/`<figcaption>`,
+  formulas with `role="math"` and `aria-label`, table captions and `scope`, labelled page headers,
+  footers and footnotes; Word heading levels, repeating header rows (`w:tblHeader`), Caption and
+  "Generated description" styles, core title and language.
+- **AI document tools:**
+  - Code: `services/ai_tools/`, `routes/ai_tools.py`, `schemas/ai_tools.py`, `storage/ai_tasks.py`
+    (table `ai_tasks`). Endpoints under `/api/ocr/jobs/{id}/ai`. Tools: summary, translation,
+    question, find, review, fields.
+  - Consent is required by the server (`consent: true`, else `422 consent_required`); ownership is
+    checked on the server.
+  - Limits: `AI_MAX_ACTIVE_PER_USER` (`429 ai_limit`), `AI_MAX_DOCUMENT_CHARS` (`422
+    document_too_long`, no silent truncation), `AI_CHUNK_CHARS`, `AI_CONCURRENCY`, `AI_WORKER_ENABLED`.
+  - Long documents are chunked (map-reduce for summaries); question and find use retrieval and report
+    `pages_used`. Citations and evidence are verified against the page text.
+  - Review suggestions are validated and applied only when the user accepts one, through the normal
+    (undoable) corrections.
+  - Replies are validated against schemas, retried once, then fail with `assistant_invalid_response`.
+  - Prompts use the untrusted-document delimiters; the `injection` scenario was tested (against the
+    fake model).
+  - `LlmClient.chat(json_schema=)` uses Ollama's `format`.
+  - Tasks are deleted with their job, expire with it, are cleaned by the sweeper, and are requeued on
+    restart.
+  - Frontend: the `AiToolsPanel` section and `ConsentDialog` before every run (what is sent, where,
+    nothing to outside providers, nothing changes unless a suggestion is accepted).
+- **Password-protected PDFs** (`services/pdf_unlock.py`, form field `pdf_password`, dependency
+  `cryptography`):
+  - The OCR service has no password parameter, so the platform unlocks the PDF with the user's
+    password and stores and sends the unlocked copy, kept privately with the job and deleted with it.
+    Exports of it (e.g. the searchable PDF) are no longer password-protected.
+  - The password is used once in memory and never stored, logged or sent anywhere else
+    (`tests/test_pdf_password.py` checks the logs).
+  - Only PDFs that need a password are affected; PDFs protected only against editing are unchanged
+    and never ask. Errors `pdf_password_required`, `pdf_password_incorrect`.
+  - Frontend: a password field only for encrypted PDFs, checked with PDF.js before upload; Process
+    stays disabled until unlocked. In a batch, a PDF refused for its password gets a per-file field
+    on the batch page.
+- **Review page:** the Tables view shows only when the document has tables; Key information when
+  fields exist. Technical details and Advanced settings appear only with `EXPERT_MODE` on; the live
+  server now sets `EXPERT_MODE=false`, because clients should not see them.
+- **Walkthroughs:** new `frontend/e2e/key-info-ai.mjs` (in `run.mjs`) with new scenarios in
+  `e2e/lib.mjs`. All 8 suites pass against the fakes.
+- **Known limitations:**
+  - Everything here was tested only against the fake OCR and model services and unit fixtures; no
+    check against the live OCR service or the live model has been recorded, and no accuracy or speed
+    figures were measured.
+  - The rules find labelled or pattern-shaped text in English and Malay; other layouts or wording are
+    reported as missing. On a key-information document the CSV export without `table` is the key
+    information (single tables stay available per table).
+  - AI results can be wrong even with a verified citation; translation is English ↔ Malay only; a
+    small model can still be misled by text inside a document.
+- **Malay copy to review** (flagged for a native speaker): "Nilai piawai" (Normalised), "Bukti"
+  (Evidence), "Medan" (Field), "Nilai" (Value), "Kandungan" (Contents), "Pengepala halaman" /
+  "Pengaki halaman" / "Nota kaki" (page header / footer / footnote).
+- **Docs:** README, ARCHITECTURE (§3, §5.3, §5.6, §5.7, new §5.15–5.17, §6–8), API_INTEGRATION,
+  DATABASE, PRIVACY_AND_SECURITY and TECHNICAL_ADVICE updated.

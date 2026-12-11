@@ -1,9 +1,10 @@
 """The document store: every job, and every batch of jobs, is one nested JSON object in PostgreSQL.
 
-Layout (two tables of the same shape):
+Layout (three tables of the same shape):
 
     documents(id TEXT PRIMARY KEY, body JSONB NOT NULL)
     batches  (id TEXT PRIMARY KEY, body JSONB NOT NULL)
+    exports  (id TEXT PRIMARY KEY, body JSONB NOT NULL)   background ZIP exports (see below)
 
 A job's ``body`` is the whole job as one object (see ``new_job``): owner, status (queued ->
 processing -> done | failed), goal, options, the stored file's details, page count, batch, attempts,
@@ -53,14 +54,26 @@ CREATE TABLE IF NOT EXISTS batches (
     body JSONB NOT NULL CHECK (jsonb_typeof(body) = 'object')
 );
 CREATE INDEX IF NOT EXISTS batches_by_owner ON batches ((body->>'owner'), (body->>'created_at'));
+CREATE TABLE IF NOT EXISTS exports (
+    id   TEXT PRIMARY KEY,
+    body JSONB NOT NULL CHECK (jsonb_typeof(body) = 'object')
+);
+CREATE INDEX IF NOT EXISTS exports_by_owner ON exports ((body->>'owner'), (body->>'created_at'));
+CREATE INDEX IF NOT EXISTS exports_by_status ON exports ((body->>'status'), (body->>'created_at'));
+CREATE INDEX IF NOT EXISTS exports_by_expiry ON exports ((body->>'expires_at'));
+CREATE INDEX IF NOT EXISTS exports_by_job ON exports USING GIN ((body->'job_ids'));
 CREATE TABLE IF NOT EXISTS platform_meta (
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL
 );
 """
 
-# The fields listed for "My documents": everything except the (possibly large) result.
-SUMMARY = "body - 'result' - 'corrections'"
+# The fields listed for "My documents": everything except the (possibly large) result, the user's
+# corrections and the key information (``field_request`` stays: the job poller needs it).
+SUMMARY = "body - 'result' - 'corrections' - 'fields' - 'field_corrections'"
+# An export without its list of documents (up to EXPORT_MAX_DOCUMENTS ids), for listings and progress.
+EXPORT_SUMMARY = "body - 'job_ids'"
+ACTIVE_EXPORT = "body->>'status' IN ('queued', 'running')"
 
 
 def utcnow() -> datetime:
@@ -223,10 +236,14 @@ class DocumentStore:
             (Jsonb({"service_job_id": service_job_id, "updated_at": self._stamp()}), job_id),
         )
 
-    async def complete_job(self, job_id: str, *, result: dict, result_job_id: str | None) -> bool:
-        """Store the result. Only a job still processing can complete (first writer wins)."""
+    async def complete_job(
+        self, job_id: str, *, result: dict, result_job_id: str | None, extra: dict | None = None
+    ) -> bool:
+        """Store the result. Only a job still processing can complete (first writer wins). ``extra``
+        top-level fields are stored in the same write (the key information found in the result)."""
         now = self._stamp()
         changes = {
+            **(json_safe(extra) if extra else {}),
             "status": "done",
             "result": json_safe(result),
             "result_job_id": result_job_id,
@@ -259,6 +276,32 @@ class DocumentStore:
             "UPDATE documents SET body = body || %s WHERE id = %s AND body->>'owner' = %s "
             "AND body->>'status' = 'done' AND body->>'expires_at' > %s",
             (Jsonb(json_safe({"corrections": corrections, "updated_at": now})), job_id, owner, now),
+        )
+        return changed > 0
+
+    async def save_fields(self, job_id: str, *, owner: str, changes: dict) -> bool:
+        """Merge key-information changes (``fields``, ``field_request``, ``field_corrections``) into a
+        finished job of this owner, in one atomic write. False if there is no such job."""
+        allowed = {"fields", "field_request", "field_corrections"}
+        if not changes or not set(changes) <= allowed:
+            raise ValueError("only key-information fields can be saved here")
+        now = self._stamp()
+        changed = await self._run(
+            self._write,
+            "UPDATE documents SET body = body || %s WHERE id = %s AND body->>'owner' = %s "
+            "AND body->>'status' = 'done' AND body->>'expires_at' > %s",
+            (Jsonb(json_safe({**changes, "updated_at": now})), job_id, owner, now),
+        )
+        return changed > 0
+
+    async def save_field_corrections(self, job_id: str, *, owner: str, corrections: dict) -> bool:
+        """Replace the user's field corrections of a finished job that has key information."""
+        now = self._stamp()
+        changed = await self._run(
+            self._write,
+            "UPDATE documents SET body = body || %s WHERE id = %s AND body->>'owner' = %s "
+            "AND body->>'status' = 'done' AND body->>'expires_at' > %s AND jsonb_typeof(body->'fields') = 'object'",
+            (Jsonb(json_safe({"field_corrections": corrections, "updated_at": now})), job_id, owner, now),
         )
         return changed > 0
 
@@ -382,3 +425,162 @@ class DocumentStore:
             return "ok"
         except Exception:  # noqa: BLE001 (a busy table is fine: autovacuum will do it)
             return "busy"
+
+    # ── exports (background ZIPs: services/export_worker.py) ─────────────────
+    #
+    # An export's ``body``: owner, status (queued -> running -> done | failed), format, the documents
+    # it contains (``job_ids``), progress counts and timestamps. The ZIP itself is a file on disk
+    # (storage/export_files.py), named after the export id. It expires with the earliest-expiring
+    # document it contains, and is deleted with any of them.
+
+    def new_export(
+        self, export_id: str, *, owner: str, user_id: str, fmt: str, job_ids: list[str], batch_id: str | None,
+        expires_at: str, language: str = "en",
+    ) -> dict:
+        now = self._stamp()
+        return {
+            "v": SCHEMA_VERSION,
+            "id": export_id,
+            "owner": owner,
+            "user_id": user_id,
+            "status": "queued",
+            "format": fmt,
+            "language": language,
+            "batch_id": batch_id,
+            "job_ids": job_ids,
+            "total": len(job_ids),
+            "completed": 0,
+            "failed": 0,
+            "skipped": 0,
+            "created_at": now,
+            "updated_at": now,
+            "started_at": None,
+            "finished_at": None,
+            "expires_at": expires_at,
+            "error_code": None,
+        }
+
+    async def export_candidates(self, job_ids: list[str], *, owner: str) -> list[dict]:
+        """The user's live jobs among ``job_ids`` (id, status, expires_at and batch_id only)."""
+        return await self._run(
+            self._read,
+            "SELECT id, body->>'status' AS status, body->>'expires_at' AS expires_at, "
+            "body->>'batch_id' AS batch_id FROM documents "
+            "WHERE id = ANY(%s) AND body->>'owner' = %s AND body->>'expires_at' > %s",
+            (job_ids, owner, self._stamp()),
+        )
+
+    async def create_export(self, export: dict, *, max_active: int) -> int | None:
+        """Store a queued export, unless its owner already has ``max_active`` exports queued or
+        running: then nothing is stored and that number is returned (None when stored)."""
+        now = self._stamp()
+
+        def work(cursor) -> int | None:
+            cursor.execute(
+                f"SELECT count(*) AS n FROM exports WHERE body->>'owner' = %s AND {ACTIVE_EXPORT} "
+                "AND body->>'expires_at' > %s",
+                (export["owner"], now),
+            )
+            active = cursor.fetchone()["n"]
+            if active >= max_active:
+                return active
+            cursor.execute("INSERT INTO exports (id, body) VALUES (%s, %s)", (export["id"], Jsonb(export)))
+            return None
+
+        return await self._run(lambda: self.database.run(work, lock=f"exports:{export['owner']}"))
+
+    async def get_export(self, export_id: str, *, owner: str) -> dict | None:
+        """The user's live export (without its document list), or None."""
+        rows = await self._run(
+            self._read,
+            f"SELECT {EXPORT_SUMMARY} AS body FROM exports WHERE id = %s AND body->>'owner' = %s "
+            "AND body->>'expires_at' > %s",
+            (export_id, owner, self._stamp()),
+        )
+        return rows[0]["body"] if rows else None
+
+    async def list_exports(self, owner: str, *, batch_id: str | None = None) -> list[dict]:
+        """The user's live exports, newest first (without their document lists)."""
+        query = (
+            f"SELECT {EXPORT_SUMMARY} AS body FROM exports WHERE body->>'owner' = %s AND body->>'expires_at' > %s"
+        )
+        params: tuple = (owner, self._stamp())
+        if batch_id is not None:
+            query += " AND body->>'batch_id' = %s"
+            params += (batch_id,)
+        rows = await self._run(self._read, query + " ORDER BY body->>'created_at' DESC, id DESC", params)
+        return [row["body"] for row in rows]
+
+    async def claim_next_export(self) -> dict | None:
+        """The oldest queued export, now ``running`` (the whole body, document list included)."""
+        now = self._stamp()
+
+        def work(cursor) -> dict | None:
+            cursor.execute(
+                "SELECT id FROM exports WHERE body->>'status' = 'queued' AND body->>'expires_at' > %s "
+                "ORDER BY body->>'created_at', id LIMIT 1",
+                (now,),
+            )
+            row = cursor.fetchone()
+            if row is None:
+                return None
+            cursor.execute(
+                "UPDATE exports SET body = body || %s WHERE id = %s AND body->>'status' = 'queued' RETURNING body",
+                (Jsonb({"status": "running", "started_at": now, "updated_at": now}), row["id"]),
+            )
+            claimed = cursor.fetchone()
+            return claimed["body"] if claimed else None
+
+        return await self._run(lambda: self.database.run(work, lock="exports-worker"))
+
+    async def update_running_export(self, export_id: str, changes: dict) -> bool:
+        """Merge ``changes`` into a running export. False if it is no longer running (deleted,
+        expired or reset), so the worker can stop."""
+        changed = await self._run(
+            self._write,
+            "UPDATE exports SET body = body || %s WHERE id = %s AND body->>'status' = 'running' "
+            "AND body->>'expires_at' > %s",
+            (Jsonb(json_safe({**changes, "updated_at": self._stamp()})), export_id, self._stamp()),
+        )
+        return changed > 0
+
+    async def delete_export(self, export_id: str, *, owner: str) -> bool:
+        rows = await self._run(
+            self._read, "DELETE FROM exports WHERE id = %s AND body->>'owner' = %s RETURNING id", (export_id, owner)
+        )
+        return bool(rows)
+
+    async def delete_exports_with_jobs(self, job_ids: list[str], *, owner: str | None = None) -> list[str]:
+        """Delete every export that contains one of these documents; returns their ids (for their files)."""
+        if not job_ids:
+            return []
+        query = "DELETE FROM exports WHERE body->'job_ids' ?| %s"
+        params: tuple = (list(job_ids),)
+        if owner is not None:
+            query += " AND body->>'owner' = %s"
+            params += (owner,)
+        rows = await self._run(self._read, query + " RETURNING id", params)
+        return [row["id"] for row in rows]
+
+    async def take_expired_exports(self) -> list[str]:
+        """Delete every expired export; returns their ids (for their files)."""
+        rows = await self._run(
+            self._read, "DELETE FROM exports WHERE body->>'expires_at' <= %s RETURNING id", (self._stamp(),)
+        )
+        return [row["id"] for row in rows]
+
+    async def export_states(self) -> dict[str, str]:
+        """Every export id and its status (orphan clean-up keeps the files of these)."""
+        rows = await self._run(self._read, "SELECT id, body->>'status' AS status FROM exports")
+        return {row["id"]: row["status"] for row in rows}
+
+    async def requeue_running_exports(self) -> list[str]:
+        """At startup: exports a previous run was building go back to the queue (from the start)."""
+        changes = {"status": "queued", "completed": 0, "failed": 0, "skipped": 0, "started_at": None,
+                   "updated_at": self._stamp()}
+        rows = await self._run(
+            self._read,
+            "UPDATE exports SET body = body || %s WHERE body->>'status' = 'running' RETURNING id",
+            (Jsonb(changes),),
+        )
+        return [row["id"] for row in rows]

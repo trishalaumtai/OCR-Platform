@@ -72,6 +72,29 @@ async def admit_assistant(user: dict, accounts: AccountStore, settings: Settings
         )
 
 
+async def admit_export_download(user: dict, accounts: AccountStore, settings: Settings) -> None:
+    """Single-document downloads per user (each one is generated on the server)."""
+    limit = settings.export_rate_limit_per_minute
+    wait = await accounts.hit(f"export-user:{user['id']}", limit, WINDOW_SECONDS)
+    if wait is not None:
+        raise _too_many(
+            "rate_limited",
+            "You have downloaded a lot of files in the last minute. Please wait a moment and try again.",
+            wait,
+            {"limit": limit, "window_seconds": int(WINDOW_SECONDS)},
+        )
+
+
+def export_limit(active: int, settings: Settings) -> PlatformError:
+    """Too many ZIP exports waiting or being built for this user."""
+    return _too_many(
+        "export_limit",
+        f"You already have {active} exports being prepared. Please wait until one has finished.",
+        10,
+        {"limit": settings.export_max_active_per_user, "active": active},
+    )
+
+
 def limits_from(settings: Settings) -> Limits:
     return Limits(
         daily_pages=settings.ocr_daily_page_quota,

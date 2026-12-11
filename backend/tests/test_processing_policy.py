@@ -36,3 +36,34 @@ def test_catalogue_is_plain_language():
 
 def test_default_goal():
     assert DEFAULT_GOAL is ExtractionGoal.editable_copy
+
+
+def test_goals_in_upload_page_order():
+    assert [info.id.value for info in goal_catalogue()] == [
+        "editable_copy", "text_only", "searchable_pdf", "tables", "key_information", "accessible"
+    ]
+
+
+def test_every_goal_is_available():
+    unavailable = [(info.id, info.unavailable_reason) for info in goal_catalogue() if not info.available]
+    assert unavailable == []
+    views = {info.id: info.result_view for info in goal_catalogue()}
+    assert views[ExtractionGoal.key_information] == "fields"
+
+
+def test_recommended_formats():
+    formats = {info.id.value: info.export_formats for info in goal_catalogue()}
+    assert formats == {
+        "editable_copy": ["docx", "md", "html", "json"],
+        "text_only": ["txt", "md", "docx"],
+        "searchable_pdf": ["pdf"],
+        "tables": ["xlsx", "csv", "json"],
+        "key_information": ["xlsx", "csv", "json"],
+        "accessible": ["html", "docx"],
+    }
+
+
+def test_new_goals_send_no_picture_work():
+    for goal in (ExtractionGoal.searchable_pdf, ExtractionGoal.key_information):
+        options = resolve_options(goal)
+        assert options.describe_pictures is False and options.include_crops is False

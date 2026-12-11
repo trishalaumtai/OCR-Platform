@@ -5,21 +5,30 @@
  * Every request carries the backend's HttpOnly session cookie (`credentials: 'include'`): it is how
  * the backend knows which stored documents belong to this browser. The page never reads it.
  */
+import { currentLanguage } from '../i18n/i18n'
+import { isPdfFile } from '../utils/pdfPassword'
 import type {
   AccountUsage,
   ApiErrorBody,
   BatchDetail,
+  BatchExportFormat,
   BatchSummary,
   CurrentUser,
   ErrorDetails,
   ExpertOverrides,
+  ExportFormat,
+  ExportJob,
   ExtractionGoal,
+  FieldCorrections,
+  FieldRequest,
   HealthResponse,
   OcrCapabilities,
   ProcessDocumentResponse,
   ProcessingJobResponse,
+  ReviewedFields,
   StoredDocument,
 } from '../types/ocr'
+import type { AiTask, AiTaskRequest, SuggestionStatus } from '../types/aiTools'
 import type {
   AssistantChatRequest,
   AssistantChatResponse,
@@ -115,6 +124,25 @@ export interface ProcessDocumentRequest {
   goal: ExtractionGoal
   /** Only when the backend enables Advanced settings. */
   expert?: ExpertOverrides
+  /** key_information goal only: the document type and the user's own fields. */
+  fields?: FieldRequest
+  /**
+   * The password of a password-protected PDF, used once by the server to unlock it. Sent only
+   * with a PDF; never stored here.
+   */
+  pdfPassword?: string
+}
+
+/** Adds the PDF password (PDFs only: a password is never sent with any other file). */
+function appendPdfPassword(form: FormData, file: File, password?: string) {
+  if (password && isPdfFile(file)) form.append('pdf_password', password)
+}
+
+/** Adds the key-information form fields (only for that goal; the server ignores them otherwise). */
+function appendFieldRequest(form: FormData, goal: ExtractionGoal, fields?: FieldRequest) {
+  if (goal !== 'key_information' || !fields) return
+  form.append('field_category', fields.category)
+  for (const label of fields.custom_fields) form.append('custom_field', label)
 }
 
 // ── Sign-in and usage ─────────────────────────────────────────────────────
@@ -228,7 +256,7 @@ export function isProcessDocumentResponse(body: unknown): body is ProcessDocumen
 
 export async function processDocument(
   file: File,
-  { goal, expert }: ProcessDocumentRequest,
+  { goal, expert, fields, pdfPassword }: ProcessDocumentRequest,
   {
     signal,
     timeoutMs,
@@ -240,6 +268,8 @@ export async function processDocument(
   const form = new FormData()
   form.append('document', file)
   form.append('goal', goal)
+  appendFieldRequest(form, goal, fields)
+  appendPdfPassword(form, file, pdfPassword)
   for (const [key, value] of Object.entries(expert ?? {})) {
     if (value !== undefined) form.append(key, String(value))
   }
@@ -335,7 +365,7 @@ export async function getDocument(
   }
 }
 
-/** The original uploaded file of a stored document (for the preview and the searchable PDF). */
+/** The original uploaded file of a stored document (for the preview). */
 export async function getDocumentFile(
   response: ProcessDocumentResponse,
   signal?: AbortSignal,
@@ -359,14 +389,23 @@ export function retryDocument(jobId: string): Promise<ProcessingJobResponse> {
 
 const batchPath = (batchId: string) => `/ocr/batches/${encodeURIComponent(batchId)}`
 
-export function createBatch(body: {
+export function createBatch({
+  fields,
+  ...body
+}: {
   goal: ExtractionGoal
   planned_documents: number
+  /** key_information goal only: every document of the batch uses it. */
+  fields?: FieldRequest
 }): Promise<BatchSummary> {
+  const fieldBody =
+    body.goal === 'key_information' && fields
+      ? { field_category: fields.category, custom_fields: fields.custom_fields }
+      : {}
   return request<BatchSummary>('/ocr/batches', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
+    body: JSON.stringify({ ...body, ...fieldBody }),
   })
 }
 
@@ -395,11 +434,16 @@ export async function deleteBatch(batchId: string): Promise<void> {
 export async function uploadToBatch(
   file: File,
   batchId: string,
-  { idempotencyKey, signal }: { idempotencyKey: string; signal?: AbortSignal },
+  {
+    idempotencyKey,
+    signal,
+    pdfPassword,
+  }: { idempotencyKey: string; signal?: AbortSignal; pdfPassword?: string },
 ): Promise<ProcessingJobResponse | ProcessDocumentResponse> {
   const form = new FormData()
   form.append('document', file)
   form.append('batch_id', batchId)
+  appendPdfPassword(form, file, pdfPassword)
   return request<ProcessingJobResponse | ProcessDocumentResponse>('/ocr/process', {
     method: 'POST',
     body: form,
@@ -429,6 +473,228 @@ export async function saveCorrections(
     keepalive,
   })
   await throwIfFailed(reply)
+}
+
+// ── Key information ───────────────────────────────────────────────────────
+// Found by rules on the server (no AI). The rule output is never changed; the user's edits are
+// stored beside it and every answer is the reviewed view (corrections applied).
+
+/** Finds key information in a finished document (any goal); replaces an earlier extraction. */
+export function extractFields(
+  jobId: string,
+  fields: FieldRequest,
+  signal?: AbortSignal,
+): Promise<ReviewedFields> {
+  return request<ReviewedFields>(`${jobPath(jobId)}/fields/extract`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ category: fields.category, custom_fields: fields.custom_fields }),
+    signal,
+  })
+}
+
+/** Replaces the document's field corrections as a whole. Returns the reviewed fields. */
+export function saveFieldCorrections(
+  jobId: string,
+  corrections: FieldCorrections,
+): Promise<ReviewedFields> {
+  return request<ReviewedFields>(`${jobPath(jobId)}/fields/corrections`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ corrections }),
+  })
+}
+
+// ── AI document tools ─────────────────────────────────────────────────────
+// Run in the background on the server. Document text is sent to the model only for a request
+// with `consent: true`, which the UI sets only after the user confirms the consent dialog.
+
+const aiPath = (jobId: string) => `${jobPath(jobId)}/ai`
+const aiTaskPath = (jobId: string, taskId: string) =>
+  `${aiPath(jobId)}/${encodeURIComponent(taskId)}`
+
+/** Starts an AI task (HTTP 202). Rejects with e.g. consent_required, ai_limit, document_too_long. */
+export function startAiTask(jobId: string, body: AiTaskRequest): Promise<AiTask> {
+  if (body.consent !== true) {
+    // Never reached through the UI; a last guard so no request goes out without consent.
+    return Promise.reject(
+      new ApiError(0, 'consent_required', 'Confirm that the document text may be sent first.'),
+    )
+  }
+  return request<AiTask>(aiPath(jobId), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+}
+
+/** This document's AI tasks, newest first. */
+export function listAiTasks(jobId: string, signal?: AbortSignal): Promise<AiTask[]> {
+  return request<AiTask[]>(aiPath(jobId), { signal })
+}
+
+export function getAiTask(jobId: string, taskId: string, signal?: AbortSignal): Promise<AiTask> {
+  return request<AiTask>(aiTaskPath(jobId, taskId), { signal })
+}
+
+export async function deleteAiTask(jobId: string, taskId: string): Promise<void> {
+  await throwIfFailed(await send(aiTaskPath(jobId, taskId), { method: 'DELETE' }))
+}
+
+/** Records the user's decision on one suggestion (review and fields tools). */
+export function setAiSuggestionStatus(
+  jobId: string,
+  taskId: string,
+  suggestionId: string,
+  status: Exclude<SuggestionStatus, 'pending'>,
+): Promise<AiTask> {
+  return request<AiTask>(
+    `${aiTaskPath(jobId, taskId)}/suggestions/${encodeURIComponent(suggestionId)}`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status }),
+    },
+  )
+}
+
+// ── Exports ───────────────────────────────────────────────────────────────
+// Every export file is made on the server from the stored result and the saved corrections, so
+// callers save pending corrections first (OcrSession.flushCorrections).
+
+/** A file received from the server, ready to be saved. */
+export interface DownloadedFile {
+  filename: string
+  blob: Blob
+}
+
+/**
+ * The file name from a Content-Disposition header: the RFC 5987 `filename*` (UTF-8, percent
+ * encoded) when present, else the plain `filename`, else `fallback`. Path parts are dropped.
+ */
+export function filenameFromDisposition(header: string | null, fallback: string): string {
+  if (!header) return fallback
+  let name: string | null = null
+  const extended = /filename\*\s*=\s*([^']*)'[^']*'([^;]+)/i.exec(header)
+  if (extended) {
+    try {
+      name = decodeURIComponent(extended[2].trim().replace(/^"|"$/g, ''))
+    } catch {
+      name = null
+    }
+  }
+  if (!name) {
+    const plain = /filename\s*=\s*("((?:[^"\\]|\\.)*)"|[^;]+)/i.exec(header)
+    if (plain) name = (plain[2] ?? plain[1]).replace(/\\(.)/g, '$1').trim()
+  }
+  const base = name?.split(/[\\/]/).pop()?.trim()
+  return base || fallback
+}
+
+async function fetchFile(path: string, fallbackName: string): Promise<DownloadedFile> {
+  const reply = await send(path)
+  await throwIfFailed(reply)
+  return {
+    filename: filenameFromDisposition(reply.headers.get('content-disposition'), fallbackName),
+    blob: await reply.blob(),
+  }
+}
+
+/** Saves a file through the browser's normal download (a temporary blob URL). */
+export function saveFile({ filename, blob }: DownloadedFile): void {
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  link.style.display = 'none'
+  document.body.append(link)
+  link.click()
+  link.remove()
+  // Give the browser a moment to start the download before the URL is released.
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+const exportsPath = '/ocr/exports'
+const exportPath = (exportId: string) => `${exportsPath}/${encodeURIComponent(exportId)}`
+
+/** The query of a single-document export. `table` (1-based) picks one table of a CSV export. */
+function singleExportPath(jobId: string, format: ExportFormat, table?: number): string {
+  // Labels inside the file ("Page 1 of 3", "Table 1") follow the interface language.
+  const query = new URLSearchParams({ format, language: currentLanguage() })
+  if (table !== undefined) query.set('table', String(table))
+  return `${jobPath(jobId)}/export?${query}`
+}
+
+/** Fetches one document's export from the server (rejects with an ApiError, e.g. export_unavailable). */
+export function fetchExport(
+  jobId: string,
+  format: ExportFormat,
+  table?: number,
+): Promise<DownloadedFile> {
+  return fetchFile(singleExportPath(jobId, format, table), `document-ocr.${format}`)
+}
+
+/** Downloads one document's export (fetch with the session cookie, then save). Returns the file name. */
+export async function downloadExport(
+  jobId: string,
+  format: ExportFormat,
+  table?: number,
+): Promise<string> {
+  const file = await fetchExport(jobId, format, table)
+  saveFile(file)
+  return file.filename
+}
+
+/** Starts a multi-document ZIP: either the chosen documents or a whole batch. */
+export function createExport(
+  body: { format: BatchExportFormat } & (
+    { job_ids: string[]; batch_id?: never } | { batch_id: string; job_ids?: never }
+  ),
+): Promise<ExportJob> {
+  return request<ExportJob>(exportsPath, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...body, language: currentLanguage() }),
+  })
+}
+
+/** The user's ZIP exports, newest first (only those of one batch when `batchId` is given). */
+export function listExports(batchId?: string, signal?: AbortSignal): Promise<ExportJob[]> {
+  const query = batchId ? `?${new URLSearchParams({ batch_id: batchId })}` : ''
+  return request<ExportJob[]>(`${exportsPath}${query}`, { signal })
+}
+
+export function getExport(exportId: string, signal?: AbortSignal): Promise<ExportJob> {
+  return request<ExportJob>(exportPath(exportId), { signal })
+}
+
+/** Where a finished ZIP is served (409 export_not_ready until it is done). */
+export function exportDownloadUrl(exportId: string): string {
+  return `${API_BASE_URL}${exportPath(exportId)}/download`
+}
+
+/**
+ * Downloads a finished ZIP. Checks first that it is ready (so errors are shown in the page), then
+ * lets the browser download it straight to disk: archives can be large, so they are never held in
+ * memory as a blob. Returns the file name the server will use.
+ */
+export async function downloadExportZip(exportId: string): Promise<string> {
+  const job = await getExport(exportId)
+  if (job.status !== 'done') {
+    throw new ApiError(409, 'export_not_ready', 'This export is not ready yet.')
+  }
+  const link = document.createElement('a')
+  link.href = exportDownloadUrl(exportId)
+  link.rel = 'noopener'
+  link.download = '' // keep the server's file name (Content-Disposition)
+  document.body.append(link)
+  link.click()
+  link.remove()
+  return 'OCR_Batch_Results.zip'
+}
+
+export async function deleteExport(exportId: string): Promise<void> {
+  await throwIfFailed(await send(exportPath(exportId), { method: 'DELETE' }))
 }
 
 // ── AI assistant ──────────────────────────────────────────────────────────

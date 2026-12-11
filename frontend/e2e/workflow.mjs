@@ -156,7 +156,7 @@ check('export md: downloaded with heading', Boolean(md) && /^#{1,2} /m.test(asTe
 const items = await menuItems()
 check(
   'export: CSV disabled when no tables',
-  items.find((i) => i.label.startsWith('Tables'))?.disabled === true,
+  items.find((i) => i.label.startsWith('CSV'))?.disabled === true,
 )
 check('export: menu closes with Escape', (await page.$('[role=menu]')) === null)
 
@@ -194,7 +194,7 @@ check('table: opens on Tables view', /Table 1/.test(t) && t.includes('Download C
 const csvItems = await menuItems()
 check(
   'table: CSV export enabled',
-  csvItems.some((i) => i.label.startsWith('Tables') && !i.disabled),
+  csvItems.some((i) => i.label.startsWith('CSV') && !i.disabled),
 )
 await clickByText('[role=tab]', 'Document')
 await wait(200)
@@ -210,7 +210,7 @@ await setValue('input[aria-label="Row 2, column 1"]', 'Notebook, A4 "lined"')
 await clickByText('button', 'Save correction')
 await wait(300)
 check('table edit: grid shows corrected cell', (await text()).includes('Notebook, A4 "lined"'))
-const csv = await exportAs('Tables')
+const csv = await exportAs('CSV')
 check('export csv: downloaded', Boolean(csv), csv?.name)
 check('export csv: corrected + quoted cell', asText(csv).includes('"Notebook, A4 ""lined"""'))
 check('export csv: UTF-8 BOM for Excel', asText(csv).charCodeAt(0) === 0xfeff)
@@ -278,7 +278,7 @@ await (await page.$('button[aria-label="Correct this formula"]'))?.click()
 check('formula: editor labelled as LaTeX source', await waitText('Formula source (LaTeX)', 2000))
 await page.keyboard.press('Escape')
 
-await processScenario('pictures', { goal: 'Accessible version' })
+await processScenario('pictures', { goal: 'Screen-reader friendly' })
 check('pictures: description shown', (await text()).includes('Description:'))
 check(
   'pictures: no pencil on pictures',
@@ -296,7 +296,7 @@ check('empty: page message shown', /Nothing was found on this page|no data/.test
 check(
   'empty/partial: TXT enabled, CSV disabled, JSON enabled',
   emptyItems.find((i) => i.label.startsWith('Plain'))?.disabled === false &&
-    emptyItems.find((i) => i.label.startsWith('Tables'))?.disabled === true &&
+    emptyItems.find((i) => i.label.startsWith('CSV'))?.disabled === true &&
     emptyItems.find((i) => i.label.startsWith('Full'))?.disabled === false,
 )
 

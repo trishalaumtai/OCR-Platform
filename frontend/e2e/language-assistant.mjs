@@ -66,7 +66,8 @@ await page.reload({ waitUntil: 'networkidle0' })
 await waitText('Process document')
 check(
   'default language is English',
-  (await lang()) === 'en' && (await text()).includes('What do you need from this document?'),
+  (await lang()) === 'en' &&
+    (await text()).includes('What would you like to do with your document?'),
 )
 check(
   'EN selected in the switch',
@@ -78,13 +79,17 @@ await waitText('Proses dokumen', 5000)
 let t = await text()
 check(
   'switch to BM updates the interface',
-  t.includes('Apa yang anda perlukan daripada dokumen ini?') && t.includes('Dokumen Baharu'),
+  t.includes('Apakah yang anda mahu lakukan dengan dokumen anda?') && t.includes('Dokumen Baharu'),
 )
 check(
   'simplified goals in BM',
-  ['Salinan boleh disunting', 'Teks sahaja', 'Jadual ke hamparan', 'Versi mudah akses'].every((g) =>
-    t.includes(g),
-  ),
+  [
+    'Dokumen boleh disunting',
+    'Teks sahaja',
+    'PDF boleh dicari',
+    'Jadual ke hamparan',
+    'Mesra pembaca skrin',
+  ].every((g) => t.includes(g)),
 )
 check('switch needs no page reload', await page.evaluate(() => window.__noReload === true))
 check('<html lang> follows', (await lang()) === 'ms')

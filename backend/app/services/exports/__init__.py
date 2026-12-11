@@ -1,0 +1,256 @@
+"""Server-side exports of a finished OCR job (contract §2). Pure and synchronous: no FastAPI, no I/O
+other than reading the stored upload (searchable PDF) and writing to the given stream. Callers run
+``write_export`` in a worker thread. Corrections are applied here; the job is never mutated. Nothing
+here logs document content or file names.
+
+Formats: docx, pdf, xlsx, txt, md, csv, json, html (+ "images" for batch ZIPs). See each module's
+docstring for what the format contains and its known limits.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, BinaryIO, Mapping
+
+from .common import (
+    LANGUAGES,
+    ExportUnavailable,
+    Labels,
+    collect_tables,
+    document_name,
+    has_content,
+    normalise_language,
+    reviewed_result,
+    safe_base,
+)
+
+FORMATS = ("docx", "pdf", "xlsx", "txt", "md", "csv", "json", "html")
+BATCH_FORMATS = FORMATS + ("images",)
+
+MEDIA_TYPES = {
+    "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "pdf": "application/pdf",
+    "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "txt": "text/plain; charset=utf-8",
+    "md": "text/markdown; charset=utf-8",
+    "csv": "text/csv; charset=utf-8",
+    "json": "application/json",
+    "html": "text/html; charset=utf-8",
+    "zip": "application/zip",
+}
+
+__all__ = [
+    "BATCH_FORMATS",
+    "FORMATS",
+    "LANGUAGES",
+    "ExportInfo",
+    "ExportSource",
+    "ExportUnavailable",
+    "availability",
+    "export_filename",
+    "key_information_csv",
+    "needed_crops",
+    "table_count",
+    "write_export",
+]
+
+
+@dataclass(frozen=True)
+class ExportSource:
+    job: dict
+    original_path: Path | None = None
+    crops: Mapping[str, bytes] = field(default_factory=dict)
+    # Language of the labels the exporter adds ("Page 1 of 2", "Image description (generated)", ...):
+    # "en" or "ms"; anything else falls back to "en". The document's own text is never translated.
+    language: str = "en"
+
+
+@dataclass(frozen=True)
+class ExportInfo:
+    filename: str
+    media_type: str
+
+
+def _check_format(fmt: str) -> None:
+    if fmt not in BATCH_FORMATS:
+        raise ValueError(f"unknown export format: {fmt!r}")
+
+
+def table_count(job: dict) -> int:
+    """Every Table element in reading order, as the review page numbers them (CSV ``table=N`` and
+    the xlsx sheet names use the same 1-based numbers), including tables that are not a grid."""
+    return len(collect_tables(reviewed_result(job)))
+
+
+def needed_crops(job: dict, fmt: str) -> list[str]:
+    """image_urls worth fetching before ``write_export`` (docx, html and images embed crops)."""
+    if fmt not in ("docx", "html", "images"):
+        return []
+    urls: list[str] = []
+    for page in reviewed_result(job).get("pages") or []:
+        for element in page.get("elements") or []:
+            url = element.get("image_url")
+            if element.get("type") == "Picture" and isinstance(url, str) and url and url not in urls:
+                urls.append(url)
+    return urls
+
+
+def availability(job: dict, *, original_available: bool) -> dict[str, str | None]:
+    """Every BATCH_FORMATS key -> None when it can be exported, else a reason code."""
+    from .pdf import pdf_reason
+    from .text import to_plain_text
+
+    from .fields_export import fields_of
+
+    result = reviewed_result(job)
+    tables = collect_tables(result)
+    fields = fields_of(job)
+    content = has_content(result) or fields is not None
+    pictures = any(
+        e.get("type") == "Picture" and e.get("image_url")
+        for p in result.get("pages") or []
+        for e in p.get("elements") or []
+    )
+    out: dict[str, str | None] = {}
+    for fmt in FORMATS:
+        if fmt == "xlsx":
+            out[fmt] = None if fields is not None or any(t.latex for t in tables) else "no_tables"
+        elif fmt == "csv":
+            out[fmt] = None if fields is not None or any(t.parsed for t in tables) else "no_tables"
+        elif fmt == "txt":
+            out[fmt] = None if to_plain_text(result) else "no_text"
+        elif fmt in ("docx", "md", "html"):
+            out[fmt] = None if content else "no_text"
+        elif fmt == "pdf":
+            out[fmt] = pdf_reason(job, result, original_available)
+        else:  # json: the (possibly empty) reviewed result is always exportable
+            out[fmt] = None
+    out["images"] = None if pictures else "no_images"
+    return out
+
+
+def export_filename(job: dict, fmt: str, *, table: int | None = None) -> str:
+    _check_format(fmt)
+    base = safe_base(document_name(job))
+    if fmt == "csv":
+        if table is not None:
+            return f"{base}-ocr-table-{table}.csv"
+        from .fields_export import fields_of, has_line_items
+
+        fields = fields_of(job)
+        if fields is not None:
+            return f"{base}-ocr-key-information.{'zip' if has_line_items(fields) else 'csv'}"
+        if sum(1 for t in collect_tables(reviewed_result(job)) if t.parsed) > 1:
+            return f"{base}-ocr-tables.zip"
+    if fmt == "images":
+        return f"{base}-ocr-images.zip"
+    return f"{base}-ocr.{fmt}"
+
+
+def write_export(source: ExportSource, fmt: str, out: BinaryIO, *, table: int | None = None) -> ExportInfo:
+    """Writes the export to ``out``; raises ExportUnavailable (reason codes as in ``availability``,
+    plus "table_not_found" for a csv ``table`` outside 1..table_count; "no_tables" for a csv
+    ``table`` that cannot be read as a grid). CPU-bound."""
+    _check_format(fmt)
+    job = source.job
+    result = reviewed_result(job)
+    name = document_name(job)
+    base = safe_base(name)
+    crops = source.crops or {}
+    language = normalise_language(source.language)
+    from .fields_export import fields_of
+
+    fields = fields_of(job)
+    content = has_content(result) or fields is not None
+    info = ExportInfo(export_filename(job, fmt, table=table), MEDIA_TYPES.get(fmt, "application/zip"))
+
+    if fmt == "txt":
+        from .text import to_plain_text
+
+        text = to_plain_text(result)
+        if not text:
+            raise ExportUnavailable("no_text")
+        out.write(text.encode("utf-8"))
+    elif fmt == "md":
+        from .markdown import write_md
+
+        if not content:
+            raise ExportUnavailable("no_text")
+        write_md(result, out, language, fields)
+    elif fmt == "json":
+        from .json_export import write_json
+
+        write_json(job, out, fields)
+    elif fmt == "html":
+        from .html import write_html
+
+        if not content:
+            raise ExportUnavailable("no_text")
+        write_html(job, result, crops, out, language, fields)
+    elif fmt == "docx":
+        from .docx_export import write_docx
+
+        if not content:
+            raise ExportUnavailable("no_text")
+        write_docx(job, result, crops, name, out, language, fields)
+    elif fmt in ("csv", "xlsx"):
+        tables = collect_tables(result)
+        if fmt == "xlsx":
+            if fields is None and not any(t.latex for t in tables):
+                raise ExportUnavailable("no_tables")
+            from .xlsx import write_xlsx
+
+            write_xlsx(job, result, tables, name, out, language, fields)
+        else:
+            from .csv_export import key_information_files, table_csv_bytes, write_tables_zip
+
+            grids = [t for t in tables if t.parsed]
+            if table is not None:
+                if not 1 <= table <= len(tables):
+                    raise ExportUnavailable("table_not_found")
+                if not tables[table - 1].parsed:
+                    raise ExportUnavailable("no_tables")  # this table is not a grid
+                out.write(table_csv_bytes(tables[table - 1]))
+            elif fields is not None:
+                files = key_information_files(fields, Labels(language))
+                if len(files) == 1:
+                    out.write(files[0][1])
+                else:
+                    import zipfile
+
+                    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
+                        for file_name, data in files:
+                            archive.writestr(file_name, data)
+                    info = ExportInfo(info.filename, MEDIA_TYPES["zip"])
+            elif not grids:
+                raise ExportUnavailable("no_tables")
+            elif len(grids) == 1:
+                out.write(table_csv_bytes(grids[0]))
+            else:
+                write_tables_zip(tables, base, out)
+                info = ExportInfo(info.filename, MEDIA_TYPES["zip"])
+    elif fmt == "pdf":
+        from .pdf import pdf_reason, write_pdf
+
+        reason = pdf_reason(job, result, source.original_path is not None and Path(source.original_path).is_file())
+        if reason:
+            raise ExportUnavailable(reason)
+        file = job.get("file") if isinstance(job.get("file"), Mapping) else {}
+        write_pdf(str(file.get("detected_format") or "").lower(), source.original_path, result, out)
+    elif fmt == "images":
+        from .images import write_images
+
+        write_images(result, crops, out, language)
+        info = ExportInfo(info.filename, MEDIA_TYPES["zip"])
+    return info
+
+
+def key_information_csv(job: dict, language: str = "en") -> list[tuple[str, bytes]]:
+    """The key-information CSV files of a job ("key-information.csv" and, with line items,
+    "line-items.csv"), or [] when it has no key information. Used by the batch ZIP."""
+    from .csv_export import key_information_files
+    from .fields_export import fields_of
+
+    fields = fields_of(job)
+    return key_information_files(fields, Labels(normalise_language(language))) if fields is not None else []

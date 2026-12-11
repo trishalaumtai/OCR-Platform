@@ -7,24 +7,30 @@ an envelope with the platform job, the goal, the options used and the uploaded f
 from __future__ import annotations
 
 from enum import Enum
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from .ocr_service import Engine, Mode, OcrResult
 
 # Which results view the review page opens on.
-ResultView = Literal["document", "text", "tables"]
-# Export formats, planned for Week 2. The first one listed for a goal is its default.
-ExportFormat = Literal["docx", "txt", "xlsx", "csv", "md", "json"]
+ResultView = Literal["document", "text", "tables", "fields"]
+# Export formats, all generated on the server (services/exports/). The first one listed for a goal
+# is the one it recommends; users may pick any available format.
+ExportFormat = Literal["docx", "pdf", "xlsx", "txt", "md", "csv", "json", "html"]
+# Background ZIP exports also offer the picture crops ("images").
+BatchExportFormat = Literal["docx", "pdf", "xlsx", "txt", "md", "csv", "json", "html", "images"]
 
 
 class ExtractionGoal(str, Enum):
-    """What the client wants from the document, in their terms. The platform maps it to OCR settings."""
+    """What the client wants from the document, in their terms. The platform maps it to OCR settings.
+    Listed in the order the upload page shows them. Ids are never renamed: stored jobs keep theirs."""
 
     editable_copy = "editable_copy"
     text_only = "text_only"
+    searchable_pdf = "searchable_pdf"
     tables = "tables"
+    key_information = "key_information"  # fields found by services/fields/rules.py
     accessible = "accessible"
 
 
@@ -67,6 +73,112 @@ class UploadedFileInfo(BaseModel):
 ProcessingStatus = Literal["queued", "running", "completed"]
 
 
+class ExportAvailability(BaseModel):
+    format: ExportFormat
+    available: bool
+    # Why not, when unavailable: no_tables, no_text, no_positions, original_missing, unsupported_source
+    # (a download of one table can also give table_not_found; a ZIP of images, no_images).
+    reason: str | None = None
+
+
+# ── key information (services/fields; Priority 1 contract §1) ─────────────────
+
+# Document categories of the "Extract key information" goal (services/fields/catalogue.py).
+FieldCategory = Literal[
+    "general", "invoice", "receipt", "purchase_order", "financial", "application_form", "government_form", "custom",
+]
+FieldSource = Literal["document", "ai", "ai_inferred", "user"]
+# Custom field names: at most 20, each 1-60 characters once trimmed (checked by clean_custom_fields).
+CustomFieldName = Annotated[str, StringConstraints(max_length=200)]
+
+
+class FieldValue(BaseModel):
+    """One value of a field: text as written in the document (or by the user), where it was found."""
+
+    value: Annotated[str, StringConstraints(min_length=1, max_length=500)]
+    # ISO date, plain decimal amount, cleaned reference... or null when not certain (e.g. 03/04/2024).
+    normalized: Annotated[str, StringConstraints(max_length=500)] | None = None
+    page: int | None = Field(default=None, ge=0, le=100_000)  # 0-based
+    element: int | None = Field(default=None, ge=0, le=100_000)  # 0-based index on that page
+    evidence: Annotated[str, StringConstraints(max_length=300)] | None = None
+    source: FieldSource
+
+
+class CorrectedFieldValue(FieldValue):
+    """A value the user saved (typed, or an AI suggestion they accepted)."""
+
+    model_config = ConfigDict(extra="forbid")
+    source: Literal["user", "ai", "ai_inferred"]
+
+
+class ReviewedField(BaseModel):
+    key: str
+    label: str
+    kind: str
+    multiple: bool
+    status: Literal["found", "missing"]
+    values: list[FieldValue]
+    corrected: bool = False
+    original_values: list[FieldValue] = Field(default_factory=list)  # what the rules found
+
+
+class LineItemRow(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    description: Annotated[str, StringConstraints(max_length=500)] | None = None
+    quantity: Annotated[str, StringConstraints(max_length=500)] | None = None
+    unit_price: Annotated[str, StringConstraints(max_length=500)] | None = None
+    amount: Annotated[str, StringConstraints(max_length=500)] | None = None
+    page: int | None = Field(default=None, ge=0, le=100_000)  # 0-based
+    table: int | None = Field(default=None, ge=1, le=100_000)  # 1-based, numbered like the exports
+
+
+class ReviewedLineItems(BaseModel):
+    columns: list[str]
+    rows: list[LineItemRow]
+    source: str = "document"
+    corrected: bool = False
+
+
+class ReviewedFields(BaseModel):
+    """The document's key information with the user's corrections applied (fields.reviewed_fields)."""
+
+    category: FieldCategory
+    custom_fields: list[str] = Field(default_factory=list)
+    extracted_at: str
+    method: str = "rules"
+    items: list[ReviewedField]
+    line_items: ReviewedLineItems | None = None
+
+
+class FieldExtractRequest(BaseModel):
+    """Body of ``POST /api/ocr/jobs/{job_id}/fields/extract``."""
+
+    model_config = ConfigDict(extra="forbid")
+    category: FieldCategory = "general"
+    custom_fields: list[CustomFieldName] = Field(default_factory=list, max_length=20)
+
+
+class FieldCorrection(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    # [] = the user says the field is not in the document.
+    values: list[CorrectedFieldValue] = Field(max_length=50)
+
+
+class LineItemsCorrection(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    rows: list[LineItemRow] = Field(max_length=500)
+
+
+class FieldCorrectionsRequest(BaseModel):
+    """Body of ``PUT /api/ocr/jobs/{job_id}/fields/corrections``: the whole map, replacing the old one.
+    Keys are field keys of the job's key information, plus ``line_items`` for the line-item rows."""
+
+    model_config = ConfigDict(extra="forbid")
+    corrections: dict[Annotated[str, StringConstraints(max_length=40)], FieldCorrection | LineItemsCorrection] = (
+        Field(default_factory=dict, max_length=200)
+    )
+
+
 class ProcessDocumentResponse(BaseModel):
     """Body of ``GET /api/ocr/jobs/{job_id}`` (HTTP 200) for a finished document."""
 
@@ -83,6 +195,11 @@ class ProcessDocumentResponse(BaseModel):
     corrections: dict[str, str] = Field(default_factory=dict)
     # When the job, its result and the stored file are deleted automatically (UTC, ISO 8601).
     expires_at: str | None = None
+    # Every export format (in services/exports FORMATS order) and whether this document can be
+    # downloaded in it (GET /api/ocr/jobs/{job_id}/export?format=...).
+    exports: list[ExportAvailability] = Field(default_factory=list)
+    # Key information (any goal, once extracted), with the user's field corrections applied.
+    fields: ReviewedFields | None = None
 
 
 class StoredDocument(BaseModel):
@@ -147,6 +264,10 @@ class GoalInfo(BaseModel):
     # The picture options this goal sends, so Advanced settings can show "Goal default (on/off)".
     describe_pictures: bool
     include_crops: bool
+    # False for a goal that is listed but cannot be chosen yet (uploads with it answer 422
+    # goal_unavailable); ``unavailable_reason`` then says why (e.g. "planned").
+    available: bool = True
+    unavailable_reason: str | None = None
 
 
 class OcrCapabilities(BaseModel):
@@ -181,6 +302,9 @@ class BatchCreateRequest(BaseModel):
     goal: ExtractionGoal
     # How many files the browser is about to upload (shown as "3 of 10 uploaded" after a refresh).
     planned_documents: int = Field(ge=1, le=1000)
+    # key_information batches only (ignored for other goals): what every document is searched for.
+    field_category: FieldCategory = "general"
+    custom_fields: list[CustomFieldName] = Field(default_factory=list, max_length=20)
 
 
 class BatchCounts(BaseModel):
@@ -210,3 +334,44 @@ class BatchDetail(BatchSummary):
     """``GET /api/ocr/batches/{batch_id}``: the batch and its documents (no results: open each one)."""
 
     items: list[StoredDocument]
+
+
+# ── background ZIP exports ────────────────────────────────────────────────────
+
+_ID = StringConstraints(pattern=r"^[A-Za-z0-9_-]{1,100}$")
+
+
+class ExportCreateRequest(BaseModel):
+    """Body of ``POST /api/ocr/exports``: exactly one of ``job_ids`` and ``batch_id``.
+
+    ``format`` is checked by the route (422 invalid_export_format): one of the export formats or
+    ``images`` (the picture crops)."""
+
+    format: str = Field(max_length=20)
+    job_ids: list[Annotated[str, _ID]] | None = Field(default=None, max_length=10_000)
+    batch_id: Annotated[str, _ID] | None = None
+    # Language of the labels the files contain ("Page 1 of 3", "Table 1"...): the interface's.
+    language: Literal["en", "ms"] = "en"
+
+
+class ExportJob(BaseModel):
+    """A background ZIP export and its progress: counts of documents handled so far."""
+
+    export_id: str
+    status: Literal["queued", "running", "done", "failed"]
+    format: BatchExportFormat
+    batch_id: str | None = None
+    total: int
+    completed: int = 0  # exported
+    failed: int = 0
+    skipped: int = 0  # not finished, or nothing to export in this format
+    created_at: str
+    # Deleted automatically then: never later than the documents it contains.
+    expires_at: str
+    download_url: str | None = None  # set once status is "done"
+    error_code: str | None = None
+
+
+class DeletedExportResponse(BaseModel):
+    status: str = "deleted"
+    export_id: str

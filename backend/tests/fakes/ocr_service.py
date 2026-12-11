@@ -8,7 +8,8 @@
 With an ``api_key`` every endpoint except /health needs ``Authorization: Bearer <key>`` (else 401).
 
 What comes back is chosen by a keyword in the uploaded file name (``scenario_for_filename``), e.g.
-``invoice-table.pdf`` -> the table result, ``x-failure.png`` -> HTTP 502, ``long_document.pdf`` -> a
+``invoice-table.pdf`` -> the table result, ``keyinfo-invoice.pdf`` -> an invoice with line items,
+``x-failure.png`` -> HTTP 502, ``long_document.pdf`` -> a
 202 background job that is done ``job_seconds`` later. Anything else gets the standard result. The
 results are the JSON fixtures in ``fixtures/``, each a complete, contract-valid ``OcrResult``; the
 fake gives every request a fresh ``job_id`` and the uploaded ``document_name``, as the service does.
@@ -46,6 +47,11 @@ SCENARIOS: dict[str, str] = {
     "empty": "empty.json",
     "failure": "failure.json",
     "long_document": "long_document.json",
+    # Key information (synthetic: made-up businesses and people only).
+    "invoice": "invoice.json",
+    "receipt": "receipt.json",
+    "application_form": "application_form.json",
+    "injection": "injection.json",  # normal text plus a line that tries to instruct the AI model
 }
 SUCCESS_SCENARIOS = [name for name in SCENARIOS if name != "failure"]
 
@@ -59,6 +65,11 @@ KEYWORDS: list[tuple[str, str]] = [
     ("table", "table"),
     ("empty", "empty"),
     ("fail", "failure"),
+    # After the older keywords, so "invoice-table.pdf" still picks the table result.
+    ("injection", "injection"),
+    ("receipt", "receipt"),
+    ("application_form", "application_form"),
+    ("invoice", "invoice"),
 ]
 
 MAX_JOBS = 200  # like the service's in-memory job store, oldest dropped first

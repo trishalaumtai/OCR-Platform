@@ -1,17 +1,44 @@
-import { Download, Sheet } from 'lucide-react'
+import { CircleAlert, Download, LoaderCircle, Sheet } from 'lucide-react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useOcrSession } from '../../context/ocrSessionContext'
+import { downloadExport } from '../../services/api'
 import type { OcrResult } from '../../types/ocr'
-import { downloadFile, exportFilename, rowsToCsv } from '../../utils/exportResult'
+import { exportErrorText } from '../../utils/exportOptions'
 import { collectTables } from '../../utils/resultText'
 import { DataTable } from './DataTable'
 
 /**
  * Every table in the document, with its caption and a CSV download for each one that could be
- * read as a grid. `result` is the reviewed result, so corrected cells appear here and in the CSV.
+ * read as a grid. `result` is the reviewed result, so corrected cells appear here; the CSV is made
+ * by the server from the saved corrections (pending ones are saved first). Tables are numbered
+ * 1, 2, ... in reading order, as the server numbers them (`&table=N`).
  */
-export function TablesView({ result, uploadedName }: { result: OcrResult; uploadedName: string }) {
-  const { t } = useTranslation()
+export function TablesView({ result, jobId }: { result: OcrResult; jobId: string }) {
+  const { t, i18n } = useTranslation()
+  const { flushCorrections } = useOcrSession()
+  const [busy, setBusy] = useState<number | null>(null)
+  const [failure, setFailure] = useState<{ table: number; text: string } | null>(null)
   const tables = collectTables(result)
+
+  async function downloadCsv(table: number) {
+    if (busy !== null) return
+    setBusy(table)
+    setFailure(null)
+    try {
+      try {
+        await flushCorrections()
+      } catch {
+        setFailure({ table, text: t('export.saveFailed') })
+        return
+      }
+      await downloadExport(jobId, 'csv', table)
+    } catch (error) {
+      setFailure({ table, text: exportErrorText(t, i18n.language, error) })
+    } finally {
+      setBusy(null)
+    }
+  }
 
   if (tables.length === 0) {
     return (
@@ -39,19 +66,29 @@ export function TablesView({ result, uploadedName }: { result: OcrResult; upload
             {table.rows && (
               <button
                 type="button"
-                onClick={() =>
-                  downloadFile(
-                    exportFilename(uploadedName, 'csv').replace(/\.csv$/, `-table-${i + 1}.csv`),
-                    `${rowsToCsv(table.rows!)}\r\n`,
-                    'text/csv;charset=utf-8',
-                  )
-                }
-                className="border-brand-200 text-brand-700 hover:bg-brand-50 inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold"
+                onClick={() => void downloadCsv(i + 1)}
+                disabled={busy !== null}
+                aria-busy={busy === i + 1}
+                aria-label={t('tablesView.downloadCsvNamed', { number: i + 1 })}
+                className="border-brand-200 text-brand-700 hover:bg-brand-50 inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold disabled:opacity-60"
               >
-                <Download className="size-3.5" aria-hidden /> {t('tablesView.downloadCsv')}
+                {busy === i + 1 ? (
+                  <LoaderCircle className="size-3.5 animate-spin" aria-hidden />
+                ) : (
+                  <Download className="size-3.5" aria-hidden />
+                )}{' '}
+                {t('tablesView.downloadCsv')}
               </button>
             )}
           </header>
+          {failure?.table === i + 1 && (
+            <p
+              role="alert"
+              className="flex items-start gap-1.5 border-b border-red-100 bg-red-50 px-4 py-2 text-xs text-red-800"
+            >
+              <CircleAlert className="mt-px size-3.5 shrink-0" aria-hidden /> {failure.text}
+            </p>
+          )}
           <div className="p-4">
             {table.rows ? (
               <DataTable rows={table.rows} />

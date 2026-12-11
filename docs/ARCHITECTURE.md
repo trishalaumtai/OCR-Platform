@@ -37,23 +37,31 @@ There are three separate programs:
 
 | Layer | Owns | Does not do |
 |---|---|---|
-| Frontend | Layout, upload form, client-side quick checks, displaying results, loading/error states | Talk to the OCR service, hold secrets, trust its own validation |
+| Frontend | Layout, upload form, client-side quick checks, displaying results, loading/error states, downloading exports | Talk to the OCR service, hold secrets, trust its own validation, build export files |
 | Backend routes (`app/routes/`) | HTTP: parse form fields, call a service, return its result | Business logic |
-| Backend services (`app/services/`) | Upload validation, processing policy, talking to the OCR service | Know about HTTP request objects |
+| Backend services (`app/services/`) | Upload validation, unlocking password-protected PDFs, processing policy, talking to the OCR service, generating exports (`services/exports/`, pure and synchronous) and background ZIPs (`export_worker.py`), key-information rules (`services/fields/`), AI document tools (`services/ai_tools/`) | Know about HTTP request objects |
 | Schemas (`app/schemas/`) | The exact JSON shapes, validated by Pydantic | — |
 | OCR service (external) | Rendering, preprocessing, models, post-processing, quality flags | — |
 
 ## 3. Goal-based processing: clients say what they want, the platform decides how
 
-Clients are not expected to know OCR. The upload page asks one question, **"What do you need from
-this document?"**, and offers four goals:
+Clients are not expected to know OCR. The upload page asks one question, **"What would you like to
+do with your document?"**, and offers six goals as cards, in this order:
 
-| Goal | Picture descriptions | Picture crops | Review opens on | Planned default export |
+| Goal (`id`) | Picture descriptions | Picture crops | Review opens on | Suggested exports (recommended first) |
 |---|---|---|---|---|
-| Editable copy (default, recommended) | off | on | Document | Word |
-| Just the text | off | off | Text | .txt |
-| Tables to a spreadsheet | off | off | Tables | Excel / CSV |
-| Accessible version | on | on | Document | Word / Markdown |
+| Editable document (`editable_copy`; default, recommended) | off | on | Document | Word, Markdown, HTML, JSON |
+| Just the text (`text_only`) | off | off | Text | .txt, Markdown, Word |
+| Searchable PDF (`searchable_pdf`) | off | off | Document | PDF |
+| Tables to a spreadsheet (`tables`) | off | off | Tables | Excel, CSV, JSON |
+| Extract key information (`key_information`) | off | off | Key information | Excel, CSV, JSON |
+| Screen-reader friendly (`accessible`) | on | on | Document | HTML, Word |
+
+*Extract key information* became available in Priority 1 (`result_view: "fields"`): the card asks for
+a document type and optional own fields (§5.15). `GoalInfo.available` / `unavailable_reason` and
+`422 goal_unavailable` (`require_available_goal`) remain for any future goal that is listed before it
+works; none is at the moment. Goal ids never change (stored documents refer to them); only the
+labels were renamed. The Malay labels are in `ms.json` under `backend.goals`.
 
 `services/processing_policy.py` is the single place that turns a goal into OCR service options.
 
@@ -68,16 +76,22 @@ measurements (CONTRACT.md §2.3) show text-layer-only reading loses text on desi
 one pass whatever we ask, so a goal cannot make extraction "narrower". It changes only:
 1. the two options that cost time or matter for exports: picture descriptions (~2 s per picture) and picture crops;
 2. which results view opens first;
-3. the default export format (exports arrive in Week 2).
-Clients can always switch views or export another format, so picking the "wrong" goal costs nothing.
+3. which export format is marked *Recommended* (the first of the goal's `export_formats` that is
+   available for the document).
+Clients can always switch views or export any other available format, so picking the "wrong" goal
+costs nothing. *Searchable PDF* asks the service for nothing extra: it is the same extraction, with
+the PDF export recommended.
 
 **Not offered, because the service cannot do it yet:** form fields (key–value pairs), checkboxes,
-signatures, invoice/receipt fields, and choosing a document language.
+signatures and choosing a document language. Invoice, receipt and form fields come from the
+platform's own rules over the recognised text (*Extract key information*, §5.15), not from the service.
 
 **Advanced settings.** For testing and benchmarking, a collapsed *Advanced settings* panel (mode,
 engine, picture options) is shown and accepted by the API. Since Day 2 it is on by default when
 `APP_ENV=development` and off otherwise; `EXPERT_MODE=true/false` forces it. When off, the API rejects
-those fields with `422 expert_options_disabled`, so clients cannot reach them.
+those fields with `422 expert_options_disabled`, so clients cannot reach them. The same switch
+(`expert_mode` in `/api/ocr/options`) controls the review page's *Technical details* panel; the
+deployed server sets `EXPERT_MODE=false`, so clients see neither.
 
 **Plain language in the results.** `frontend/src/utils/plainLanguage.ts` turns quality flags into
 "Looks good / Please check / No text found" and rewrites service warnings as sentences with 1-based
@@ -174,7 +188,11 @@ DocumentPreview(file)                      keyed per file: zoom/page reset on a 
 
 ### 5.3 Choosing settings
 
-- **Basic:** one goal (Editable copy, Just the text, Tables to a spreadsheet, Accessible version). See §3.
+- **Basic:** one goal (Editable document, Just the text, Searchable PDF, Tables to a spreadsheet,
+  Extract key information, Screen-reader friendly). See §3. With *Extract key information*,
+  `FieldRequestEditor` adds a **Document type** select (8 categories) and own fields (chips, at most 20,
+  60 characters each), sent as `field_category` and repeated `custom_field` (batches: in the batch body).
+- **PDF password** (`PdfPasswordField`, only for a PDF that PDF.js reports as needing a password): §5.17.
 - **Advanced settings** (collapsed; development by default, or `EXPERT_MODE=true`): the OCR service's
   own `mode`, `engine`, `describe_pictures` and `include_crops`, each starting at *Default*. Only values
   the user changes are sent. Hints come from the contract, e.g. *mode only affects PDFs*, and *with
@@ -267,7 +285,7 @@ except the language.
 ### 5.6 Reviewing the result (`pages/ReviewPage.tsx`)
 
 ```
- +- Original document (sticky) -+  +- [Document | Text | Tables]    Technical details -+
+ +- Original document (sticky) -+  +- [Document | Text | Tables | Key information]  Technical details -+
  | < Page 2 of 3 >    -  100% + |  | < (1) (2) (3) >   page chips with quality dots    |
  | +--------------------------+ |  | +- Page 2 . Please check -----------------------+ |
  | | [box]   [box]            | |  | | ! Part of this page may be missing            | |
@@ -279,6 +297,13 @@ except the language.
 
 Desktop (`lg` and up): two columns, the preview sticky so it stays beside the result while scrolling.
 Smaller screens: stacked, preview first. The preview toolbar wraps on phones.
+
+**Views** (`utils/fields.ts` `resultViews`): Document and Text always; **Tables** only when the result
+has Table elements; **Key information** only when `response.fields` is not null (§5.15). A goal's
+`result_view` that is not offered falls back to Document. For goals other than key information, a
+**Find key information** button runs `POST /fields/extract` with the `general` type and opens the
+Key information view. The **AI document tools** section (`components/ai/AiToolsPanel.tsx`, §5.16)
+sits below the result, separate from the chat assistant and from the OCR content.
 
 **One page index for both sides.** `ReviewResult` owns `pageIndex`. The page chips (`PageNavigator`),
 the preview's own arrows (`DocumentPreview` in controlled mode) and the "Go to page N" buttons in the
@@ -334,7 +359,10 @@ without the reviewer's corrections.
 ```
  response.result (OCR output, never changed) ──┐
                                                ├─ applyEdits() ──▶ reviewed result ──▶ Document / Text / Tables views
- session.edits  { "0:2": "corrected text" } ───┘                                  └──▶ TXT · Markdown · CSV · JSON export
+ session.edits  { "0:2": "corrected text" } ───┘
+        │ saved (PUT .../corrections)
+        ▼
+ stored job (result + corrections) ──▶ backend services/exports (corrections applied there) ──▶ every export file
 ```
 
 **Where corrections live.** In the OCR session, next to the response they belong to:
@@ -369,29 +397,46 @@ sends any unsaved change with `keepalive` when the page is hidden. The banner sa
 *Saving…* or *Not saved yet*. The browser warns before leaving, and the upload page asks before
 **Process again**, **Replace** or **Remove**, only while the latest corrections are not saved.
 
-**Export** (`utils/exportResult.ts`, `ExportMenu.tsx`). Built entirely in the browser from the reviewed
-result; nothing is sent to the backend, and no new dependency was needed.
+**Export** (server side since Priority 0; §5.14). The browser builds no files: `ExportMenu.tsx` first
+flushes any unsaved corrections, then downloads `GET /api/ocr/jobs/{id}/export?format=&language=`
+through `services/api.ts` (`downloadExport`) and saves the blob under the name from the
+`Content-Disposition` header. The backend package `app/services/exports/` applies the saved
+corrections to the stored result and writes the file; one module per format:
 
-| Format | Content |
-|---|---|
-| TXT | Same text as the Text view: elements in reading order, tables as tab-separated rows, formulas without delimiters, pictures skipped |
-| Markdown | `#`/`##` headings, list items as `-`, captions in italics, tables as GitHub tables (pipes escaped), complex tables as a `latex` code block, formulas as `$$...$$`, pictures as `> **Image**: description`; pages separated by `---` |
-| CSV | Every table that could be read as a grid. One table as-is; several one under another, each with a "Table N (page P): caption" title row. RFC 4180 quoting, UTF-8 byte-order mark for Excel, and cells starting with `= + - @` prefixed with `'` (unless they are plain numbers) so a spreadsheet never runs them as formulas |
-| JSON | `export_version`, `exported_at`, `document`, `goal`, `corrected`, `corrections: [{page, element_index, type, original, edited}]` and `result` (the reviewed result in the OCR contract shape). The audit trail keeps every original |
-| Word (.docx) | `utils/docxExport.ts` (`docx` library, loaded on demand). Title / Heading 1, Word bullets for list items, real Word tables (header row), formulas in readable form, pictures embedded from the media proxy with their description, small grey page headers/footers; each OCR page starts a new Word page |
-| Searchable PDF | `utils/searchablePdf.ts` (`pdf-lib`, loaded on demand). PDF uploads keep their original pages untouched and get an invisible text layer (render mode 3) placed in each block's box; pages with `text_layer_available` are skipped. JPG/PNG become one page each (BMP/WebP converted to PNG first); TIFF is unavailable. Standard PDF font (WinAnsi): other characters are simplified or replaced |
+| Format | Module | Content |
+|---|---|---|
+| TXT | `text.py` | Elements in reading order, blocks separated by a blank line, tables as tab-separated rows, formulas in readable Unicode, pictures skipped |
+| Markdown | `markdown.py` | `#`/`##` headings, list items as `-`, captions in italics, tables as pipe tables (pipes escaped); complex or merged-cell tables as a `latex` code block; formulas as `$$...$$`; pictures as a labelled generated-description blockquote; pages separated by `---`; key information (when extracted) first as pipe tables, then a rule |
+| CSV | `csv_export.py` | One table per file, RFC 4180, UTF-8 with BOM; merged cells keep their text in the first cell; cells starting with `= + - @`, tab or CR get a leading `'` (unless they are plain numbers) so a spreadsheet never runs them. Several tables → a ZIP of one CSV per table; `table=N` → that table only. With key information (and no `table`): the key-information CSV (field, value, normalised, source, page, evidence), or a ZIP of it plus `line-items.csv` |
+| JSON | `json_export.py` | `export_version` (2), a `schema` note, `document`, `goal`, `exported_at`, `corrected`, `corrections` (page, element, type, original, corrected) and `result` (corrections applied). No owner, storage paths, service job id or media URLs (a picture's `image_url` becomes `image`, its name in the images export). With key information: `fields` (the reviewed key information) |
+| HTML | `html.py` | One self-contained page: no scripts or external resources (CSP meta tag), all text escaped. Structure for screen readers: everything in `<main>`; a `<nav>` table of contents when there are 3+ headings; heading levels never skip (file name and Title `<h1>`, page headings and Section-headers `<h2>`); one `<section>` per page; tables with `<caption>` and `scope`; formulas as readable text with `role="math"` and `aria-label`, the LaTeX in `<details>`; pictures as `<figure>` (crop as a `data:` URL) with the document's caption in `<figcaption>` and generated descriptions labelled "(generated)" and styled apart; page headers/footers/footnotes visibly labelled. Key information (when extracted) as a section with a table before the pages |
+| Word (.docx) | `docx_export.py` (python-docx) | Title style (outline level 1) and Section-headers as Heading 2 under a Title, else Heading 1 (no skipped levels); Caption style for captions; Word bullets; real Word tables (header row repeated with `w:tblHeader`, bold, merged cells); formulas in readable form; picture crops (≤ 6 in wide) with the generated description as alt text and as a paragraph labelled "(generated)" in its own "Generated description" style; page headers/footers/footnotes small, grey and labelled; core properties title and language; each OCR page starts a new Word page. Key information (when extracted) first, under Heading 1, as a table with a repeating header row |
+| Excel (.xlsx) | `xlsx.py` (openpyxl) | A Summary sheet (document, pages, goal, date, index of tables) plus one sheet per table ("Table 1 (p1)"), header row bold and frozen, merged cells merged. Numbers only when unambiguous (no leading-zero identifiers, long digit runs or text with letters; dates only `YYYY-MM-DD`). No formula cells: text is stored as strings with Excel's quote prefix. With key information: "Key information" (Field, Value, Normalised, Source, Page, Evidence; a missing field as one row with source "Not found") and "Line items" sheets right after Summary; available when there are tables **or** key information |
+| Searchable PDF | `pdf.py` (reportlab + pypdf + Pillow) | PDF uploads keep their original pages (cloned, not re-rendered) and get an invisible text layer (render mode 3) in each block's box, mapped through CropBox and `/Rotate`; pages with `text_layer_available` are skipped. PNG, JPEG, BMP, WebP and TIFF (multi-page TIFF included) become one page per frame, sized from the image DPI (96 if none); JPEGs are embedded unchanged. Font: reportlab's bundled Vera subset with a ToUnicode map (Latin-1, Malay, common symbols, readable maths); CJK, Arabic and Tamil are not supported. Block-level placement only (one box per block); JPEG EXIF orientation is not applied; a password-protected PDF is stored unlocked at upload (§5.17), so its searchable PDF is not password-protected; any other encrypted PDF only if it opens with an empty password |
+| Images (ZIP batches only) | `images.py` | The picture crops as `page-P-picture-N.png` plus `descriptions.txt` (caption, generated description, text in the image) |
 
-File names: `<upload name>-ocr.<ext>`. Formats with nothing
-to export are disabled with the reason ("No tables to export"). The first of the goal's
-`export_formats` that the platform supports is marked *Recommended* (Editable copy and Accessible
-version → Word, Just the text → TXT, Tables → CSV). The Tables view also offers **Download CSV**
-per table. On phones the menu opens as a sheet along the bottom of the screen.
+Labels the exporter adds ("Page 1", "Table 1", sheet names, image labels) are English or Malay
+(`language=en|ms`; the frontend sends the interface language). Document text is never translated.
+File names: `<upload name>-ocr.<ext>` (`-ocr-tables.zip`, `-ocr-table-N.csv`, `-ocr-images.zip`,
+`-ocr-key-information.csv` / `.zip`). Key-information rows come from `exports/fields_export.py`
+(reviewed values, pages 1-based, source labels such as "From the document", "Suggested by AI (found
+in document)", "AI-inferred (not found in document text)", "Entered by user", "Not found", in English
+or Malay). No accessibility standard conformance (WCAG, PDF/UA) is claimed for any export.
 
-**Why client-side.** Every format above is built from data the browser already has (the result,
-and for the PDF the original file), so a backend round trip would add an endpoint and a second upload,
-and nothing else. Only the picture images come from the backend, because the crops sit behind the
-service's API key. Word and PDF libraries are separate chunks loaded on first use (the main bundle
-does not grow); `vite.config.ts` pre-bundles them in development so first use does not reload the page.
+**Availability.** `ProcessDocumentResponse.exports` lists all eight formats with `available` and a
+`reason`: `no_tables`, `no_text`, `no_positions` (PDF: no usable box), `original_missing` (PDF: the
+upload is gone), `unsupported_source` (PDF: the source cannot be rebuilt), and, from the download
+itself, `table_not_found`; `no_images` applies to the ZIP "images" format. `ExportMenu` (via
+`utils/exportOptions.ts`) shows all eight formats in a fixed order (Word, PDF, Excel, TXT, Markdown,
+CSV, JSON, HTML), marks the first available format of the goal's `export_formats` as *Recommended*,
+and disables unavailable ones with a translated reason. The Tables view's **Download CSV** per table
+uses `&table=N`. On phones the menu opens as a sheet along the bottom of the screen.
+
+**Why server-side.** Word, PDF and Excel need mature libraries (python-docx, openpyxl, reportlab);
+the server already holds the original upload (for the searchable PDF, TIFF included, which browsers
+cannot decode), the picture crops and the saved corrections; long documents no longer load the
+browser; and batches can be zipped in the background (§5.14). The `docx` and `pdf-lib` npm packages
+and the browser generators (`docxExport.ts`, `searchablePdf.ts`, `exportResult.ts`) were removed.
 
 ### 5.10 Long documents and pictures (backend)
 
@@ -438,7 +483,8 @@ Full description: [DATABASE.md](DATABASE.md). In short:
   check and then write take an advisory lock first (per user, per rate-limit key, or the
   dispatcher's), so they stay atomic without serialising unrelated users.
 - `services/job_poller.py` (15 s) finishes or fails processing jobs; `services/retention.py` (5 min)
-  deletes jobs and files 24 h after upload, orphaned files and partial uploads, then vacuums the tables.
+  deletes jobs and files 24 h after upload, orphaned files and partial uploads, expired ZIP exports
+  and stray export files (§5.14), expired AI tool tasks (§5.16), then vacuums the tables.
 - Endpoints: `GET /ocr/jobs`, `GET /ocr/jobs/{id}`, `GET /ocr/jobs/{id}/file`,
   `PUT /ocr/jobs/{id}/corrections`, `DELETE /ocr/jobs/{id}` (immediate, no recovery).
 - Frontend: `/review/{job_id}` opens a stored document (`openDocument` in the session provider);
@@ -519,7 +565,165 @@ per-file type and size, pages counted in the browser (pdf.js for PDF, TIFF direc
 against the batch limits, **Remove** per file, and Process disabled until every file is valid. The
 server repeats every check.
 
-### 5.8 Interface language (English / Bahasa Melayu)
+### 5.14 Server-side exports and background ZIPs (Priority 0)
+
+Full API: [API_INTEGRATION.md](API_INTEGRATION.md) §2. Formats: §5.7.
+
+**Single download** (`routes/exports.py`, `GET /api/ocr/jobs/{id}/export?format=&table=&language=`):
+per-user rate limit (`EXPORT_RATE_LIMIT_PER_MINUTE`, `429 rate_limited`), owner check, availability
+check, picture crops prefetched from the OCR service (only for docx/html/images), then
+`write_export` runs in a worker thread (at most `EXPORT_SINGLE_CONCURRENCY` at once; others wait)
+into a scratch file under `DATA_DIR/exports/tmp/`, which is deleted once it has been sent.
+
+**Background ZIPs** (`services/export_worker.py`, an asyncio task started in the lifespan like the
+dispatcher):
+
+```
+POST /api/ocr/exports ─▶ checks (format, job_ids xor batch_id, ≤ EXPORT_MAX_DOCUMENTS, all owned)
+   ─▶ store exports row (queued; expires_at = earliest expires_at of its documents)
+   ─▶ ≤ EXPORT_MAX_ACTIVE_PER_USER active, else 429 export_limit ─▶ 202 ExportJob ─▶ worker.notify()
+worker: claim_next_export (oldest queued, ≤ EXPORT_CONCURRENCY at once) ─▶ for each document:
+   load (owner only) ─▶ skipped (not_found, not_done, export_unavailable:<reason>)
+                     └▶ generate in a worker thread ─▶ copy into <id>.zip.part ─▶ store counts
+   ─▶ OCR_Batch_Results/batch_summary.json ─▶ fsync ─▶ rename to <id>.zip ─▶ done
+```
+
+- ZIP layout: `OCR_Batch_Results/<unique safe name>.<ext>` per document (CSV: `<name>-table-N.csv`;
+  images: `<name>-images/...`) plus `OCR_Batch_Results/batch_summary.json` (`export_id`, `batch_id`,
+  `format`, counts and one item per document with `status` exported|failed|skipped and `reason`).
+  Duplicate names get " (2)"; names never come from paths. One failing document never stops the rest.
+- Progress is the real count of documents handled (`completed`, `failed`, `skipped` of `total`),
+  stored after each document.
+- Files (`storage/export_files.py`): `DATA_DIR/exports/<export_id>.zip`, `.zip.part` while building,
+  `tmp/<random>.tmp` scratch files. Names are ids, never user file names.
+- Deleted or expired while building → the next progress update notices and the partial file is
+  removed. On shutdown running builds are cancelled; at startup `recover` puts `running` exports back
+  to `queued` and removes partial files.
+- Retention (`services/retention.py`): the sweeper deletes expired exports and their files, and
+  removes files in `DATA_DIR/exports` that no export owns (ZIPs of deleted exports, partial ZIPs
+  nothing is building, scratch files older than an hour). Deleting a document or a batch deletes
+  every export that contains one of its documents (`forget_exports_of` in `routes/ocr.py`).
+- Logs carry export ids, job ids, counts and exception class names only, never file names or content.
+- Frontend: `components/exports/ZipExportPanel.tsx` on the batch page and on My documents: select
+  documents (one, several, all completed), pick a format (the eight plus *Images*), start, show
+  "N of M documents", download when done. It lists the user's exports (`GET /api/ocr/exports`), so it
+  survives a refresh. API calls in `services/api.ts` (`createExport`, `listExports`, `getExport`,
+  `downloadExportZip`); format list and progress text in `utils/exportOptions.ts`.
+- CORS exposes `Content-Disposition` and `Retry-After`, so a page on another origin can read the
+  export file name and the wait after a 429.
+
+### 5.15 Key information (Priority 1)
+
+Full API: [API_INTEGRATION.md](API_INTEGRATION.md) §2 "Key information".
+
+```
+upload (goal key_information, field_category, custom_field...) ─▶ job["field_request"]
+OCR result stored ─▶ fields_on_completion (worker thread) ─▶ rules.extract_fields ─▶ job["fields"]
+                     (same atomic write as the result; a rules failure never fails the OCR job)
+POST .../fields/extract (any goal) ─▶ rules again on the corrected text ─▶ fields + field_request
+PUT  .../fields/corrections ─▶ job["field_corrections"] (replaced as a whole)
+GET  job / exports ─▶ reviewed_fields(job) = rule output with the corrections laid over it
+```
+
+- **Catalogue** (`services/fields/catalogue.py`): 8 categories (`general`, `invoice`, `receipt`,
+  `purchase_order`, `financial`, `application_form`, `government_form`, `custom`), each a list of
+  built-in fields (key, kind, multiple, English and Malay labels). Own fields (at most 20, 1–60
+  characters, unique ignoring case) are added to any category as `custom:1`, `custom:2`...; `custom`
+  has only those.
+- **Rules** (`services/fields/rules.py`): a pure, deterministic function with no model and no I/O.
+  It reads the reviewed result (text corrections applied) and finds "Label: value" lines, labelled
+  line starts and two-cell table rows, matched against English and Malay synonyms, plus pattern
+  detectors (dates, amounts with currency, e-mails, phone numbers, MyKad numbers, organisation
+  suffixes, Malaysian addresses with postcode and state). Line items (invoice, receipt, purchase
+  order) come from a table whose header has a description column and at least one numeric column.
+  **Nothing is invented:** every value is document text with its page, element and evidence line; a
+  field not found is `status: "missing"` with no value. `normalized` is given only when certain (ISO
+  date, plain decimal); an ambiguous date such as 03/04/2024 keeps `normalized: null`.
+- **Storage:** `field_request`, `fields` and `field_corrections` sit in the job body beside `result`
+  and `corrections` (never inside them), left out of the My documents listing, and deleted with the
+  job. `reviewed_fields` (`services/fields/model.py`) keeps each field's `original_values` and a
+  `corrected` flag, so any field can be reset. "Extract again" keeps the corrections of fields that
+  still exist.
+- **Sources** of a value: `document` (rules), `user` (edited), `ai` (an accepted AI suggestion whose
+  evidence was found on the page) or `ai_inferred` (accepted but not found in the text).
+- **Frontend:** `components/viewer/KeyInformationView.tsx` (document type, own fields, Extract again;
+  fields with values, source badge, page link that selects the element on the preview, evidence;
+  inline edit, *Not in document*, *Reset to original*; editable line items; *Ask AI to fill missing
+  fields* through the consent dialog, with Accept/Reject per suggestion) and
+  `components/upload/FieldRequestEditor.tsx` on the upload page and batch builder.
+- Logs: only the exception class when the rules fail; never values.
+
+### 5.16 AI document tools (Priority 1)
+
+Full API: [API_INTEGRATION.md](API_INTEGRATION.md) §2 "AI document tools".
+
+```
+ConsentDialog (every run) ─▶ POST /api/ocr/jobs/{id}/ai {tool, consent: true, language, params}
+   ─▶ checks (consent, model configured, params, rate limit, owner, done, length, active cap)
+   ─▶ ai_tasks row (queued; expires with the job) ─▶ AiWorker.notify()
+AiWorker (≤ AI_CONCURRENCY): claim ─▶ reviewed text per page ─▶ tools.RUNNERS[tool]
+   ─▶ chunks of ≤ AI_CHUNK_CHARS ─▶ LlmClient.chat(json_schema=...) ─▶ validate (retry once)
+   ─▶ verify citations/evidence against the page text ─▶ result, model, pages_used (done | failed)
+```
+
+- **Code:** `routes/ai_tools.py`, `schemas/ai_tools.py`, `services/ai_tools/` (`text.py` page text,
+  chunking, retrieval and language detection; `prompts.py`; `results.py` reply schemas and
+  verification; `tools.py` one runner per tool; `worker.py`), `storage/ai_tasks.py` (table
+  `ai_tasks`). The Ollama adapter sends a JSON schema as `format` (structured output, temperature 0.1).
+- **Tools:** summary (map-reduce over chunks), translation (English ↔ Malay, page by page; source
+  detected by stop-word counts), question and find (only the most relevant pages, reported in
+  `pages_used`), review (OCR-error suggestions per element; tables, pictures and formulas excluded)
+  and fields (values for missing and custom key-information fields).
+- **Never silently truncated:** summary, translation and review refuse documents over
+  `AI_MAX_DOCUMENT_CHARS` (`422 document_too_long`); longer texts are split, not cut.
+- **Validation:** every reply must match the tool's schema; an invalid reply is asked for once more,
+  then the task fails with `assistant_invalid_response`. Page numbers outside the document are
+  dropped; citations, excerpts and evidence are `verified` only when found on that page; review
+  suggestions only when the original text occurs in that element.
+- **Prompt injection:** the document text is wrapped in the untrusted-document delimiters of
+  `services/llm/prompt.py` (copies inside the text neutralised), the system prompt says it is data,
+  and the task instruction comes last. Tested with the fake `injection` document; a small model can
+  still be misled (README, Known limitations).
+- **Nothing changes by itself:** results live in the task, never in the job. Accepting a review
+  suggestion applies it through the normal corrections path (undoable); accepting a field suggestion
+  writes a field correction (`ai` or `ai_inferred`). `POST .../suggestions/{id}` only records the
+  decision.
+- **Lifecycle:** tasks expire with their job, are deleted with it (job and batch DELETE, the
+  sweeper's `take_expired`, which also removes tasks whose job is gone), and at startup `running`
+  tasks are requeued; a task interrupted twice fails with `interrupted`.
+- **Frontend:** `components/ai/AiToolsPanel.tsx` (Summarise, Translate with Copy and Download .txt,
+  Ask this document, Find information, Review OCR errors; results labelled AI-generated with the
+  model name, delete, progress while queued/running polled every 2 s by `hooks/useAiTasks.ts`) and
+  `ConsentDialog.tsx` before every run: what is sent, where (`model_location` from
+  `/api/assistant/status`), that nothing goes to outside AI providers and nothing changes unless a
+  suggestion is accepted; the box is never pre-ticked. When the assistant is disabled or unreachable
+  the tools say so and are disabled.
+- Logs: task and job ids, tool, counts, durations and codes; never text, questions, prompts or replies.
+
+### 5.17 Password-protected PDFs (Priority 1)
+
+The OCR service has no password parameter, so the platform unlocks the PDF itself
+(`services/pdf_unlock.py`, pypdf with `cryptography` for AES):
+
+```
+browser: PDF.js says "needs a password" ─▶ PdfPasswordField ─▶ PDF.js checks it (preview opens)
+   ─▶ POST /api/ocr/process ... pdf_password ─▶ file checks ─▶ unlock_if_needed ─▶ page count ─▶ queued
+```
+
+- Only PDFs that need a password are touched. Unencrypted PDFs and PDFs protected only against
+  editing or printing (they open with an empty password) are left unchanged and never ask; a password
+  sent with them is ignored.
+- Missing password → `422 pdf_password_required`; wrong → `422 pdf_password_incorrect`. Otherwise the
+  stored upload is replaced (same `stored_as`) by an **unlocked copy**, which the preview, retries,
+  the OCR service and the exports use. Exports of it (e.g. the searchable PDF) are not
+  password-protected.
+- The password is used once in memory: never stored, logged, put in an error message or sent to the
+  OCR service or the model (a backend test captures every log record to check). In the browser it lives
+  only in the upload page's state (`utils/pdfPassword.ts`), is forgotten when the file changes and after
+  each upload, and **Process** stays disabled until the PDF is unlocked. In a batch, a PDF refused for
+  its password gets a per-file password field on the batch page and is sent again
+  (`services/batchUploads.ts`).
+
 
 - **Library**: i18next + react-i18next, set up once in `src/i18n/i18n.ts` (imported by `main.tsx`).
   Dictionaries: `src/i18n/locales/en.json` and `ms.json`, with structured keys (`upload.process`,
@@ -617,17 +821,25 @@ panel on open and back to the launcher on close.
 - `components/assistant/AssistantPanel.tsx`: the AI assistant (§5.9).
 - `i18n/`: language set-up and helpers (`i18n.ts`) and the `en`/`ms` dictionaries (§5.8).
 - `components/upload`: `FileDropzone`, `SelectedFileCard` (Replace/Remove), `GoalPicker`,
-  `ExpertOptionsPanel` (shown as "Advanced settings"),
+  `ExpertOptionsPanel` (shown as "Advanced settings", only with expert mode), `FieldRequestEditor`
+  (document type and own fields, §5.15), `PdfPasswordField` (§5.17),
   `ProcessingStatus` (progress, cancel, error with retry, "processed" notice).
 - `components/viewer`: `DocumentPreview`, `PreviewToolbar`, `PdfPageCanvas`, `BoundingBoxOverlay`;
   the result views `PageNavigator`, `PageResult`, `ElementBlock`, `TextView`, `TablesView`, `DataTable`,
   `WarningsList` (top summary), `ResultSummary`, `RawJsonPanel`; `ElementEditor` (inline correction),
-  `ExportMenu`; `elementStyles.ts` (labels and colours per element type).
+  `ExportMenu` (downloads server-generated files, §5.7); `elementStyles.ts` (labels and colours per element type).
+- `components/viewer/KeyInformationView.tsx`: the Key information view (§5.15).
+- `components/exports/ZipExportPanel.tsx`: multi-document ZIP exports on the batch page and My documents (§5.14).
+- `components/ai/`: `AiToolsPanel`, `AiToolResults`, `AiTaskParts` and `ConsentDialog` (§5.16);
+  `components/common/Dialog.tsx` (labelled, focus-trapped dialog); `hooks/useAiTasks.ts` (polling).
 - `utils/`: `fileValidation.ts` (client-side checks), `zoom.ts` (fit and zoom maths), `latexTable.ts`
   (simple LaTeX `tabular` → rows, padded; anything unusual is shown as source text), `formula.ts`
   (readable formulas), `bbox.ts` (box validation and CSS percentages), `resultPages.ts` (page lookup,
   per-page warnings, pages needing attention), `edits.ts` (correction keys, `applyEdits`, audit list),
-  `exportResult.ts` (TXT/Markdown/CSV/JSON builders and the download helper), formatting helpers.
+  `exportOptions.ts` (which formats can be chosen and why not, the recommended one, goal card order,
+  ZIP formats and progress text; it builds no files), `fields.ts` (which result views are offered,
+  key-information helpers), `aiTools.ts` (consent scope and AI result helpers), `pdfPassword.ts`
+  (password codes and the PDF.js check), formatting helpers.
   Pure modules have Vitest tests next to them (`*.test.ts`); `src/test/fixtures.ts` holds small
   hand-built results for them (the frontend never imports the backend's test fixtures).
 
@@ -639,7 +851,7 @@ panel on open and back to the launcher on close.
 | Ignore unknown fields from the service | The contract grows additive-only (CONTRACT.md §8), so a newer service must not break us |
 | Wrap results in an envelope (job id, goal, options, uploaded file) | The service's result stays untouched; the platform's own data sits beside it |
 | No mock mode; a test-only fake OCR service and fake Ollama instead | Since 2026-12-11 the platform is connected to the real service. Sample data that can reach users is a risk; tests still need fixtures, so they live in `backend/tests/fakes/` and the real clients talk to them through their normal HTTP code |
-| Clients choose a goal, not OCR settings | Non-technical users think in outcomes ("an editable copy"), as in end-user tools such as Acrobat; feature switches belong in developer tools |
+| Clients choose a goal, not OCR settings | Non-technical users think in outcomes ("an editable document"), as in end-user tools such as Acrobat; feature switches belong in developer tools |
 | `mode`/`engine` are not sent; the OCR service decides | The service already decides per page, and its operator tunes the default from measured accuracy |
 | Advanced settings on in development, off elsewhere unless `EXPERT_MODE=true`; rejected by the API when off | Testers see the service's real options; clients never see OCR jargon by default (Day 2 changed the default from always-off) |
 | The fake OCR service applies the picture options to its fixtures | So tests of "Just the text" never see picture descriptions the real service would not have produced |
@@ -668,8 +880,15 @@ panel on open and back to the launcher on close.
 | Document text only with per-result consent, delimited as untrusted, question last | Privacy by default; best available defence for a small model against instructions inside documents |
 | Plain-text rendering of replies | No HTML or Markdown injection surface and no new dependency |
 | Corrections stored as a separate `edits` map, not by editing the result | The original OCR output stays intact for "Show original", undo and the JSON audit trail; clearing one map resets everything |
-| TXT/Markdown/CSV/JSON export in the browser | Pure functions of data the browser already has; no endpoint, no extra upload, no dependency. Searchable PDF and DOCX planned the same way (§8) |
-| Technical details only with expert mode | Raw JSON is a developer tool; clients see only the readable views |
+| All exports generated on the server (Priority 0; replaced the Day 5 browser exports) | Mature Python libraries for Word, Excel and PDF; the server already has the original upload (TIFF included), the crops and the saved corrections; long documents and batch ZIPs no longer load the browser. CPU work runs in worker threads with concurrency caps, never on the event loop (§5.7, §5.14) |
+| Batch ZIPs built in the background on disk, progress as document counts | A many-document ZIP can take a while; a queued job survives a refresh and a restart, streaming to disk keeps memory flat, and counts are real progress (no guessed percentage) |
+| An export expires with the earliest of its documents and is deleted with any of them | A ZIP never outlives the 24 h promise for the documents inside it |
+| Technical details only with expert mode | Raw JSON is a developer tool; clients see only the readable views. The deployed server sets `EXPERT_MODE=false`, which also hides Advanced settings |
+| Key information by deterministic rules, not a model | Values must come from the document with page and evidence, and must never be invented; rules are fast, testable and need no consent. A model only *suggests* missing values, behind consent, and the user decides |
+| Key information, field corrections and AI results stored beside the OCR result, never inside it | The original OCR output stays intact; each layer can be reset or deleted on its own |
+| AI tools as background tasks with validated JSON and page-checked citations | Long documents need several model requests; schemas plus one retry make bad replies fail clearly (`assistant_invalid_response`) instead of showing invented structure; "verified" tells the user which quotes are really on the page |
+| Explicit consent per AI run, checked by the server | The browser cannot send document text to the model by default or by accident; the checkbox is never pre-ticked |
+| Unlock password-protected PDFs on the platform and keep the unlocked copy | The OCR service has no password option; keeping the unlocked copy means the password is needed once and never stored |
 
 ## 8. Designed for later (not built yet)
 
@@ -679,7 +898,9 @@ panel on open and back to the launcher on close.
 | Bounding boxes on the preview | **Built** (read-only, §5.6). Later: drag-to-edit together with manual correction |
 | Picture crops | **Built (§5.10)**: proxy route, review page images, Word embedding |
 | Batch | **Built (§5.13)** as platform batches of single `/ocr` calls with a queue. Later: the service's `/ocr_batch` if it proves faster; a shared queue (e.g. Postgres or Redis) for several backend processes |
-| Export | **TXT, Markdown, CSV, JSON, Word and searchable PDF built (§5.7).** Later: XLSX; a Unicode font for non-Latin scripts in the PDF; word-level boxes for exact PDF selection (needs the service); TIFF via the backend |
+| Export | **Built on the server (§5.7, §5.14):** Word, searchable PDF (PDF and all image formats, TIFF included), Excel, TXT, Markdown, CSV, JSON, HTML, plus background ZIPs of several documents. Tested against the fake OCR service and unit fixtures only. Later: a font for CJK, Arabic and Tamil in the PDF; word-level boxes for exact PDF selection (needs the service); JPEG EXIF orientation |
+| Extract key information | **Built (Priority 1, §5.15)** with deterministic rules and optional AI suggestions; tested against fake OCR results and unit fixtures only. Later: measured accuracy on real documents, more categories and synonyms |
+| AI document tools | **Built (Priority 1, §5.16)**; tested against the fake model server only. Later: measured quality with the deployed model, more target languages |
 | Forms, checkboxes, language selection | Only once the OCR service supports them; then as new goals or options in `processing_policy` |
 | Manual correction | **Text correction built (Day 5, §5.7).** Later: move/resize regions, change an element's type, add or delete elements, add table rows/columns. Corrections are now saved with the document (§5.11) |
 | History | **My documents built (§5.11)**, 24 h, per account (§5.12). Later: shared database and object storage for several backend processes |

@@ -17,6 +17,7 @@ const SUITES = [
   'documents',
   'batches',
   'accessibility',
+  'key-info-ai',
 ]
 const wanted = process.argv.slice(2)
 const suites = wanted.length ? SUITES.filter((name) => wanted.includes(name)) : SUITES

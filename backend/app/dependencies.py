@@ -9,7 +9,9 @@ from .config import Settings
 from .services.identity import current_user, owner_of
 from .services.ocr_client import OcrClient
 from .storage.accounts import AccountStore
+from .storage.ai_tasks import AiTaskStore
 from .storage.documents import DocumentStore
+from .storage.export_files import ExportFiles
 from .storage.files import FileStore
 
 
@@ -29,8 +31,16 @@ def get_file_store(request: Request) -> FileStore:
     return request.app.state.file_store
 
 
+def get_export_files(request: Request) -> ExportFiles:
+    return request.app.state.export_files
+
+
 def get_accounts(request: Request) -> AccountStore:
     return request.app.state.accounts
+
+
+def get_ai_tasks(request: Request) -> AiTaskStore:
+    return request.app.state.ai_tasks
 
 
 async def get_user(request: Request) -> dict:

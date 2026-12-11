@@ -1,0 +1,115 @@
+{
+  "document_name": "sample-application-form.pdf",
+  "page_count": 1,
+  "mode_used": "auto",
+  "job_id": "mock-form-0001",
+  "pages": [
+    {
+      "page_number": 0,
+      "text_layer_available": false,
+      "trimmed": null,
+      "quality": "ok",
+      "elements": [
+        {
+          "type": "Title",
+          "text": "Borang Permohonan Keahlian / Membership Application Form",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.05,
+            "xmax": 0.92,
+            "ymax": 0.1
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "Reference No: APP/2024/0042",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.12,
+            "xmax": 0.92,
+            "ymax": 0.16
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "Name: Ali bin Contoh\nIC No: 900101-14-5678\nAddress: No. 8, Jalan Contoh 4\n43000 Kajang, Selangor\nPhone: 012-345 6789\nEmail: ali.contoh@example.com\nApplication Date: 20 March 2024",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.18,
+            "xmax": 0.92,
+            "ymax": 0.38
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "Membership type:\n[x] Student\n[ ] Staff",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.4,
+            "xmax": 0.92,
+            "ymax": 0.48
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "I declare that the information given in this form is true.",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.5,
+            "xmax": 0.92,
+            "ymax": 0.54
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "Tarikh: 21/03/2024",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.56,
+            "xmax": 0.92,
+            "ymax": 0.6
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        }
+      ]
+    }
+  ],
+  "parser": "mtai/member-parse",
+  "parser_version": "mock-fixture@00000000",
+  "warnings": []
+}

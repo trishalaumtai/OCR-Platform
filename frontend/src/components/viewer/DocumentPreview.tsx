@@ -1,5 +1,5 @@
 import { FileImage, FileWarning, LoaderCircle } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useElementSize } from '../../hooks/useElementSize'
 import { useObjectUrl } from '../../hooks/useObjectUrl'
@@ -11,6 +11,7 @@ import { fileId } from '../../utils/fileIdentity'
 import { describeFileType, previewKind } from '../../utils/fileValidation'
 import { formatBytes } from '../../utils/format'
 import { fitScale } from '../../utils/zoom'
+import { PdfPasswordField } from '../upload/PdfPasswordField'
 import { PdfPageCanvas } from './PdfPageCanvas'
 import { PreviewToolbar } from './PreviewToolbar'
 
@@ -39,6 +40,14 @@ interface DocumentPreviewProps {
    */
   pageIndex?: number
   onPageChange?: (pageIndex: number) => void
+  /**
+   * Password-protected PDFs, controlled by the parent (the upload page): the password to open it
+   * with, and what happened. Without `onPdfLocked` the preview asks for the password itself
+   * (to view it only).
+   */
+  pdfPassword?: string | null
+  onPdfLocked?: (reason: 'password' | 'password_incorrect') => void
+  onPdfOpened?: (password: string | null) => void
 }
 
 type PageControl = Pick<DocumentPreviewProps, 'pageIndex' | 'onPageChange'>
@@ -58,6 +67,9 @@ export function DocumentPreview({
   className = 'h-[min(70vh,720px)] min-h-[360px]',
   pageIndex,
   onPageChange,
+  pdfPassword,
+  onPdfLocked,
+  onPdfOpened,
 }: DocumentPreviewProps) {
   const { t } = useTranslation()
   if (!file) {
@@ -78,6 +90,9 @@ export function DocumentPreview({
         className={className}
         pageIndex={pageIndex}
         onPageChange={onPageChange}
+        password={pdfPassword}
+        onLocked={onPdfLocked}
+        onOpened={onPdfOpened}
       />
     )
   }
@@ -166,13 +181,42 @@ function PdfPreview({
   className,
   pageIndex,
   onPageChange,
+  password: controlledPassword,
+  onLocked,
+  onOpened,
 }: {
   file: File
   renderOverlay?: DocumentPreviewProps['renderOverlay']
   className: string
+  password?: string | null
+  onLocked?: DocumentPreviewProps['onPdfLocked']
+  onOpened?: DocumentPreviewProps['onPdfOpened']
 } & PageControl) {
   const { t } = useTranslation()
-  const state = usePdfDocument(file)
+  // Not controlled (review page): the password typed into the preview itself, to view it only.
+  const [ownPassword, setOwnPassword] = useState<string | null>(null)
+  const controlled = onLocked !== undefined
+  const password = controlled ? (controlledPassword ?? null) : ownPassword
+  const state = usePdfDocument(file, password)
+
+  // Tell the parent once per outcome (locked, wrong password, opened).
+  const reported = useRef<string | null>(null)
+  useEffect(() => {
+    const outcome =
+      state.status === 'ready'
+        ? `ready:${password ?? ''}`
+        : state.status === 'error' && state.reason.startsWith('password')
+          ? state.reason
+          : null
+    if (!outcome || reported.current === outcome) return
+    reported.current = outcome
+    if (state.status === 'ready') onOpened?.(password)
+    else if (
+      state.status === 'error' &&
+      (state.reason === 'password' || state.reason === 'password_incorrect')
+    )
+      onLocked?.(state.reason)
+  }, [state, password, onLocked, onOpened])
 
   if (state.status === 'loading') {
     return (
@@ -185,7 +229,33 @@ function PdfPreview({
     )
   }
   if (state.status === 'error') {
-    return <PdfError reason={state.reason} className={className} />
+    if (!controlled && state.reason.startsWith('password')) {
+      return (
+        <PreviewMessage
+          className={className}
+          icon={<FileWarning className="size-8 text-orange-500" />}
+        >
+          <span className="font-medium text-stone-800">
+            {t('preview.pdfErrors.password.title')}
+          </span>
+          <span className="max-w-sm">{t('pdfPassword.previewOnly')}</span>
+          <span className="w-full max-w-sm">
+            <PdfPasswordField
+              fileName={file.name}
+              privacyNote={false}
+              problem={state.reason === 'password_incorrect' ? t('pdfPassword.incorrect') : null}
+              onUnlock={setOwnPassword}
+            />
+          </span>
+        </PreviewMessage>
+      )
+    }
+    return (
+      <PdfError
+        reason={state.reason === 'password_incorrect' ? 'password' : state.reason}
+        className={className}
+      />
+    )
   }
   return (
     <PdfPages

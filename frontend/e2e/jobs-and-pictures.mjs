@@ -110,7 +110,7 @@ check(
 )
 
 // ── Pictures through the proxy ──────────────────────────────────────────────
-await s.processScenario('pictures', { file: 'photo.png', goal: 'Accessible version' })
+await s.processScenario('pictures', { file: 'photo.png', goal: 'Screen-reader friendly' })
 await wait(800)
 const images = await page.$$eval('img[src*="/ocr/media/"]', (imgs) =>
   imgs.map((img) => ({

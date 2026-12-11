@@ -101,7 +101,11 @@
       "remove": "Buang fail"
     },
     "preview": "Pratonton",
-    "goalLegend": "Apa yang anda perlukan daripada dokumen ini?",
+    "goalLegend": "Apakah yang anda mahu lakukan dengan dokumen anda?",
+    "goalSubtitle": "Pilih hasil yang paling sesuai dengan keperluan anda.",
+    "goalComingSoon": "Akan datang",
+    "goalUnavailable": "Belum tersedia. Sila pilih pilihan lain buat masa ini.",
+    "goalFormats": "Format: {{formats}}",
     "process": "Proses dokumen",
     "processAgain": "Proses semula",
     "processing": "Sedang diproses…",
@@ -185,7 +189,7 @@
     "pdfErrors": {
       "password": {
         "title": "PDF ini dilindungi kata laluan",
-        "body": "Ia tidak boleh dipratonton, dan kemungkinan besar perkhidmatan OCR juga tidak dapat membacanya. Buang kata laluan (contohnya dengan mencetaknya ke PDF baharu) dan pilih semula."
+        "body": "Masukkan kata laluannya untuk pratonton dan memprosesnya."
       },
       "damaged": {
         "title": "Dokumen tidak dapat dibuka",
@@ -237,7 +241,8 @@
       "label": "Paparan hasil",
       "document": "Dokumen",
       "text": "Teks",
-      "tables": "Jadual"
+      "tables": "Jadual",
+      "fields": "Maklumat penting"
     },
     "technicalDetails": "Butiran teknikal",
     "rawNote": "Data mentah ialah apa yang dipulangkan oleh OCR, tanpa pembetulan anda.",
@@ -295,7 +300,8 @@
       "saved": "Disimpan.",
       "saving": "Menyimpan…",
       "failed": "Belum disimpan: semak sambungan anda; perubahan seterusnya akan mencuba lagi."
-    }
+    },
+    "findKeyInfo": "Cari maklumat penting"
   },
   "documents": {
     "title": "Dokumen saya",
@@ -433,7 +439,8 @@
     "emptyBody": "Anda masih boleh melihat kandungan lain dalam paparan Dokumen.",
     "table": "Jadual {{number}}",
     "onPage": "halaman {{page}}",
-    "downloadCsv": "Muat turun CSV"
+    "downloadCsv": "Muat turun CSV",
+    "downloadCsvNamed": "Muat turun jadual {{number}} sebagai CSV"
   },
   "export": {
     "button": "Eksport",
@@ -441,11 +448,20 @@
     "includes_one": "Termasuk {{count}} pembetulan anda.",
     "includes_other": "Termasuk {{count}} pembetulan anda.",
     "asShown": "Mengeksport hasil OCR seperti yang dipaparkan.",
-    "planned": "Format Excel sedang dirancang.",
     "downloaded": "{{file}} dimuat turun",
-    "noText": "Tiada teks ditemui",
-    "noTables": "Tiada jadual untuk dieksport",
     "formats": {
+      "docx": {
+        "label": "Word (.docx)",
+        "hint": "Boleh disunting, dengan tajuk, jadual dan imej"
+      },
+      "pdf": {
+        "label": "PDF boleh dicari (.pdf)",
+        "hint": "Halaman asal anda, dengan teks yang boleh dicari dan disalin"
+      },
+      "xlsx": {
+        "label": "Excel (.xlsx)",
+        "hint": "Jadual dalam hamparan elektronik, satu helaian bagi setiap jadual"
+      },
       "txt": {
         "label": "Teks biasa (.txt)",
         "hint": "Semua teks, tanpa format"
@@ -455,28 +471,43 @@
         "hint": "Teks dengan tajuk dan jadual"
       },
       "csv": {
-        "label": "Jadual (.csv)",
-        "hint": "Boleh dibuka dalam Excel atau Google Sheets"
+        "label": "CSV (.csv)",
+        "hint": "Nilai jadual sahaja; beberapa jadual dihantar sebagai ZIP"
       },
       "json": {
         "label": "Data penuh (.json)",
         "hint": "Semua data, termasuk pembetulan anda"
       },
-      "docx": {
-        "label": "Word (.docx)",
-        "hint": "Boleh disunting, dengan tajuk, jadual dan imej"
-      },
-      "pdf": {
-        "label": "PDF boleh dicari (.pdf)",
-        "hint": "Halaman asal anda, dengan teks yang boleh dicari dan disalin"
+      "html": {
+        "label": "HTML (.html)",
+        "hint": "Halaman web dengan tajuk, jadual dan penerangan imej"
       }
     },
-    "noOriginal": "Fail asal tidak lagi tersedia",
-    "noPdfForFormat": "Belum tersedia untuk imej TIFF",
+    "short": {
+      "docx": "Word",
+      "pdf": "PDF",
+      "xlsx": "Excel",
+      "txt": "Teks biasa",
+      "md": "Markdown",
+      "csv": "CSV",
+      "json": "JSON",
+      "html": "HTML",
+      "images": "Imej"
+    },
+    "reasons": {
+      "no_tables": "Tiada jadual ditemui",
+      "no_text": "Tiada teks ditemui",
+      "no_positions": "Kedudukan teks tidak tersedia untuk dokumen ini",
+      "original_missing": "Fail asal tidak lagi tersedia",
+      "unsupported_source": "Tidak tersedia untuk jenis fail ini",
+      "table_not_found": "Tiada jadual dengan nombor ini dalam dokumen",
+      "no_images": "Tiada gambar ditemui",
+      "processing": "Masih diproses. Cuba lagi apabila selesai.",
+      "unknown": "Tidak tersedia untuk dokumen ini"
+    },
     "preparing": "Menyediakan…",
     "failed": "Fail tidak dapat dibuat. Sila cuba lagi.",
-    "failedEncrypted": "PDF ini dilindungi kata laluan, jadi salinan yang boleh dicari tidak dapat dibuat.",
-    "imageMissing": "[Imej tidak tersedia]"
+    "saveFailed": "Pembetulan terkini anda tidak dapat disimpan, jadi tiada apa-apa dimuat turun. Sila cuba lagi."
   },
   "assistant": {
     "title": "Pembantu AI",
@@ -523,20 +554,28 @@
   "backend": {
     "goals": {
       "editable_copy": {
-        "label": "Salinan boleh disunting",
-        "description": "Dokumen yang boleh anda sunting, dengan tajuk, jadual, formula dan imej dikekalkan."
+        "label": "Dokumen boleh disunting",
+        "description": "Hasilkan dokumen yang boleh disunting dengan mengekalkan tajuk, jadual, formula dan imej."
       },
       "text_only": {
         "label": "Teks sahaja",
-        "description": "Teks biasa untuk disalin, ditampal atau dicari. Pilihan paling pantas."
+        "description": "Ekstrak teks untuk disalin, ditampal atau dicari tanpa pemformatan."
+      },
+      "searchable_pdf": {
+        "label": "PDF boleh dicari",
+        "description": "Kekalkan rupa asal dokumen sambil membolehkan teks dicari dan disalin."
       },
       "tables": {
-        "label": "Jadual ke hamparan",
-        "description": "Keluarkan jadual supaya anda boleh menggunakannya dalam Excel."
+        "label": "Jadual ke hamparan elektronik",
+        "description": "Ekstrak jadual ke dalam hamparan elektronik untuk analisis, pengiraan dan penyuntingan."
+      },
+      "key_information": {
+        "label": "Ekstrak maklumat penting",
+        "description": "Kenal pasti maklumat penting daripada invois, resit, borang dan dokumen lain."
       },
       "accessible": {
-        "label": "Versi mudah akses",
-        "description": "Semua kandungan salinan boleh disunting, serta huraian bertulis bagi setiap imej. Mengambil masa lebih lama."
+        "label": "Mesra pembaca skrin",
+        "description": "Hasilkan kandungan berstruktur dengan susunan bacaan yang logik, tajuk dan penerangan imej yang bermakna."
       }
     },
     "errors": {
@@ -593,7 +632,26 @@
       "retry_too_soon": "Perkhidmatan OCR mungkin masih memproses cubaan sebelumnya. Sila cuba lagi sebentar lagi.",
       "not_retryable": "Hanya dokumen yang gagal boleh dicuba semula.",
       "job_interrupted": "Pemprosesan terganggu kerana pelayan dimulakan semula. Sila cuba dokumen ini sekali lagi.",
-      "file_missing": "Fail yang disimpan sudah tiada. Sila muat naik dokumen ini semula."
+      "file_missing": "Fail yang disimpan sudah tiada. Sila muat naik dokumen ini semula.",
+      "goal_unavailable": "Pilihan ini belum tersedia. Sila pilih pilihan lain.",
+      "export_unavailable": "Format ini tidak tersedia untuk dokumen ini.",
+      "invalid_export_format": "Format eksport ini tidak disokong.",
+      "export_limit": "Anda sudah mempunyai eksport ZIP yang sedang disediakan. Tunggu sehingga satu selesai, kemudian cuba lagi.",
+      "export_too_many_documents": "Terlalu banyak dokumen untuk satu eksport ZIP. Pilih lebih sedikit dokumen, kemudian cuba lagi.",
+      "export_empty": "Tiada dokumen untuk dieksport. Pilih sekurang-kurangnya satu dokumen yang telah siap.",
+      "export_not_ready": "Fail ZIP ini belum sedia. Tunggu sehingga ia selesai disediakan.",
+      "export_not_found": "Eksport ini tidak lagi tersedia. Ia mungkin telah dipadam atau tamat tempoh.",
+      "export_failed": "Fail ZIP tidak dapat dibuat.",
+      "job_not_done": "Dokumen ini masih diproses. Cuba lagi apabila selesai.",
+      "rate_limited": "Terlalu banyak permintaan. Sila tunggu sebentar dan cuba lagi.",
+      "consent_required": "Sahkan dahulu bahawa teks dokumen boleh dihantar kepada AI.",
+      "ai_limit": "Anda sudah mempunyai terlalu banyak tugasan AI yang sedang berjalan. Tunggu sehingga satu selesai, kemudian cuba lagi.",
+      "document_too_long": "Dokumen ini terlalu panjang untuk alat AI ini. Tiada apa-apa dipotong atau dihantar.",
+      "ai_task_not_found": "Hasil AI ini tiada lagi. Ia mungkin telah dipadamkan atau tamat tempoh.",
+      "fields_not_extracted": "Maklumat penting belum diekstrak untuk dokumen ini.",
+      "interrupted": "Tugasan terganggu. Sila jalankan sekali lagi.",
+      "pdf_password_required": "PDF ini dilindungi kata laluan. Masukkan kata laluannya untuk memprosesnya.",
+      "pdf_password_incorrect": "Kata laluan itu tidak dapat membuka PDF ini."
     }
   },
   "privacy": {
@@ -705,5 +763,344 @@
     "downloadNamed": "Muat turun hasil {{name}} (JSON)",
     "retryNamed": "Cuba {{name}} semula",
     "refresh": "Muat semula"
+  },
+  "zipExport": {
+    "title": "Muat turun beberapa dokumen",
+    "description": "Pilih dokumen yang telah selesai, pilih format, dan muat turun semuanya sekali gus sebagai satu fail ZIP. ZIP disediakan di pelayan, jadi anda boleh meninggalkan halaman ini dan kembali kemudian.",
+    "selectAllCompleted": "Pilih semua yang selesai",
+    "clearSelection": "Kosongkan pilihan",
+    "formatLabel": "Format",
+    "start": "Muat turun sebagai ZIP",
+    "selected_one": "{{count}} dokumen dipilih",
+    "selected_other": "{{count}} dokumen dipilih",
+    "selectHint": "Pilih dokumen yang hendak dimasukkan.",
+    "noneCompleted": "Belum ada dokumen yang selesai. Hanya dokumen yang selesai boleh dieksport.",
+    "selectNamed": "Pilih {{name}}",
+    "notSelectableNamed": "{{name}} tidak boleh dipilih sehingga selesai diproses",
+    "notSelectable": "Hanya dokumen yang selesai boleh dieksport",
+    "actionFailed": "Eksport ZIP tidak berjaya",
+    "loadFailed": "Eksport ZIP anda tidak dapat dimuatkan",
+    "listLabel": "Eksport ZIP",
+    "name": "ZIP · {{format}} · {{date}}",
+    "progressLabel": "Kemajuan {{name}}",
+    "progress": {
+      "queued": "Menunggu untuk bermula",
+      "documents_one": "{{handled}} daripada {{count}} dokumen",
+      "documents_other": "{{handled}} daripada {{count}} dokumen",
+      "failed_one": "{{count}} gagal",
+      "failed_other": "{{count}} gagal",
+      "skipped_one": "{{count}} dilangkau",
+      "skipped_other": "{{count}} dilangkau"
+    },
+    "status": {
+      "queued": "Menunggu",
+      "running": "Sedang disediakan",
+      "done": "Sedia",
+      "failed": "Gagal"
+    },
+    "download": "Muat turun",
+    "downloadNamed": "Muat turun {{name}}",
+    "deleteNamed": "Padam {{name}}",
+    "deleteConfirm": "Padam fail ZIP ini? Dokumen anda tetap disimpan.",
+    "failedGeneric": "Fail ZIP tidak dapat dibuat."
+  },
+  "pdfPassword": {
+    "label": "Kata laluan untuk {{name}}",
+    "unlock": "Buka kunci",
+    "unlockAndUpload": "Buka kunci dan muat naik",
+    "incorrect": "Kata laluan itu tidak dapat membuka PDF ini. Semak dan cuba lagi.",
+    "required": "PDF ini dilindungi kata laluan. Masukkan kata laluannya untuk memprosesnya.",
+    "privacy": "Kata laluan anda digunakan sekali sahaja, pada pelayan platform ini, untuk membuka kunci PDF. Ia tidak disimpan. Salinan yang telah dibuka kuncinya disimpan secara peribadi bersama dokumen anda dan dipadamkan bersamanya.",
+    "unlockFirst": "Masukkan kata laluan PDF untuk memprosesnya.",
+    "previewOnly": "Masukkan kata laluannya untuk pratonton.",
+    "batchWaiting": "Beberapa PDF memerlukan kata laluan. Buka kuncinya di atas, atau langkau supaya kelompok ini boleh selesai tanpanya.",
+    "batchSkip": "Langkau PDF yang berkunci"
+  },
+  "keyInfo": {
+    "uploadTitle": "Apakah yang perlu diekstrak?",
+    "categoryLabel": "Jenis dokumen",
+    "categories": {
+      "general": "Dokumen am",
+      "invoice": "Invois",
+      "receipt": "Resit",
+      "purchase_order": "Pesanan belian",
+      "financial": "Dokumen kewangan",
+      "application_form": "Borang permohonan",
+      "government_form": "Borang kerajaan",
+      "custom": "Medan saya sendiri sahaja"
+    },
+    "categoryHints": {
+      "general": "Nama, organisasi, tarikh, nombor rujukan, alamat, jumlah wang, e-mel dan nombor telefon.",
+      "invoice": "Nombor dan tarikh invois, pembekal, pelanggan, jumlah kecil, cukai, jumlah keseluruhan dan mata wang, serta butiran item.",
+      "receipt": "Peniaga, tarikh, nombor resit, jumlah kecil, cukai, jumlah keseluruhan, mata wang dan kaedah pembayaran, serta butiran item.",
+      "purchase_order": "Nombor dan tarikh pesanan, pembeli, pembekal, jumlah kecil, cukai, jumlah keseluruhan dan mata wang, serta butiran item.",
+      "financial": "Nama dan nombor akaun, tempoh dan tarikh penyata, baki awal dan akhir, mata wang dan jumlah wang.",
+      "application_form": "Nama, alamat, nombor telefon, e-mel, nombor rujukan, tarikh permohonan, tarikh lain dan jawapan yang dipilih.",
+      "government_form": "Nama, nombor kad pengenalan, alamat, nombor telefon, e-mel, nombor rujukan dan tarikh.",
+      "custom": "Hanya medan yang anda tambah di bawah."
+    },
+    "custom": {
+      "label": "Medan anda sendiri (pilihan)",
+      "placeholder": "Contohnya: No. Pelajar",
+      "add": "Tambah",
+      "hint_other": "{{count}} daripada {{max}} medan ditambah. Sehingga {{chars}} aksara setiap satu.",
+      "listLabel": "Medan anda sendiri",
+      "remove": "Buang medan {{name}}",
+      "empty": "Taip nama medan dahulu.",
+      "tooLong": "Nama medan boleh mempunyai paling banyak {{max}} aksara.",
+      "duplicate": "“{{name}}” sudah ada dalam senarai.",
+      "limit": "Anda boleh menambah paling banyak {{max}} medan.",
+      "needOne": "Tambah sekurang-kurangnya satu medan untuk dicari."
+    },
+    "batchLine_other": "Maklumat penting: setiap dokumen dibaca sebagai “{{category}}”, dengan {{count}} medan anda sendiri.",
+    "summary_other": "{{found}} daripada {{count}} medan ditemui ({{category}}). Ditemui oleh peraturan daripada teks dokumen, bukan oleh AI.",
+    "extractedAt": "Diekstrak pada {{date}}.",
+    "changeRequest": "Tukar jenis dokumen atau medan",
+    "extractAgain": "Ekstrak semula",
+    "extractAgainHint": "Mengekstrak semula akan menyemak dokumen sekali lagi. Pembetulan anda dikekalkan untuk medan yang masih ada dalam senarai.",
+    "extractFailed": "Maklumat penting tidak dapat diekstrak",
+    "saveFailed": "Perubahan anda tidak dapat disimpan",
+    "noFields": "Tiada medan untuk dipaparkan. Pilih jenis dokumen atau tambah medan anda sendiri, kemudian ekstrak semula.",
+    "listLabel": "Medan maklumat penting",
+    "customBadge": "Medan anda",
+    "corrected": "Dibetulkan",
+    "edit": "Sunting",
+    "editNamed": "Sunting {{name}}",
+    "editHint": "Biarkan kotak kosong untuk membuang nilai itu. Tekan Esc untuk batal.",
+    "save": "Simpan",
+    "addValue": "Tambah nilai",
+    "removeValue": "Buang nilai {{number}}",
+    "valueNumbered": "{{name}}, nilai {{number}}",
+    "notInDocument": "Tiada dalam dokumen",
+    "notInDocumentNamed": "Tandakan {{name}} sebagai tiada dalam dokumen",
+    "markedMissing": "Anda menandakan ini sebagai tiada dalam dokumen.",
+    "reset": "Set semula kepada asal",
+    "resetNamed": "Set semula {{name}} kepada yang ditemui",
+    "originalWas": "Ditemui pada asalnya: {{values}}",
+    "normalised": "dibaca sebagai {{value}}",
+    "evidence": "Teks sumber:",
+    "sources": {
+      "document": "Daripada dokumen",
+      "ai": "Dicadangkan oleh AI (ditemui dalam dokumen)",
+      "ai_inferred": "Disimpulkan oleh AI (tidak ditemui dalam teks dokumen)",
+      "user": "Dimasukkan oleh anda",
+      "missing": "Tidak ditemui"
+    },
+    "lineItems": {
+      "title": "Butiran item",
+      "columns": {
+        "description": "Keterangan",
+        "quantity": "Kuantiti",
+        "unit_price": "Harga seunit",
+        "amount": "Amaun"
+      },
+      "source": "Lokasi",
+      "actions": "Tindakan",
+      "cell": "{{column}}, baris {{row}}",
+      "addRow": "Tambah butiran item",
+      "removeRow": "Buang baris {{row}}",
+      "save": "Simpan butiran item",
+      "discard": "Buang perubahan",
+      "empty": "Tiada butiran item."
+    },
+    "ai": {
+      "title": "Minta AI mengisi medan yang tiada",
+      "description": "AI mencari medan yang tidak ditemui. Jawapannya hanyalah cadangan: tiada apa yang ditambah sehingga anda menerimanya.",
+      "run": "Minta AI mengisi medan yang tiada",
+      "nothingMissing": "Setiap medan sudah mempunyai nilai.",
+      "none": "AI tidak menemui mana-mana medan yang tiada."
+    },
+    "labels": {
+      "names": "Nama",
+      "organisations": "Organisasi",
+      "dates": "Tarikh",
+      "reference_numbers": "Nombor rujukan",
+      "addresses": "Alamat",
+      "monetary_amounts": "Jumlah wang",
+      "emails": "Alamat e-mel",
+      "phone_numbers": "Nombor telefon",
+      "invoice_number": "Nombor invois",
+      "invoice_date": "Tarikh invois",
+      "due_date": "Tarikh akhir bayaran",
+      "supplier_name": "Nama pembekal",
+      "customer_name": "Nama pelanggan",
+      "subtotal": "Jumlah kecil",
+      "tax": "Cukai",
+      "total_amount": "Jumlah keseluruhan",
+      "currency": "Mata wang",
+      "merchant": "Peniaga",
+      "date": "Tarikh",
+      "receipt_number": "Nombor resit",
+      "payment_method": "Kaedah pembayaran",
+      "po_number": "Nombor pesanan belian",
+      "po_date": "Tarikh pesanan",
+      "buyer_name": "Pembeli",
+      "delivery_date": "Tarikh penghantaran",
+      "account_name": "Nama akaun",
+      "account_number": "Nombor akaun",
+      "statement_period": "Tempoh penyata",
+      "statement_date": "Tarikh penyata",
+      "opening_balance": "Baki awal",
+      "closing_balance": "Baki akhir",
+      "applicant_name": "Nama",
+      "id_number": "Nombor kad pengenalan",
+      "address": "Alamat",
+      "contact_number": "Nombor telefon",
+      "email": "Alamat e-mel",
+      "reference_number": "Nombor rujukan",
+      "application_date": "Tarikh permohonan",
+      "relevant_dates": "Tarikh lain",
+      "selected_answers": "Jawapan yang dipilih"
+    }
+  },
+  "aiTools": {
+    "title": "Alat dokumen AI",
+    "intro": "Alat pilihan yang menggunakan AI pada teks dokumen ini yang telah dikenal pasti. Hasilnya dipaparkan di sini, berasingan daripada teks OCR, dan tiada apa-apa dalam dokumen anda berubah melainkan anda menerima sesuatu cadangan.",
+    "chooseTool": "Pilih alat",
+    "tools": {
+      "summary": {
+        "name": "Ringkaskan",
+        "description": "Ringkasan pendek atau terperinci dengan perkara utama, tarikh penting dan tindakan susulan, masing-masing dengan halamannya.",
+        "run": "Ringkaskan"
+      },
+      "translation": {
+        "name": "Terjemah",
+        "description": "Menterjemah teks yang dikenal pasti halaman demi halaman, dengan mengekalkan tajuk dan perenggan.",
+        "run": "Terjemah"
+      },
+      "question": {
+        "name": "Tanya dokumen ini",
+        "description": "Ajukan soalan; jawapannya menunjukkan halaman dan petikan yang menjadi asasnya.",
+        "run": "Tanya"
+      },
+      "find": {
+        "name": "Cari maklumat",
+        "description": "Terangkan perkara yang hendak dicari, contohnya “semua tarikh akhir” atau “pihak-pihak dalam kontrak”.",
+        "run": "Cari"
+      },
+      "review": {
+        "name": "Semak ralat OCR",
+        "description": "Mencari kemungkinan kesilapan pengecaman (ejaan, aksara salah, perkataan terputus, jarak). Anda membuat keputusan bagi setiap cadangan.",
+        "run": "Semak"
+      },
+      "fields": {
+        "name": "Isi medan yang tiada",
+        "description": "Mencari medan maklumat penting yang tidak ditemui.",
+        "run": "Minta AI mengisi medan yang tiada"
+      }
+    },
+    "summary": {
+      "lengthLabel": "Panjang",
+      "short": "Pendek",
+      "detailed": "Terperinci",
+      "keyPoints": "Perkara utama",
+      "dates": "Tarikh penting",
+      "actionItems": "Tindakan susulan"
+    },
+    "translation": {
+      "targetLabel": "Terjemah ke dalam",
+      "sourceAuto": "Bahasa dokumen dikesan secara automatik.",
+      "into": "Ke dalam {{target}}",
+      "direction": "Daripada {{source}} ke dalam {{target}}",
+      "pageHeading": "Halaman {{page}}",
+      "copy": "Salin",
+      "download": "Muat turun (.txt)"
+    },
+    "languages": {
+      "en": "Bahasa Inggeris",
+      "ms": "Bahasa Melayu",
+      "other": "bahasa lain"
+    },
+    "question": {
+      "label": "Soalan anda",
+      "notFound": "Jawapan tidak dapat ditentukan daripada dokumen.",
+      "sources": "Berdasarkan"
+    },
+    "find": {
+      "requestLabel": "Apakah yang perlu dicari?",
+      "requestHint": "Contohnya: semua tarikh akhir bayaran.",
+      "caption": "Maklumat yang ditemui",
+      "label": "Perkara",
+      "value": "Nilai",
+      "page": "Halaman",
+      "excerpt": "Petikan",
+      "nothing": "Tiada apa-apa yang sepadan ditemui."
+    },
+    "review": {
+      "scopeLabel": "Halaman untuk disemak",
+      "thisPage": "Halaman ini ({{page}})",
+      "wholeDocument": "Seluruh dokumen",
+      "pages_other": "Halaman {{pages}}",
+      "none": "Tiada kemungkinan ralat pengecaman ditemui.",
+      "count_other": "{{count}} cadangan, {{pending}} menunggu keputusan anda.",
+      "howUndo": "Cadangan yang diterima menjadi salah satu pembetulan anda, jadi anda boleh membuat asal seperti pembetulan lain.",
+      "original": "Teks yang dikenal pasti",
+      "suggested": "Dicadangkan oleh AI",
+      "stale": "Teks telah berubah sejak itu, jadi cadangan ini tidak lagi terpakai.",
+      "reasons": {
+        "spelling": "Ejaan",
+        "character": "Aksara salah",
+        "broken_word": "Perkataan terputus",
+        "spacing": "Jarak",
+        "paragraph": "Perenggan",
+        "inconsistency": "Ketidakselarasan",
+        "other": "Lain-lain"
+      }
+    },
+    "suggestion": {
+      "accept": "Terima",
+      "reject": "Tolak",
+      "accepted": "Diterima",
+      "rejected": "Ditolak",
+      "pending": "Menunggu"
+    },
+    "consent": {
+      "title": "Hantar teks dokumen ini kepada AI? ({{tool}})",
+      "whatLabel": "Apa yang dihantar:",
+      "sendAll_other": "teks dokumen ini yang dikenal pasti (kesemua {{count}} halaman).",
+      "sendPages_other": "teks yang dikenal pasti bagi halaman {{pages}}.",
+      "sendRelevant": "hanya halaman dokumen ini yang paling berkaitan dengan permintaan anda.",
+      "fileNever": "Fail asal tidak pernah dihantar.",
+      "whereLabel": "Ke mana ia pergi:",
+      "whereUnknown": "model AI yang disediakan untuk platform ini.",
+      "noOutside": "Tiada apa-apa dihantar kepada penyedia AI luar.",
+      "noChanges": "Tiada apa-apa dalam dokumen anda berubah melainkan anda menerima sesuatu cadangan.",
+      "mayBeWrong": "Hasil AI mungkin salah. Semak dengan dokumen.",
+      "agree": "Saya bersetuju untuk menghantar teks ini bagi larian ini",
+      "confirm": "Hantar dan jalankan"
+    },
+    "unavailable": {
+      "title": "Alat AI tidak tersedia",
+      "disabled": "Alat AI dimatikan pada platform ini.",
+      "unavailable": "Model AI tidak dapat dihubungi buat masa ini, jadi alat AI tidak dapat dijalankan."
+    },
+    "status": {
+      "queued": "Menunggu untuk bermula…",
+      "running": "Sedang berjalan…",
+      "runningSteps": "Sedang berjalan… bahagian {{done}} daripada {{total}} selesai."
+    },
+    "errors": {
+      "assistant_timeout": "Model AI mengambil masa terlalu lama untuk menjawab.",
+      "assistant_unreachable": "Model AI tidak dapat dihubungi.",
+      "assistant_invalid_response": "Model AI memberikan jawapan yang tidak dapat digunakan.",
+      "assistant_model_missing": "Model AI tidak dipasang pada pelayannya.",
+      "interrupted": "Tugasan terganggu (pelayan dimulakan semula). Sila jalankan sekali lagi.",
+      "generic": "Tugasan tidak dapat diselesaikan."
+    },
+    "generated": "Dijana oleh AI",
+    "generatedBy": "Dijana oleh AI · {{model}}",
+    "verified": "Ditemui dalam dokumen",
+    "unverified": "Tidak ditemui dalam teks dokumen",
+    "showPage": "Tunjukkan halaman {{page}} dalam dokumen asal",
+    "pageShort": "Halaman {{page}}",
+    "charCount_other": "{{count}} daripada {{max}} aksara.",
+    "startFailed": "Tugasan AI tidak dapat dimulakan",
+    "actionFailed": "Tindakan itu tidak berjaya",
+    "loadFailed": "Hasil AI tidak dapat dimuatkan",
+    "resultsLabel": "Hasil AI",
+    "delete": "Padam",
+    "deleteNamed": "Padam hasil AI: {{name}}",
+    "deleteConfirm": "Padam hasil AI ini?",
+    "failedTitle": "Tugasan AI gagal"
   }
 }

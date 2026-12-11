@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import re
 import uuid
 from pathlib import Path as FsPath
@@ -10,7 +11,9 @@ from fastapi.responses import Response as RawResponse
 from pydantic import BaseModel
 
 from ..config import Settings
-from ..dependencies import get_accounts, get_file_store, get_ocr_client, get_owner, get_settings, get_store, get_user
+from ..dependencies import (
+    get_accounts, get_export_files, get_file_store, get_ocr_client, get_owner, get_settings, get_store, get_user,
+)
 from ..errors import PlatformError
 from ..schemas.ocr_service import Engine, Mode
 from ..schemas.platform import (
@@ -32,11 +35,16 @@ from ..services.media import FILENAME_PATTERN, JOB_ID_PATTERN
 from ..services.identity import owner_of
 from ..services.limits import admit_ocr_submission, limits_from, refusal
 from ..services.job_poller import UNCERTAIN_FAILURES
+from ..services.key_information import KEY_INFORMATION_GOAL, field_request
 from ..services.page_count import inspect_document
+from ..services.pdf_unlock import MAX_PASSWORD_CHARS, unlock_if_needed
 from ..services.ocr_client import OcrClient
-from ..services.processing_policy import DEFAULT_GOAL, goal_catalogue
+from ..services.processing_policy import DEFAULT_GOAL, goal_catalogue, require_available_goal
+from ..dependencies import get_ai_tasks
 from ..storage.accounts import AccountStore
+from ..storage.ai_tasks import AiTaskStore
 from ..storage.documents import DocumentStore
+from ..storage.export_files import ExportFiles
 from ..storage.files import FileStore
 
 router = APIRouter(prefix="/ocr", tags=["ocr"])
@@ -118,6 +126,17 @@ async def process(
     engine: Engine | None = Form(None, description="Expert only"),
     describe_pictures: bool | None = Form(None, description="Expert only"),
     include_crops: bool | None = Form(None, description="Expert only"),
+    pdf_password: str | None = Form(
+        None,
+        max_length=MAX_PASSWORD_CHARS,
+        description="Only for a password-protected PDF: its password, used once to unlock it (never stored)",
+    ),
+    field_category: str | None = Form(
+        None, max_length=40, description="key_information only: the document type (default general)"
+    ),
+    custom_field: list[str] | None = Form(
+        None, description="key_information only: a field of your own to look for (repeat, up to 20)"
+    ),
     idempotency_key: str | None = Header(
         None,
         alias="Idempotency-Key",
@@ -161,6 +180,14 @@ async def process(
         if batch is None:
             raise PlatformError(404, "batch_not_found", BATCH_GONE)
         goal = ExtractionGoal(batch["goal"])  # one goal for the whole batch
+    require_available_goal(goal)
+    # Key information: what to look for (a batch's documents use the batch's request).
+    fields_wanted = None
+    if goal.value == KEY_INFORMATION_GOAL:
+        if batch_id is not None:
+            fields_wanted = batch.get("field_request") or field_request(None, None)
+        else:
+            fields_wanted = field_request(field_category, custom_field)
     overrides = ExpertOverrides(
         mode=mode, engine=engine, describe_pictures=describe_pictures, include_crops=include_crops
     )
@@ -174,6 +201,9 @@ async def process(
     validated = await validate_upload(document, settings.max_upload_bytes, file_store)
     stored_as = FsPath(validated.storage_path).relative_to(file_store.root).as_posix()
     try:
+        # 2b. A password-protected PDF is unlocked with the user's password (the OCR service takes
+        # no password); anything else is left as it is.
+        validated = await unlock_if_needed(validated, pdf_password)
         # 3. Pages and image size, read by the server from the file (never taken from the browser).
         pages = await inspect_document(
             validated.storage_path,
@@ -184,7 +214,7 @@ async def process(
         job = build_job(
             store, validated, goal, owner,
             user_id=user["id"], stored_as=stored_as, pages=pages, batch_id=batch_id,
-            overrides=overrides,
+            overrides=overrides, field_request=fields_wanted,
         )
         # 4. Quota, queue and batch limits, the charge and the queued job: one transaction.
         outcome = await accounts.reserve(
@@ -197,7 +227,7 @@ async def process(
     if outcome.status != "reserved":
         file_store.unlink(stored_as)
         if outcome.status == "existing":  # the first submission's job and file are the ones kept
-            existing = await get_job_status(ocr_client, store, outcome.job_id, owner=owner)
+            existing = await get_job_status(ocr_client, store, outcome.job_id, owner=owner, files=file_store)
             if isinstance(existing, ProcessDocumentResponse):
                 response.status_code = 200
             return existing
@@ -255,6 +285,7 @@ async def job_status(
     job_id: str = Path(pattern=JOB_ID),
     ocr_client: OcrClient = Depends(get_ocr_client),
     store: DocumentStore = Depends(get_store),
+    file_store: FileStore = Depends(get_file_store),
     accounts: AccountStore = Depends(get_accounts),
     owner: str = Depends(get_owner),
     request: Request = None,  # type: ignore[assignment]
@@ -264,7 +295,7 @@ async def job_status(
     running, or an error. Also how a reloaded page gets its result back. Reading a job never
     starts OCR work; it only asks the service about a job this user already started."""
     try:
-        outcome = await get_job_status(ocr_client, store, job_id, owner=owner)
+        outcome = await get_job_status(ocr_client, store, job_id, owner=owner, files=file_store)
     finally:
         # Free the job's slot as soon as the job is known to have ended (the poller also does this),
         # unless the service may still be working on it (after a timeout or a restart).
@@ -289,7 +320,9 @@ async def delete_job(
     job_id: str = Path(pattern=JOB_ID),
     store: DocumentStore = Depends(get_store),
     file_store: FileStore = Depends(get_file_store),
+    export_files: ExportFiles = Depends(get_export_files),
     accounts: AccountStore = Depends(get_accounts),
+    ai_tasks: AiTaskStore = Depends(get_ai_tasks),
     owner: str = Depends(get_owner),
 ) -> DeletedJobResponse:
     """Delete the user's job now: its document (result and corrections included) and its stored
@@ -300,6 +333,8 @@ async def delete_job(
         # Already deleted, unknown, or someone else's job: never say which.
         raise PlatformError(404, "job_not_found", JOB_GONE)
     await _forget(deleted, file_store, accounts)
+    await forget_exports_of([job_id], owner, store, export_files)
+    await ai_tasks.delete_for_jobs([job_id], owner=owner)  # its AI tool results go with it
     return DeletedJobResponse(status="deleted", job_id=job_id)
 
 
@@ -310,6 +345,12 @@ async def _forget(deleted: dict, file_store: FileStore, accounts: AccountStore) 
         file_store.unlink(stored_as)
     if deleted.get("status") == "queued":
         await accounts.refund(deleted["id"])
+
+
+async def forget_exports_of(job_ids: list[str], owner: str, store: DocumentStore, export_files: ExportFiles) -> None:
+    """Deleting a document deletes every ZIP export that contains it (the export and its file)."""
+    for export_id in await store.delete_exports_with_jobs(job_ids, owner=owner):
+        await asyncio.to_thread(export_files.remove, export_id)
 
 
 @router.post(
@@ -359,6 +400,10 @@ async def create_batch(
 ) -> BatchSummary:
     """A batch groups up to MAX_FILES_PER_BATCH documents that share one goal. Upload each file
     with ``POST /api/ocr/process`` and ``batch_id``; follow progress with ``GET /api/ocr/batches/{id}``."""
+    require_available_goal(body.goal)
+    fields_wanted = (
+        field_request(body.field_category, body.custom_fields) if body.goal.value == KEY_INFORMATION_GOAL else None
+    )
     if body.planned_documents > settings.max_files_per_batch:
         raise PlatformError(
             422,
@@ -374,6 +419,7 @@ async def create_batch(
         goal=body.goal.value,
         planned_documents=body.planned_documents,
         uploads_finished=False,
+        **({"field_request": fields_wanted} if fields_wanted is not None else {}),
     )
     await store.create_batch(batch)
     return _batch_summary(batch, [])
@@ -442,7 +488,9 @@ async def delete_batch(
     batch_id: str = Path(pattern=JOB_ID),
     store: DocumentStore = Depends(get_store),
     file_store: FileStore = Depends(get_file_store),
+    export_files: ExportFiles = Depends(get_export_files),
     accounts: AccountStore = Depends(get_accounts),
+    ai_tasks: AiTaskStore = Depends(get_ai_tasks),
     owner: str = Depends(get_owner),
 ) -> DeletedJobResponse:
     deleted = await store.delete_batch(batch_id, owner=owner)
@@ -450,6 +498,8 @@ async def delete_batch(
         raise PlatformError(404, "batch_not_found", BATCH_GONE)
     for job in deleted:
         await _forget(job, file_store, accounts)
+    await forget_exports_of([job["id"] for job in deleted], owner, store, export_files)
+    await ai_tasks.delete_for_jobs([job["id"] for job in deleted], owner=owner)
     return DeletedJobResponse(status="deleted", job_id=batch_id)
 
 

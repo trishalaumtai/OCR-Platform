@@ -240,7 +240,7 @@ try {
   check('PDF preview renders with PDF.js', rendered)
 
   // ── Process, review, correct ──────────────────────────────────────────────
-  check('standard scenario processed', await processScenario('standard', pdf, 'Editable copy'))
+  check('standard scenario processed', await processScenario('standard', pdf, 'Editable document'))
   check(
     'regions drawn on the preview',
     (await exec(`return document.querySelectorAll('[data-bbox-index]').length`)) > 0,
@@ -304,7 +304,7 @@ try {
   )
 
   // ── Pictures through the proxy ────────────────────────────────────────────
-  await processScenario('pictures', png, 'Accessible version')
+  await processScenario('pictures', png, 'Screen-reader friendly')
   check(
     'picture crops load through the proxy',
     await waitFor(

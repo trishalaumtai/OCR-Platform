@@ -27,8 +27,8 @@ const docx = (file) => {
   }
 }
 
-// ── Word, recommended for "Editable copy" ───────────────────────────────────
-await processScenario('standard', { goal: 'Editable copy' })
+// ── Word, recommended for "Editable document" ──────────────────────────────
+await processScenario('standard', { goal: 'Editable document' })
 const items = await menuItems()
 check(
   'menu offers Word and Searchable PDF first',
@@ -36,7 +36,7 @@ check(
   JSON.stringify(items.map((i) => i.label)),
 )
 check(
-  'Word is recommended for "Editable copy"',
+  'Word is recommended for "Editable document"',
   await page.evaluate(async () => {
     document.querySelector('button[aria-haspopup=menu]').click()
     await new Promise((r) => setTimeout(r, 150))
@@ -71,7 +71,7 @@ check(
   firstWordText === 'Corrected Library Notice' && !/Simulated|mock mode/i.test(wordDoc.xml),
   firstWordText,
 )
-check('Word: list item is a Word bullet', /w:numPr/.test(wordDoc.xml))
+check('Word: list item is a Word bullet', /w:pStyle w:val="ListBullet"/.test(wordDoc.xml))
 
 // ── Searchable PDF from a PDF upload ────────────────────────────────────────
 const pdf = await exportAs('Searchable PDF')
@@ -97,7 +97,7 @@ check(
 )
 
 // ── Searchable PDF from an image ────────────────────────────────────────────
-await processScenario('table', { file: 'photo.png', goal: 'Editable copy' })
+await processScenario('table', { file: 'photo.png', goal: 'Editable document' })
 const fromImage = await exportAs('Searchable PDF')
 const imagePages = fromImage ? await pdfText(fromImage.content) : []
 check(
@@ -107,11 +107,14 @@ check(
 )
 
 // ── Word with pictures (crops through the proxy) ────────────────────────────
-await processScenario('pictures', { file: 'photo.png', goal: 'Accessible version' })
+await processScenario('pictures', { file: 'photo.png', goal: 'Screen-reader friendly' })
 const withPictures = await exportAs('Word')
 const picturesDoc = withPictures ? docx(withPictures) : { xml: '', media: [] }
 check('Word: picture crops embedded', picturesDoc.media.length > 0, picturesDoc.media.join(','))
-check('Word: picture descriptions included', /Description:/.test(picturesDoc.xml))
+check(
+  'Word: picture descriptions included',
+  /Image description \(generated\)/.test(picturesDoc.xml),
+)
 
 // ── Bahasa Melayu labels ────────────────────────────────────────────────────
 await page.click('[role=group] button[lang=ms]')
@@ -124,7 +127,7 @@ check(
 const malayWord = await exportAs('Word')
 check(
   'BM: Word picture labels in Bahasa Melayu',
-  malayWord ? docx(malayWord).xml.includes('Huraian:') : false,
+  malayWord ? docx(malayWord).xml.includes('Huraian imej') : false,
   malayWord
     ? `${malayWord.name}: ${docx(malayWord)
         .xml.replace(/<[^>]+>/g, ' ')
@@ -135,24 +138,23 @@ check(
 await page.click('[role=group] button[lang=en]')
 await wait(300)
 
-// ── TIFF: PDF unavailable, with the reason ──────────────────────────────────
+// ── TIFF: searchable PDF made on the server from the image ──────────────────
 const tiff = s.file('scan.tiff')
 // A real one-page TIFF: the server counts its pages and reads its image size.
 fs.writeFileSync(tiff, makeTiff())
 await processScenario('standard', { file: 'scan.tiff' })
-const tiffItems = await page.evaluate(async () => {
-  document.querySelector('button[aria-haspopup=menu]').click()
-  await new Promise((r) => setTimeout(r, 150))
-  return [...document.querySelectorAll('[role=menuitem]')].map((b) => ({
-    text: b.innerText,
-    disabled: b.getAttribute('aria-disabled') === 'true',
-  }))
-})
-const pdfItem = tiffItems.find((i) => i.text.startsWith('Searchable PDF'))
+const tiffItems = await menuItems()
 check(
-  'TIFF: searchable PDF disabled with a reason',
-  pdfItem?.disabled === true && pdfItem.text.includes('TIFF'),
-  JSON.stringify(pdfItem),
+  'TIFF: searchable PDF offered',
+  tiffItems.find((i) => i.label.startsWith('Searchable PDF'))?.disabled === false,
+  JSON.stringify(tiffItems),
+)
+const fromTiff = await exportAs('Searchable PDF')
+const tiffPages = fromTiff ? await pdfText(fromTiff.content) : []
+check(
+  'TIFF: PDF named after the upload, one page with the OCR text',
+  fromTiff?.name === 'scan-ocr.pdf' && tiffPages.length === 1 && tiffPages[0].trim().length > 0,
+  `${fromTiff?.name} ${tiffPages.length} ${tiffPages[0]?.slice(0, 60)}`,
 )
 
 await s.finish()

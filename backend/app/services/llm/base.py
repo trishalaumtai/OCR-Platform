@@ -42,8 +42,11 @@ class LlmClient(Protocol):
     provider: str
     model: str | None
 
-    async def chat(self, messages: list[LlmMessage]) -> str:
-        """Return the assistant's reply text. Raises LlmError."""
+    async def chat(self, messages: list[LlmMessage], *, json_schema: dict | None = None) -> str:
+        """Return the assistant's reply text. Raises LlmError.
+
+        With ``json_schema`` the model is asked for JSON matching that schema (structured output);
+        the reply is still returned as text and the caller validates it."""
         ...
 
     async def availability(self) -> LlmAvailability:

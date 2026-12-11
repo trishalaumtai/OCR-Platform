@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import { loadPdfJs, type PDFDocumentProxy } from '../lib/pdf'
+import { pdfFailure } from '../utils/pdfPassword'
 
 export type PdfLoadState =
   | { status: 'loading' }
   | { status: 'ready'; doc: PDFDocumentProxy }
-  | { status: 'error'; reason: 'password' | 'damaged' | 'other' }
+  | { status: 'error'; reason: 'password' | 'password_incorrect' | 'damaged' | 'other' }
 
 /**
  * Opens a local PDF File with PDF.js. Only the document is opened here; pages are
@@ -12,8 +13,9 @@ export type PdfLoadState =
  * worker's memory) when the file changes or the component unmounts.
  *
  * Give the calling component a `key` per file so the state starts at 'loading' for each file.
+ * `password` opens a password-protected PDF (it stays in memory, in PDF.js only).
  */
-export function usePdfDocument(file: File): PdfLoadState {
+export function usePdfDocument(file: File, password?: string | null): PdfLoadState {
   const [state, setState] = useState<PdfLoadState>({ status: 'loading' })
 
   useEffect(() => {
@@ -26,22 +28,13 @@ export function usePdfDocument(file: File): PdfLoadState {
         const data = new Uint8Array(await file.arrayBuffer())
         if (cancelled) return
         // The bytes come from memory: nothing is fetched over the network.
-        const task = pdfjs.getDocument({ data })
+        const task = pdfjs.getDocument(password ? { data, password } : { data })
         destroy = () => void task.destroy()
         const doc = await task.promise
         if (!cancelled) setState({ status: 'ready', doc })
       } catch (error) {
         if (cancelled) return
-        const name = (error as { name?: string } | null)?.name
-        setState({
-          status: 'error',
-          reason:
-            name === 'PasswordException'
-              ? 'password'
-              : name === 'InvalidPDFException'
-                ? 'damaged'
-                : 'other',
-        })
+        setState({ status: 'error', reason: pdfFailure(error) })
       }
     }
 
@@ -50,7 +43,7 @@ export function usePdfDocument(file: File): PdfLoadState {
       cancelled = true
       destroy?.()
     }
-  }, [file])
+  }, [file, password])
 
   return state
 }

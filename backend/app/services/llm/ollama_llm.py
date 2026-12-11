@@ -49,16 +49,19 @@ class OllamaLlmClient:
             base_url=self._base_url, timeout=timeout, headers=self._headers, transport=self._transport
         )
 
-    async def chat(self, messages: list[LlmMessage]) -> str:
+    async def chat(self, messages: list[LlmMessage], *, json_schema: dict | None = None) -> str:
         if not self.model:
             raise NOT_CONFIGURED
-        payload = {
+        payload: dict = {
             "model": self.model,
             "messages": [{"role": m.role, "content": m.content} for m in messages],
             "stream": False,
             "think": False,
-            "options": {"temperature": 0.3, "num_ctx": 8192},
+            # Structured output (the AI document tools) is kept close to deterministic.
+            "options": {"temperature": 0.3 if json_schema is None else 0.1, "num_ctx": 8192},
         }
+        if json_schema is not None:
+            payload["format"] = json_schema  # Ollama structured outputs
         started = time.monotonic()
         try:
             async with self._client(self._timeout) as client:

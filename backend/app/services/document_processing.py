@@ -26,7 +26,11 @@ from ..schemas.platform import (
     UploadedFileInfo,
 )
 from ..storage.documents import DocumentStore
+from ..storage.files import FileStore
+from .export_support import export_availability
+from .fields import reviewed_fields
 from .file_service import ValidatedDocument, extension_of
+from .key_information import fields_on_completion
 from .ocr_client import OcrClient, OcrJob
 from .processing_policy import resolve_options
 
@@ -52,9 +56,11 @@ def _pending_response(stored: dict, status: str = "running") -> ProcessingJobRes
     )
 
 
-def finished_response(stored: dict) -> ProcessDocumentResponse:
-    """The full answer for a finished job, rebuilt from its stored document."""
+def finished_response(stored: dict, files: FileStore | None = None) -> ProcessDocumentResponse:
+    """The full answer for a finished job, rebuilt from its stored document. With ``files`` (where
+    the original upload is kept) it also says which export formats are available."""
     file = stored["file"]
+    exports = export_availability(stored, files) if files is not None else []
     return ProcessDocumentResponse(
         job_id=stored["id"],
         goal=ExtractionGoal(stored["goal"]),
@@ -69,6 +75,8 @@ def finished_response(stored: dict) -> ProcessDocumentResponse:
         result=OcrResult.model_validate(stored["result"]),
         corrections=stored.get("corrections") or {},
         expires_at=stored["expires_at"],
+        exports=exports,
+        fields=reviewed_fields(stored),
     )
 
 
@@ -108,6 +116,7 @@ def build_job(
     pages: int,
     batch_id: str | None = None,
     overrides: ExpertOverrides | None = None,
+    field_request: dict | None = None,
 ) -> dict:
     """The job document for an accepted upload: everything the dispatcher needs to run it later
     (the OCR options are decided now, from the goal), with status ``queued``."""
@@ -121,6 +130,8 @@ def build_job(
         goal=goal.value,
         options=options.model_dump(mode="json"),
         expert_overrides_used=bool(overrides and not overrides.is_empty()),
+        # key_information only: what to look for once the result is in (services/key_information.py).
+        **({"field_request": field_request} if field_request is not None else {}),
         file={
             "name": document.filename,
             "content_type": document.content_type,
@@ -190,12 +201,16 @@ async def run_job(client: OcrClient, store: DocumentStore, job: dict, path: str 
     if isinstance(outcome, OcrJob):
         await store.set_service_job(job_id, outcome.job_id)
         return RunOutcome("service_job", "keep", outcome.job_id)
-    await store.complete_job(
-        job_id,
-        result=outcome.result.model_dump(mode="json"),
-        result_job_id=outcome.result.job_id,
-    )
+    await _complete(store, job, outcome.result)
     return RunOutcome("done", "release")
+
+
+async def _complete(store: DocumentStore, stored: dict, result: OcrResult) -> bool:
+    """Store a finished job's result, with its key information for a key_information job (the rules
+    run in a worker thread first; a problem there never fails the job)."""
+    data = result.model_dump(mode="json")
+    extra = await fields_on_completion(stored, data)
+    return await store.complete_job(stored["id"], result=data, result_job_id=result.job_id, extra=extra)
 
 
 async def check_service_job(
@@ -219,9 +234,7 @@ async def check_service_job(
             raise
         return "unreachable"  # auth problems, timeouts, service down: try again later
     if job.status == "done" and job.result is not None:
-        await store.complete_job(
-            stored["id"], result=job.result.model_dump(mode="json"), result_job_id=job.result.job_id
-        )
+        await _complete(store, stored, job.result)
         return "done"
     if job.status == "error":
         await store.fail_job(stored["id"], "ocr_job_failed", detail=job.error)
@@ -230,7 +243,7 @@ async def check_service_job(
 
 
 async def get_job_status(
-    client: OcrClient, store: DocumentStore, job_id: str, *, owner: str
+    client: OcrClient, store: DocumentStore, job_id: str, *, owner: str, files: FileStore | None = None
 ) -> ProcessDocumentResponse | ProcessingJobResponse:
     stored = await store.get_job(job_id, owner=owner)
     if stored is None:
@@ -242,7 +255,7 @@ async def get_job_status(
             return _pending_response(stored, outcome)
         stored = await store.get_job(job_id, owner=owner) or stored
     if stored["status"] == "done":
-        return finished_response(stored)
+        return finished_response(stored, files)
     if stored["status"] == "failed":
         raise _failure(stored)
     return _pending_response(stored, "queued" if stored["status"] == "queued" else "running")

@@ -29,7 +29,7 @@ _UNKNOWN = PlatformError(
     422,
     "page_count_unknown",
     "The number of pages in this document could not be read, so it cannot be processed. "
-    "If it is password-protected, remove the password and try again.",
+    "The file may be damaged.",
 )
 
 

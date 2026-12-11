@@ -11,7 +11,7 @@ import { useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useFileDrop } from '../../hooks/useFileDrop'
 import { translate } from '../../i18n/i18n'
-import type { OcrCapabilities } from '../../types/ocr'
+import type { FieldRequest, OcrCapabilities } from '../../types/ocr'
 import { batchTotals, limitsOf, type BatchFile } from '../../utils/batchPlan'
 import { describeFileType, previewKind } from '../../utils/fileValidation'
 import { formatBytes } from '../../utils/format'
@@ -21,6 +21,8 @@ import { FileInput } from './FileDropzone'
 interface BatchBuilderProps {
   files: BatchFile[]
   capabilities: OcrCapabilities
+  /** Set when the batch's goal is key information: every document is read with it. */
+  fieldRequest?: FieldRequest
   onAdd: (files: File[]) => void
   onRemove: (id: string) => void
   onClear: () => void
@@ -35,6 +37,7 @@ interface BatchBuilderProps {
 export function BatchBuilder({
   files,
   capabilities,
+  fieldRequest,
   onAdd,
   onRemove,
   onClear,
@@ -142,6 +145,14 @@ export function BatchBuilder({
           })}
           {totals.pagesUncertain && !totals.counting && ` · ${t('batch.someUnknown')}`}
         </p>
+        {fieldRequest && (
+          <p data-testid="batch-field-request">
+            {t('keyInfo.batchLine', {
+              category: t(`keyInfo.categories.${fieldRequest.category}`),
+              count: fieldRequest.custom_fields.length,
+            })}
+          </p>
+        )}
         <p>
           {t('batch.perDocument', { maxMb: capabilities.max_upload_mb, maxPages: limits.maxPages })}
         </p>

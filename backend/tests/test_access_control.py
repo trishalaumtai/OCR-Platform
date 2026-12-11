@@ -369,7 +369,6 @@ def test_images_cost_one_page_and_tiffs_one_per_frame():
     "data, name",
     [
         (b"%PDF-1.7\n1 0 obj\n<< >>\nendobj\n%%EOF\n", "broken.pdf"),  # looks like a PDF, has no readable pages
-        ("encrypted", "locked.pdf"),
         (b"II*\x00" + b"\x00" * 32, "noframes.tif"),
         (b"II*\x00\x08\x00\x00\x00\x00\x00\x08\x00\x00\x00" + b"\x00" * 32, "loop.tif"),  # an IFD pointing to itself
     ],
@@ -389,6 +388,23 @@ def test_unknown_page_counts_are_refused_not_guessed(data, name):
     with UserClient(app) as browser:
         response = submit(browser, data, name=name, media=media)
         assert response.status_code == 422 and response.json()["error"]["code"] == "page_count_unknown"
+        assert usage(browser)["pages_used"] == 0
+    assert ocr.calls == 0
+
+
+def test_password_protected_pdfs_ask_for_the_password_and_charge_nothing():
+    """(Unlocking itself: tests/test_pdf_password.py.)"""
+    from pypdf import PdfWriter
+
+    writer = PdfWriter()
+    writer.add_blank_page(100, 100)
+    writer.encrypt("secret", algorithm="RC4-128")
+    buffer = io.BytesIO()
+    writer.write(buffer)
+    app, ocr, _, _ = build()
+    with UserClient(app) as browser:
+        response = submit(browser, buffer.getvalue(), name="locked.pdf", media="application/pdf")
+        assert response.status_code == 422 and response.json()["error"]["code"] == "pdf_password_required"
         assert usage(browser)["pages_used"] == 0
     assert ocr.calls == 0
 

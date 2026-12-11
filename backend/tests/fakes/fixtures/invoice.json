@@ -1,0 +1,147 @@
+{
+  "document_name": "sample-keyinfo-invoice.pdf",
+  "page_count": 1,
+  "mode_used": "auto",
+  "job_id": "mock-invoice-0001",
+  "pages": [
+    {
+      "page_number": 0,
+      "text_layer_available": false,
+      "trimmed": null,
+      "quality": "ok",
+      "elements": [
+        {
+          "type": "Title",
+          "text": "Tax Invoice",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.05,
+            "xmax": 0.92,
+            "ymax": 0.1
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "Kedai Contoh Sdn Bhd (202001000001)\nNo. 12, Jalan Contoh 3/1\n43000 Kajang, Selangor\nTel: 03-8000 1234\nEmail: akaun@kedaicontoh.example",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.12,
+            "xmax": 0.92,
+            "ymax": 0.26
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "Invoice No: INV-2024-001\nInvoice Date: 15/03/2024\nDue Date: 14 April 2024",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.28,
+            "xmax": 0.92,
+            "ymax": 0.36
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "Bill To:\nSekolah Kebangsaan Contoh\nAttn: Ali bin Contoh",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.38,
+            "xmax": 0.92,
+            "ymax": 0.46
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Caption",
+          "text": "Table 1: Items supplied",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.48,
+            "xmax": 0.92,
+            "ymax": 0.51
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Table",
+          "text": "\\begin{tabular}{|l|r|r|r|}\n\\hline\nDescription & Qty & Unit Price (RM) & Amount (RM) \\\\\n\\hline\nBuku latihan A4 & 100 & 2.50 & 250.00 \\\\\nPen biru & 200 & 1.00 & 200.00 \\\\\nKertas A4 (rim) & 50 & 16.00 & 800.00 \\\\\n\\hline\n\\end{tabular}",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.53,
+            "xmax": 0.92,
+            "ymax": 0.71
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "Subtotal: RM 1,250.00\nSST (8%): RM 100.00\nTotal Amount Due: RM 1,350.00",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.73,
+            "xmax": 0.92,
+            "ymax": 0.81
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "Please pay within 30 days. This invoice is computer generated and for testing only.",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.83,
+            "xmax": 0.92,
+            "ymax": 0.88
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": "Page-footer",
+          "truncated": false
+        }
+      ]
+    }
+  ],
+  "parser": "mtai/member-parse",
+  "parser_version": "mock-fixture@00000000",
+  "warnings": []
+}

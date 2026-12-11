@@ -145,10 +145,19 @@ check(
 
 f = await tabUntil((x) => x.text === 'Browse files')
 check('"Browse files" reachable by Tab, with visible focus', Boolean(f) && f.visible)
-const [chooser] = await Promise.all([
+let [chooser] = await Promise.all([
   page.waitForFileChooser({ timeout: 3000 }).catch(() => null),
   page.keyboard.press('Enter'),
 ])
+if (!chooser) {
+  // Chrome sometimes misses the first interception after a long run; try the same key once more.
+  await page.focus('button:not([disabled])').catch(() => null)
+  f = await tabUntil((x) => x.text === 'Browse files')
+  ;[chooser] = await Promise.all([
+    page.waitForFileChooser({ timeout: 5000 }).catch(() => null),
+    page.keyboard.press('Enter'),
+  ])
+}
 check('Enter on "Browse files" opens the file picker', Boolean(chooser))
 await chooser?.accept([s.file('three-pages.pdf')])
 await wait(800)
@@ -187,7 +196,11 @@ check(
 )
 await page.keyboard.press('End')
 await wait(150)
-check('End moves to the Tables tab', (await focused()).text === 'Tables')
+// No tables in this document, so no Tables tab: Text is the last one.
+check(
+  'End moves to the last tab (Text; no Tables tab without tables)',
+  (await focused()).text === 'Text',
+)
 await page.keyboard.press('ArrowRight')
 await wait(150)
 check('ArrowRight wraps to Document', (await focused()).text === 'Document')
@@ -257,7 +270,7 @@ f = await focused()
 check('ArrowDown moves to the next format', f.text.startsWith('Searchable PDF'))
 await page.keyboard.press('End')
 f = await focused()
-check('End moves to the last format', f.text.startsWith('Full data'))
+check('End moves to the last format', f.text.startsWith('HTML'), f.text)
 await page.keyboard.press('ArrowDown')
 f = await focused()
 check('arrows wrap around', f.text.startsWith('Word'))

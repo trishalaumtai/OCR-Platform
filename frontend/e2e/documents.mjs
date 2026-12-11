@@ -3,11 +3,24 @@
  * corrections saved with it, My documents, Delete, another user who cannot see it, a wrong
  * password, and signing out. Run with `npm run e2e` (see e2e/lib.mjs for the test accounts).
  */
+import { strFromU8, unzipSync } from 'fflate'
+import fs from 'node:fs'
 import path from 'node:path'
 import { BASE, E2E_PASSWORD, E2E_USER_2, signIn, start, wait } from './lib.mjs'
 
 const s = await start('documents')
-const { page, browser, check, text, waitText, clickByText, setValue, processScenario, out } = s
+const {
+  page,
+  browser,
+  check,
+  text,
+  waitText,
+  clickByText,
+  setValue,
+  processScenario,
+  out,
+  downloads,
+} = s
 const shot = (name) => page.screenshot({ path: path.join(out, name) })
 
 page.on('dialog', async (dialog) => {
@@ -88,7 +101,7 @@ check(
     .waitForFunction(
       () =>
         document.querySelector('button[aria-haspopup=menu]') &&
-        document.querySelectorAll('[role=tab]').length === 3,
+        document.querySelectorAll('[role=tab]').length >= 2, // Tables only when there are tables
       { timeout: 8000 },
     )
     .then(() => true)
@@ -155,6 +168,60 @@ check(
   ),
 )
 await other.close()
+
+// ── ZIP of several documents, prepared on the server ────────────────────────
+await page.goto(`${BASE}/documents`, { waitUntil: 'networkidle0' })
+check('zip: panel shown on My documents', await waitText('Download several documents', 5000))
+await clickByText('button', 'Select all completed')
+await page.select('[data-testid=zip-export] select', 'txt')
+const zipsBefore = new Set(fs.readdirSync(downloads))
+await clickByText('button', 'Download as ZIP')
+const zipReady = await page
+  .waitForFunction(
+    () =>
+      [...document.querySelectorAll('[data-testid=zip-export] button')].some(
+        (b) => b.getAttribute('aria-label')?.startsWith('Download ZIP') && !b.disabled,
+      ),
+    { timeout: 30000 },
+  )
+  .then(() => true)
+  .catch(() => false)
+check('zip: export prepared and ready', zipReady)
+await page.evaluate(() =>
+  [...document.querySelectorAll('[data-testid=zip-export] button')]
+    .find((b) => b.getAttribute('aria-label')?.startsWith('Download ZIP'))
+    ?.click(),
+)
+let zipName = null
+for (let i = 0; i < 100 && !zipName; i++) {
+  await wait(100)
+  zipName = fs
+    .readdirSync(downloads)
+    .find((f) => !zipsBefore.has(f) && f.endsWith('.zip') && !f.endsWith('.crdownload'))
+}
+check('zip: downloaded as OCR_Batch_Results.zip', zipName === 'OCR_Batch_Results.zip', zipName)
+if (zipName) {
+  await wait(300)
+  const entries = unzipSync(new Uint8Array(fs.readFileSync(path.join(downloads, zipName))))
+  const names = Object.keys(entries)
+  const summary = JSON.parse(
+    strFromU8(entries['OCR_Batch_Results/batch_summary.json'] ?? new Uint8Array()) || '{}',
+  )
+  check(
+    'zip: one text file per document plus batch_summary.json',
+    names.every((n) => n.startsWith('OCR_Batch_Results/')) &&
+      names.some((n) => n.endsWith('.txt')) &&
+      summary.format === 'txt' &&
+      summary.exported >= 1,
+    names.join(','),
+  )
+  check(
+    'zip: summary has no file contents or owner details',
+    !/owner|stored_as|sha256/.test(JSON.stringify(summary)),
+  )
+}
+await page.goto(reviewUrl, { waitUntil: 'networkidle0' })
+await wait(500)
 
 // ── Delete ──────────────────────────────────────────────────────────────────
 await clickByText('button', 'Delete')

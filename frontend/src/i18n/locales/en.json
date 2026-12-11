@@ -101,7 +101,11 @@
       "remove": "Remove file"
     },
     "preview": "Preview",
-    "goalLegend": "What do you need from this document?",
+    "goalLegend": "What would you like to do with your document?",
+    "goalSubtitle": "Choose the result that best suits your needs.",
+    "goalComingSoon": "Coming soon",
+    "goalUnavailable": "Not available yet. Please choose another option for now.",
+    "goalFormats": "Formats: {{formats}}",
     "process": "Process document",
     "processAgain": "Process again",
     "processing": "Processing…",
@@ -185,7 +189,7 @@
     "pdfErrors": {
       "password": {
         "title": "This PDF is password-protected",
-        "body": "It cannot be previewed, and the OCR service will most likely not be able to read it either. Remove the password (for example by printing it to a new PDF) and select it again."
+        "body": "Enter its password to preview and process it."
       },
       "damaged": {
         "title": "The document could not be opened",
@@ -237,7 +241,8 @@
       "label": "Result view",
       "document": "Document",
       "text": "Text",
-      "tables": "Tables"
+      "tables": "Tables",
+      "fields": "Key information"
     },
     "technicalDetails": "Technical details",
     "rawNote": "Raw data is exactly what the OCR returned, without your corrections.",
@@ -295,7 +300,8 @@
       "saved": "Saved.",
       "saving": "Saving…",
       "failed": "Not saved yet: check your connection; the next change will try again."
-    }
+    },
+    "findKeyInfo": "Find key information"
   },
   "documents": {
     "title": "My documents",
@@ -433,7 +439,8 @@
     "emptyBody": "You can still see everything else in the Document view.",
     "table": "Table {{number}}",
     "onPage": "page {{page}}",
-    "downloadCsv": "Download CSV"
+    "downloadCsv": "Download CSV",
+    "downloadCsvNamed": "Download table {{number}} as CSV"
   },
   "export": {
     "button": "Export",
@@ -441,11 +448,20 @@
     "includes_one": "Includes your {{count}} correction.",
     "includes_other": "Includes your {{count}} corrections.",
     "asShown": "Exports the OCR result as shown.",
-    "planned": "Excel format is planned.",
     "downloaded": "Downloaded {{file}}",
-    "noText": "No text was found",
-    "noTables": "No tables to export",
     "formats": {
+      "docx": {
+        "label": "Word (.docx)",
+        "hint": "Editable, with headings, tables and images"
+      },
+      "pdf": {
+        "label": "Searchable PDF (.pdf)",
+        "hint": "Your original pages, with text you can search and copy"
+      },
+      "xlsx": {
+        "label": "Excel (.xlsx)",
+        "hint": "Tables in a spreadsheet, one sheet per table"
+      },
       "txt": {
         "label": "Plain text (.txt)",
         "hint": "All text, no formatting"
@@ -455,28 +471,43 @@
         "hint": "Text with headings and tables"
       },
       "csv": {
-        "label": "Tables (.csv)",
-        "hint": "Opens in Excel or Google Sheets"
+        "label": "CSV (.csv)",
+        "hint": "Table values only; several tables come as a ZIP"
       },
       "json": {
         "label": "Full data (.json)",
         "hint": "Everything, including your corrections"
       },
-      "docx": {
-        "label": "Word (.docx)",
-        "hint": "Editable, with headings, tables and images"
-      },
-      "pdf": {
-        "label": "Searchable PDF (.pdf)",
-        "hint": "Your original pages, with text you can search and copy"
+      "html": {
+        "label": "HTML (.html)",
+        "hint": "A web page with headings, tables and image descriptions"
       }
     },
-    "noOriginal": "The original file is no longer available",
-    "noPdfForFormat": "Not available for TIFF images yet",
+    "short": {
+      "docx": "Word",
+      "pdf": "PDF",
+      "xlsx": "Excel",
+      "txt": "Plain text",
+      "md": "Markdown",
+      "csv": "CSV",
+      "json": "JSON",
+      "html": "HTML",
+      "images": "Images"
+    },
+    "reasons": {
+      "no_tables": "No tables were found",
+      "no_text": "No text was found",
+      "no_positions": "Text positions are not available for this document",
+      "original_missing": "The original file is no longer available",
+      "unsupported_source": "Not available for this file type",
+      "table_not_found": "There is no table with this number in the document",
+      "no_images": "No pictures were found",
+      "processing": "Still processing. Try again when it has finished.",
+      "unknown": "Not available for this document"
+    },
     "preparing": "Preparing…",
     "failed": "The file could not be created. Please try again.",
-    "failedEncrypted": "This PDF is password-protected, so a searchable copy cannot be made.",
-    "imageMissing": "[Image not available]"
+    "saveFailed": "Your latest corrections could not be saved, so nothing was downloaded. Please try again."
   },
   "assistant": {
     "title": "AI Assistant",
@@ -629,5 +660,352 @@
     "downloadNamed": "Download the result of {{name}} (JSON)",
     "retryNamed": "Try {{name}} again",
     "refresh": "Refresh"
+  },
+  "zipExport": {
+    "title": "Download several documents",
+    "description": "Select completed documents, choose a format, and download them together as one ZIP file. The ZIP is prepared on the server, so you can leave this page and come back.",
+    "selectAllCompleted": "Select all completed",
+    "clearSelection": "Clear selection",
+    "formatLabel": "Format",
+    "start": "Download as ZIP",
+    "selected_one": "{{count}} document selected",
+    "selected_other": "{{count}} documents selected",
+    "selectHint": "Select the documents to include.",
+    "noneCompleted": "No completed documents yet. Only completed documents can be exported.",
+    "selectNamed": "Select {{name}}",
+    "notSelectableNamed": "{{name}} cannot be selected until it has finished processing",
+    "notSelectable": "Only completed documents can be exported",
+    "actionFailed": "The ZIP export did not work",
+    "loadFailed": "Your ZIP exports could not be loaded",
+    "listLabel": "ZIP exports",
+    "name": "ZIP · {{format}} · {{date}}",
+    "progressLabel": "Progress of {{name}}",
+    "progress": {
+      "queued": "Waiting to start",
+      "documents_one": "{{handled}} of {{count}} document",
+      "documents_other": "{{handled}} of {{count}} documents",
+      "failed_one": "{{count}} failed",
+      "failed_other": "{{count}} failed",
+      "skipped_one": "{{count}} skipped",
+      "skipped_other": "{{count}} skipped"
+    },
+    "status": {
+      "queued": "Waiting",
+      "running": "Preparing",
+      "done": "Ready",
+      "failed": "Failed"
+    },
+    "download": "Download",
+    "downloadNamed": "Download {{name}}",
+    "deleteNamed": "Delete {{name}}",
+    "deleteConfirm": "Delete this ZIP file? Your documents are kept.",
+    "failedGeneric": "The ZIP file could not be created."
+  },
+  "pdfPassword": {
+    "label": "Password for {{name}}",
+    "unlock": "Unlock",
+    "unlockAndUpload": "Unlock and upload",
+    "incorrect": "That password does not open this PDF. Check it and try again.",
+    "required": "This PDF is password-protected. Enter its password to process it.",
+    "privacy": "Your password is used once, on this platform's server, to unlock the PDF. It is not saved. The unlocked copy is kept privately with your document and deleted with it.",
+    "unlockFirst": "Enter the PDF's password to process it.",
+    "previewOnly": "Enter its password to preview it.",
+    "batchWaiting": "Some PDFs need a password. Unlock them above, or skip them so the batch can finish without them.",
+    "batchSkip": "Skip the locked PDFs"
+  },
+  "keyInfo": {
+    "uploadTitle": "What should be extracted?",
+    "categoryLabel": "Document type",
+    "categories": {
+      "general": "General document",
+      "invoice": "Invoice",
+      "receipt": "Receipt",
+      "purchase_order": "Purchase order",
+      "financial": "Financial document",
+      "application_form": "Application form",
+      "government_form": "Government form",
+      "custom": "Only my own fields"
+    },
+    "categoryHints": {
+      "general": "Names, organisations, dates, reference numbers, addresses, amounts, emails and phone numbers.",
+      "invoice": "Invoice number and dates, supplier, customer, subtotal, tax, total and currency, plus line items.",
+      "receipt": "Merchant, date, receipt number, subtotal, tax, total, currency and payment method, plus line items.",
+      "purchase_order": "Order number and dates, buyer, supplier, subtotal, tax, total and currency, plus line items.",
+      "financial": "Account name and number, statement period and date, opening and closing balances, currency and amounts.",
+      "application_form": "Name, address, contact number, email, reference number, application date, other dates and selected answers.",
+      "government_form": "Name, identity card number, address, contact number, email, reference number and dates.",
+      "custom": "Only the fields you add below."
+    },
+    "custom": {
+      "label": "Your own fields (optional)",
+      "placeholder": "For example: Student ID",
+      "add": "Add",
+      "hint_one": "{{count}} of {{max}} fields added. Up to {{chars}} characters each.",
+      "hint_other": "{{count}} of {{max}} fields added. Up to {{chars}} characters each.",
+      "listLabel": "Your own fields",
+      "remove": "Remove field {{name}}",
+      "empty": "Type a field name first.",
+      "tooLong": "A field name can have at most {{max}} characters.",
+      "duplicate": "“{{name}}” is already in the list.",
+      "limit": "You can add at most {{max}} fields.",
+      "needOne": "Add at least one field to look for."
+    },
+    "batchLine_one": "Key information: every document is read as “{{category}}”, with {{count}} field of your own.",
+    "batchLine_other": "Key information: every document is read as “{{category}}”, with {{count}} fields of your own.",
+    "summary_one": "{{found}} of {{count}} field found ({{category}}). Found by rules from the document text, not by AI.",
+    "summary_other": "{{found}} of {{count}} fields found ({{category}}). Found by rules from the document text, not by AI.",
+    "extractedAt": "Extracted {{date}}.",
+    "changeRequest": "Change the document type or fields",
+    "extractAgain": "Extract again",
+    "extractAgainHint": "Extracting again looks through the document once more. Your corrections are kept for fields that are still in the list.",
+    "extractFailed": "Key information could not be extracted",
+    "saveFailed": "Your change could not be saved",
+    "noFields": "There are no fields to show. Choose a document type or add your own fields, then extract again.",
+    "listLabel": "Key information fields",
+    "customBadge": "Your field",
+    "corrected": "Corrected",
+    "edit": "Edit",
+    "editNamed": "Edit {{name}}",
+    "editHint": "Leave a box empty to remove that value. Press Esc to cancel.",
+    "save": "Save",
+    "addValue": "Add value",
+    "removeValue": "Remove value {{number}}",
+    "valueNumbered": "{{name}}, value {{number}}",
+    "notInDocument": "Not in document",
+    "notInDocumentNamed": "Mark {{name}} as not in the document",
+    "markedMissing": "You marked this as not in the document.",
+    "reset": "Reset to original",
+    "resetNamed": "Reset {{name}} to what was found",
+    "originalWas": "Originally found: {{values}}",
+    "normalised": "read as {{value}}",
+    "evidence": "Source text:",
+    "sources": {
+      "document": "From the document",
+      "ai": "Suggested by AI (found in document)",
+      "ai_inferred": "AI-inferred (not found in document text)",
+      "user": "Entered by you",
+      "missing": "Not found"
+    },
+    "lineItems": {
+      "title": "Line items",
+      "columns": {
+        "description": "Description",
+        "quantity": "Quantity",
+        "unit_price": "Unit price",
+        "amount": "Amount"
+      },
+      "source": "Where",
+      "actions": "Actions",
+      "cell": "{{column}}, row {{row}}",
+      "addRow": "Add line item",
+      "removeRow": "Remove row {{row}}",
+      "save": "Save line items",
+      "discard": "Discard changes",
+      "empty": "No line items."
+    },
+    "ai": {
+      "title": "Ask AI to fill missing fields",
+      "description": "The AI looks for the fields that were not found. Its answers are only suggestions: nothing is added until you accept it.",
+      "run": "Ask AI to fill missing fields",
+      "nothingMissing": "Every field already has a value.",
+      "none": "The AI did not find any of the missing fields."
+    },
+    "labels": {
+      "names": "Names",
+      "organisations": "Organisations",
+      "dates": "Dates",
+      "reference_numbers": "Reference numbers",
+      "addresses": "Addresses",
+      "monetary_amounts": "Monetary amounts",
+      "emails": "Email addresses",
+      "phone_numbers": "Phone numbers",
+      "invoice_number": "Invoice number",
+      "invoice_date": "Invoice date",
+      "due_date": "Due date",
+      "supplier_name": "Supplier name",
+      "customer_name": "Customer name",
+      "subtotal": "Subtotal",
+      "tax": "Tax",
+      "total_amount": "Total amount",
+      "currency": "Currency",
+      "merchant": "Merchant",
+      "date": "Date",
+      "receipt_number": "Receipt number",
+      "payment_method": "Payment method",
+      "po_number": "Purchase order number",
+      "po_date": "Order date",
+      "buyer_name": "Buyer",
+      "delivery_date": "Delivery date",
+      "account_name": "Account name",
+      "account_number": "Account number",
+      "statement_period": "Statement period",
+      "statement_date": "Statement date",
+      "opening_balance": "Opening balance",
+      "closing_balance": "Closing balance",
+      "applicant_name": "Name",
+      "id_number": "Identity card number",
+      "address": "Address",
+      "contact_number": "Contact number",
+      "email": "Email address",
+      "reference_number": "Reference number",
+      "application_date": "Application date",
+      "relevant_dates": "Other dates",
+      "selected_answers": "Selected answers"
+    }
+  },
+  "aiTools": {
+    "title": "AI document tools",
+    "intro": "Optional tools that use AI on this document's recognised text. Their results are shown here, apart from the OCR text, and nothing in your document changes unless you accept a suggestion.",
+    "chooseTool": "Choose a tool",
+    "tools": {
+      "summary": {
+        "name": "Summarise",
+        "description": "A short or detailed summary with key points, important dates and action items, each with its pages.",
+        "run": "Summarise"
+      },
+      "translation": {
+        "name": "Translate",
+        "description": "Translates the recognised text page by page, keeping headings and paragraphs.",
+        "run": "Translate"
+      },
+      "question": {
+        "name": "Ask this document",
+        "description": "Ask a question; the answer shows the pages and passages it is based on.",
+        "run": "Ask"
+      },
+      "find": {
+        "name": "Find information",
+        "description": "Describe what to look for, for example “all deadlines” or “the contract parties”.",
+        "run": "Find"
+      },
+      "review": {
+        "name": "Review OCR errors",
+        "description": "Looks for likely recognition mistakes (spelling, wrong characters, broken words, spacing). You decide on each suggestion.",
+        "run": "Review"
+      },
+      "fields": {
+        "name": "Fill missing fields",
+        "description": "Looks for key information fields that were not found.",
+        "run": "Ask AI to fill missing fields"
+      }
+    },
+    "summary": {
+      "lengthLabel": "Length",
+      "short": "Short",
+      "detailed": "Detailed",
+      "keyPoints": "Key points",
+      "dates": "Important dates",
+      "actionItems": "Action items"
+    },
+    "translation": {
+      "targetLabel": "Translate into",
+      "sourceAuto": "The document's language is detected automatically.",
+      "into": "Into {{target}}",
+      "direction": "From {{source}} into {{target}}",
+      "pageHeading": "Page {{page}}",
+      "copy": "Copy",
+      "download": "Download (.txt)"
+    },
+    "languages": {
+      "en": "English",
+      "ms": "Bahasa Melayu",
+      "other": "another language"
+    },
+    "question": {
+      "label": "Your question",
+      "notFound": "The answer could not be determined from the document.",
+      "sources": "Based on"
+    },
+    "find": {
+      "requestLabel": "What should be found?",
+      "requestHint": "For example: all payment deadlines.",
+      "caption": "Information found",
+      "label": "What",
+      "value": "Value",
+      "page": "Page",
+      "excerpt": "Passage",
+      "nothing": "Nothing matching was found."
+    },
+    "review": {
+      "scopeLabel": "Pages to review",
+      "thisPage": "This page ({{page}})",
+      "wholeDocument": "Whole document",
+      "pages_one": "Page {{pages}}",
+      "pages_other": "Pages {{pages}}",
+      "none": "No likely recognition errors were found.",
+      "count_one": "{{count}} suggestion, {{pending}} waiting for your decision.",
+      "count_other": "{{count}} suggestions, {{pending}} waiting for your decision.",
+      "howUndo": "An accepted suggestion becomes one of your corrections, so you can undo it like any other.",
+      "original": "Recognised text",
+      "suggested": "Suggested by AI",
+      "stale": "The text has changed since, so this suggestion no longer applies.",
+      "reasons": {
+        "spelling": "Spelling",
+        "character": "Wrong character",
+        "broken_word": "Broken word",
+        "spacing": "Spacing",
+        "paragraph": "Paragraph",
+        "inconsistency": "Inconsistency",
+        "other": "Other"
+      }
+    },
+    "suggestion": {
+      "accept": "Accept",
+      "reject": "Reject",
+      "accepted": "Accepted",
+      "rejected": "Rejected",
+      "pending": "Waiting"
+    },
+    "consent": {
+      "title": "Send this document's text to the AI? ({{tool}})",
+      "whatLabel": "What is sent:",
+      "sendAll_one": "this document's recognised text (its {{count}} page).",
+      "sendAll_other": "this document's recognised text (all {{count}} pages).",
+      "sendPages_one": "the recognised text of page {{pages}}.",
+      "sendPages_other": "the recognised text of pages {{pages}}.",
+      "sendRelevant": "only the pages of this document most relevant to your request.",
+      "fileNever": "The original file is never sent.",
+      "whereLabel": "Where it goes:",
+      "whereUnknown": "the AI model set up for this platform.",
+      "noOutside": "Nothing is sent to outside AI providers.",
+      "noChanges": "Nothing in your document changes unless you accept a suggestion.",
+      "mayBeWrong": "AI results can be wrong. Check them against the document.",
+      "agree": "I agree to send this text for this run",
+      "confirm": "Send and run"
+    },
+    "unavailable": {
+      "title": "AI tools are not available",
+      "disabled": "The AI tools are turned off on this platform.",
+      "unavailable": "The AI model cannot be reached right now, so the AI tools cannot run."
+    },
+    "status": {
+      "queued": "Waiting to start…",
+      "running": "Working…",
+      "runningSteps": "Working… part {{done}} of {{total}} done."
+    },
+    "errors": {
+      "assistant_timeout": "The AI model took too long to answer.",
+      "assistant_unreachable": "The AI model could not be reached.",
+      "assistant_invalid_response": "The AI model gave an answer that could not be used.",
+      "assistant_model_missing": "The AI model is not installed on its server.",
+      "interrupted": "The task was interrupted (the server restarted). Please run it again.",
+      "generic": "The task could not be completed."
+    },
+    "generated": "AI-generated",
+    "generatedBy": "AI-generated · {{model}}",
+    "verified": "Found in the document",
+    "unverified": "Not found in the document text",
+    "showPage": "Show page {{page}} in the original",
+    "pageShort": "Page {{page}}",
+    "charCount_one": "{{count}} of {{max}} characters.",
+    "charCount_other": "{{count}} of {{max}} characters.",
+    "startFailed": "The AI task could not be started",
+    "actionFailed": "That did not work",
+    "loadFailed": "AI results could not be loaded",
+    "resultsLabel": "AI results",
+    "delete": "Delete",
+    "deleteNamed": "Delete AI result: {{name}}",
+    "deleteConfirm": "Delete this AI result?",
+    "failedTitle": "The AI task failed"
   }
 }

@@ -15,8 +15,9 @@ assume it, and a lock (a file in DATA_DIR plus a PostgreSQL advisory lock) refus
 
 Startup (see docs/DATABASE.md) prepares DATA_DIR and the PostgreSQL tables, then runs three
 background tasks: the dispatcher (starts queued documents within the concurrency limits), the job
-poller (stores results of long documents, also after a restart, and frees processing slots) and the
-retention sweeper (deletes every job and its file after RETENTION_HOURS).
+poller (stores results of long documents, also after a restart, and frees processing slots), the
+export worker (builds ZIP exports of several documents, services/export_worker.py) and the
+retention sweeper (deletes every job, export and file after RETENTION_HOURS).
 Sign-in, rate limits and quotas: docs/ACCESS_CONTROL.md.
 """
 
@@ -33,18 +34,22 @@ from fastapi.responses import JSONResponse
 from . import __version__
 from .config import Settings
 from .errors import PlatformError, register_error_handlers
-from .routes import assistant, auth, health, ocr
+from .routes import ai_tools, assistant, auth, exports, fields, health, ocr
 from .services.identity import check_origin
 from .services.limits import UploadGate
 from .services.llm import build_llm_client
 from .services.llm.base import LlmClient
 from .services.dispatcher import Dispatcher, ProcessLock
+from .services.ai_tools import AiWorker
+from .services.export_worker import ExportWorker
 from .services.ocr_client import OcrClient, build_ocr_client
 from .services.job_poller import run_job_poller
 from .services.retention import RetentionSweeper
 from .storage.accounts import AccountStore
+from .storage.ai_tasks import AiTaskStore
 from .storage.connections import Database
 from .storage.documents import DocumentStore
+from .storage.export_files import ExportFiles
 from .storage.files import FileStore
 
 API_PREFIX = "/api"
@@ -62,12 +67,16 @@ def create_app(
 
     file_store = FileStore(settings.data_dir)
     file_store.prepare()
+    export_files = ExportFiles(settings.data_dir)
+    export_files.prepare()
     # One PostgreSQL pool for both stores: a reservation stores the job in the same transaction.
     database = Database(settings.database_url, schema=settings.database_schema, pool_size=settings.database_pool_size)
     store = DocumentStore(database, retention_seconds=settings.retention_hours * 3600)
     store.prepare()
     accounts = AccountStore(database)
     accounts.prepare()
+    ai_tasks = AiTaskStore(database)
+    ai_tasks.prepare()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -79,10 +88,20 @@ def create_app(
         interrupted = await app.state.store.fail_interrupted()
         if interrupted:
             logging.getLogger(__name__).info("interrupted jobs failed at startup", extra={"count": interrupted})
+        # ZIP exports the previous run was building start again from the beginning.
+        await app.state.export_worker.recover()
+        # AI tool tasks the previous run was working on go back to the queue.
+        await app.state.ai_worker.recover()
         tasks = []
         dispatching = app.state.dispatcher.running() if settings.dispatcher_enabled else None
         if dispatching:
             await dispatching.__aenter__()
+        exporting = app.state.export_worker.running() if settings.export_worker_enabled else None
+        if exporting:
+            await exporting.__aenter__()
+        ai_running = app.state.ai_worker.running() if settings.ai_worker_enabled else None
+        if ai_running:
+            await ai_running.__aenter__()
         if settings.job_poller_enabled:
             tasks.append(
                 asyncio.create_task(
@@ -93,11 +112,18 @@ def create_app(
                 )
             )
         if settings.sweeper_enabled:
-            sweeper = RetentionSweeper(app.state.store, app.state.file_store, settings, app.state.accounts)
+            sweeper = RetentionSweeper(
+                app.state.store, app.state.file_store, settings, app.state.accounts, app.state.export_files,
+                ai_tasks=app.state.ai_tasks,
+            )
             tasks.append(asyncio.create_task(sweeper.run_forever()))
         try:
             yield
         finally:
+            if ai_running:
+                await ai_running.__aexit__(None, None, None)
+            if exporting:
+                await exporting.__aexit__(None, None, None)
             if dispatching:
                 await dispatching.__aexit__(None, None, None)
             for task in tasks:
@@ -115,12 +141,16 @@ def create_app(
     )
     app.state.settings = settings
     app.state.file_store = file_store
+    app.state.export_files = export_files
     app.state.database = database
     app.state.store = store
     app.state.accounts = accounts
     app.state.ocr_client = ocr_client or build_ocr_client(settings)
     app.state.llm_client = build_llm_client(settings) if llm_client is _UNSET else llm_client
     app.state.dispatcher = Dispatcher(app.state.ocr_client, store, accounts, file_store, settings)
+    app.state.export_worker = ExportWorker(app.state.ocr_client, store, file_store, export_files, settings)
+    app.state.ai_tasks = ai_tasks
+    app.state.ai_worker = AiWorker(ai_tasks, store, lambda: app.state.llm_client, settings)
 
     # Innermost: simultaneous uploads per user and the declared size, before the body is read.
     app.add_middleware(UploadGate, settings=settings)
@@ -132,6 +162,9 @@ def create_app(
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "DELETE"],
         allow_headers=["*"],
+        # Readable by the page on another origin: export file names (Content-Disposition) and
+        # how long to wait after a 429 (Retry-After).
+        expose_headers=["Content-Disposition", "Retry-After"],
     )
     @app.middleware("http")
     async def refuse_cross_site_writes(request: Request, call_next):
@@ -156,7 +189,10 @@ def create_app(
     app.include_router(health.router, prefix=API_PREFIX)
     app.include_router(auth.router, prefix=API_PREFIX)
     app.include_router(ocr.router, prefix=API_PREFIX)
+    app.include_router(exports.router, prefix=API_PREFIX)
+    app.include_router(fields.router, prefix=API_PREFIX)
     app.include_router(assistant.router, prefix=API_PREFIX)
+    app.include_router(ai_tools.router, prefix=API_PREFIX)
 
     log = logging.getLogger(__name__)
     log.info(

@@ -108,6 +108,20 @@ class Settings(BaseSettings):
     # Blank = the direct peer address is the client's address and forwarding headers are ignored.
     trusted_proxy_ips: str = ""
 
+    # ── Exports (docs: services/exports/, routes/exports.py). Every download is generated on the
+    # server; CPU work runs in worker threads, never on the event loop.
+    # Documents in one background ZIP export.
+    export_max_documents: int = Field(default=100, ge=1)
+    # Background ZIP exports built at the same time (for everyone); the rest wait in the queue.
+    export_concurrency: int = Field(default=1, ge=1)
+    # ZIP exports one user may have waiting or being built at once.
+    export_max_active_per_user: int = Field(default=2, ge=1)
+    # Single-document downloads per user per minute.
+    export_rate_limit_per_minute: int = Field(default=30, ge=1)
+    # Single-document downloads generated at the same time (for everyone); others wait their turn.
+    export_single_concurrency: int = Field(default=2, ge=1)
+    export_worker_enabled: bool = True
+
     # Show low-level OCR options (mode, engine, picture flags) in the UI's "Advanced settings"
     # and accept them in the API. Unset = on in development, off otherwise, so clients never see
     # OCR jargon unless someone opts in. Set true/false to force it either way.
@@ -129,6 +143,12 @@ class Settings(BaseSettings):
     llm_max_context_chars: int = Field(default=12000, ge=500)
     llm_max_history_messages: int = Field(default=12, ge=0)
     llm_max_message_chars: int = Field(default=2000, ge=50)
+    # AI document tools (routes/ai_tools.py, services/ai_tools/): background tasks over a document's text.
+    ai_max_active_per_user: int = Field(default=2, ge=1)  # queued or running tasks per user
+    ai_max_document_chars: int = Field(default=400_000, ge=1000)  # summary/translation/review refuse longer
+    ai_chunk_chars: int = Field(default=12_000, ge=1000)  # document text per model request
+    ai_concurrency: int = Field(default=1, ge=1)  # tasks run at once, for everyone
+    ai_worker_enabled: bool = True
 
     @field_validator("ocr_service_url")
     @classmethod

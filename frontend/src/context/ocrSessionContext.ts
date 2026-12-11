@@ -3,9 +3,11 @@ import type {
   ErrorDetails,
   ExpertOverrides,
   ExtractionGoal,
+  FieldRequest,
   GoalInfo,
   OcrCapabilities,
   ProcessDocumentResponse,
+  ReviewedFields,
 } from '../types/ocr'
 import type { ElementEdits } from '../utils/edits'
 
@@ -26,6 +28,8 @@ export type ProcessingStatus = 'idle' | 'ready' | 'processing' | 'completed' | '
 export interface ProcessingSettings {
   goal: ExtractionGoal | null
   expert: ExpertOverrides
+  /** key_information goal: the document type and the user's own fields. */
+  fields: FieldRequest
 }
 
 export interface ProcessingError {
@@ -72,7 +76,11 @@ export interface OcrSession {
   removeFile: () => void
   updateSettings: (patch: Partial<ProcessingSettings>) => void
   /** Send the file to the backend. Resolves with what happened; never rejects. */
-  process: (capabilities: OcrCapabilities) => Promise<ProcessOutcome>
+  process: (
+    capabilities: OcrCapabilities,
+    /** The password of a protected PDF: passed straight to the upload, never kept here. */
+    options?: { pdfPassword?: string },
+  ) => Promise<ProcessOutcome>
   cancel: () => void
   dismissError: () => void
   /** Correct one element's text. Setting it back to the original text removes the edit. */
@@ -91,6 +99,17 @@ export interface OcrSession {
   ) => Promise<void>
   /** Delete a stored document now; if it is the current one, the session is cleared. */
   deleteDocument: (jobId: string) => Promise<void>
+  /**
+   * Save pending corrections now instead of after the usual delay; resolves once the server has
+   * them (at once if nothing is pending). Exports call it first, because the server builds them
+   * from the saved corrections. Rejects with the ApiError if they could not be saved.
+   */
+  flushCorrections: () => Promise<void>
+  /**
+   * The server's latest key information for a document (after an extraction or a field
+   * correction). Ignored when that document is no longer the current one.
+   */
+  setFields: (jobId: string, fields: ReviewedFields) => void
 }
 
 export const OcrSessionContext = createContext<OcrSession | null>(null)

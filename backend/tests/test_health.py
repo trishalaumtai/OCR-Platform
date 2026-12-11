@@ -45,6 +45,9 @@ def test_openapi_docs_available(client):
 def test_cors_allows_only_configured_origin(client):
     allowed = client.get("/api/health", headers={"Origin": "http://localhost:5173"})
     assert allowed.headers.get("access-control-allow-origin") == "http://localhost:5173"
+    # The page reads export file names and retry delays from these headers on another port.
+    exposed = allowed.headers.get("access-control-expose-headers", "").lower()
+    assert "content-disposition" in exposed and "retry-after" in exposed
     blocked = client.get("/api/health", headers={"Origin": "http://evil.example"})
     assert "access-control-allow-origin" not in blocked.headers
 

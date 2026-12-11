@@ -8,6 +8,10 @@ python-multipart>=0.0.9 # required by FastAPI to parse multipart file uploads
 argon2-cffi>=25.1       # sign-in: Argon2id password hashing (docs/ACCESS_CONTROL.md)
 pypdf>=6.0,<8           # page counting for the daily page quota (services/page_count.py)
 pillow>=11              # image dimensions read from the header, never decoded (services/page_count.py)
+python-docx>=1.1,<2     # Word export (services/exports/)
+openpyxl>=3.1,<4        # Excel export (services/exports/)
+cryptography>=43,<47    # lets pypdf open AES-encrypted PDFs the user unlocks with a password (services/pdf_unlock.py)
+reportlab>=4.2,<6       # searchable PDF text layer, merged with pypdf (services/exports/)
 psycopg[binary]>=3.2,<4 # PostgreSQL driver (storage/; docs/DATABASE.md)
 psycopg-pool>=3.2,<4    # its connection pool
 

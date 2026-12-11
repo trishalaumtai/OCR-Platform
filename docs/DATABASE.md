@@ -12,7 +12,13 @@ column: no relational schema for OCR content. The uploaded file stays on disk un
 is scoped to that owner. The same database holds ordinary relational tables for accounts,
 sessions, rate limits, page charges and job slots: see [ACCESS_CONTROL.md](ACCESS_CONTROL.md) §7. A background poller fetches results of long documents even if the tab
 is closed. A sweeper deletes everything 24 hours after upload, and **Delete** removes a document at
-once.
+once. Background ZIP exports of several documents are one JSON document each in the `exports` table,
+with the ZIP on disk under `DATA_DIR/exports/`; an export expires with the earliest of its documents
+and is deleted together with any of them. Single-document exports are generated on request and not
+stored. Key information (`field_request`, `fields`, `field_corrections`) lives in the job document
+beside the result and corrections. AI document-tool tasks are one JSON document each in the
+`ai_tasks` table, expire with their job and are deleted with it. A password-protected PDF is stored
+as its unlocked copy; the password itself is never stored.
 
 ## Setting it up
 
@@ -51,6 +57,19 @@ CREATE TABLE batches (
   body JSONB NOT NULL CHECK (jsonb_typeof(body) = 'object')
 );
 -- index on (body->>'owner', body->>'created_at')
+
+CREATE TABLE exports (
+  id   TEXT PRIMARY KEY,
+  body JSONB NOT NULL CHECK (jsonb_typeof(body) = 'object')
+);
+-- expression indexes on (body->>'owner', body->>'created_at'), (body->>'status', body->>'created_at'),
+-- body->>'expires_at', and a GIN index on body->'job_ids' (find the exports containing a document)
+
+CREATE TABLE ai_tasks (                -- storage/ai_tasks.py
+  id   TEXT PRIMARY KEY,
+  body JSONB NOT NULL CHECK (jsonb_typeof(body) = 'object')
+);
+-- expression indexes on body->>'job_id', body->>'owner', (body->>'status', body->>'created_at')
 
 CREATE TABLE platform_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);  -- documents_schema_version
 ```
@@ -96,9 +115,25 @@ on it), and the NUL character (U+0000) cannot be stored, so it is removed from s
   "result_job_id": "…",               // job id inside the OCR result (picture crops)
   "result": { … the OCR result, unchanged … },
   "corrections": { "0:1": "Corrected text" },  // page:element → text; the result is never edited
+  // Key information (key_information goal, or after "Find key information"); described after this block:
+  "field_request": { "category": "invoice", "custom_fields": ["Student ID"] },
+  "fields": { "version": 1, "category": "invoice", "custom_fields": ["Student ID"], "extracted_at": "…",
+              "method": "rules", "items": [ … ], "line_items": { … } | null },  // rule output, never edited
+  "field_corrections": { "invoice_number": { "values": [ … ] }, "line_items": { "rows": [ … ] } },
   "error": null                        // or { "code": "ocr_service_timeout", "detail": "…", "status": 504 }
 }
 ```
+
+**Key information** (`services/fields/`): `field_request` is what the upload, batch or
+"Extract again" asked for; `fields` is the rule output (each item: `key`, `label`, `kind`,
+`multiple`, `status` found|missing, `values` with `value`, `normalized`, `page`, `element`,
+`evidence`, `source`), replaced only by running the rules again; `field_corrections` holds the
+user's edits and accepted AI suggestions (sources `user`, `ai`, `ai_inferred`), replaced as a whole
+by `PUT …/fields/corrections`. The API and exports combine them (`reviewed_fields`). None of the three
+is in the My documents listing (`field_request` is kept for the job poller).
+
+**Password-protected PDFs:** the file under `stored_as` is the unlocked copy (same path); `size_bytes`
+and `sha256` describe that copy. The password is never stored.
 
 ### One batch document
 
@@ -106,7 +141,8 @@ on it), and the NUL character (U+0000) cannot be stored, so it is removed from s
 {
   "v": 1, "id": "c41f…", "owner": "user:5b2e…", "user_id": "5b2e…",
   "goal": "editable_copy", "planned_documents": 10, "uploads_finished": true,
-  "created_at": "…", "expires_at": "…"   // moved forward with each upload, like its documents
+  "created_at": "…", "expires_at": "…",   // moved forward with each upload, like its documents
+  "field_request": { "category": "invoice", "custom_fields": [] }   // key_information batches only
 }
 ```
 
@@ -118,6 +154,46 @@ Progress (counts, pages, size, finished) is never stored: it is computed from th
 every read, so it cannot drift. Deleting a batch deletes its jobs and files; the sweeper removes an
 expired batch once it has no documents left.
 
+### One export document (background ZIP, `services/export_worker.py`)
+
+```json
+{
+  "v": 1, "id": "9a7e…", "owner": "user:5b2e…", "user_id": "5b2e…",
+  "status": "running",                       // queued → running → done | failed
+  "format": "xlsx", "language": "ms", "batch_id": "c41f…",   // batch_id null for a free selection
+  "job_ids": ["0f3c…", "…"],                 // the documents, in order (≤ EXPORT_MAX_DOCUMENTS)
+  "total": 10, "completed": 6, "failed": 0, "skipped": 1,     // documents handled so far
+  "created_at": "…", "updated_at": "…", "started_at": "…", "finished_at": null,
+  "expires_at": "…",                         // the earliest expires_at of its documents
+  "error_code": null, "size_bytes": null     // size_bytes set when done
+}
+```
+
+The ZIP itself is a file named after the export id (`storage/export_files.py`):
+`DATA_DIR/exports/<id>.zip` (`<id>.zip.part` while it is built), plus short-lived scratch files in
+`DATA_DIR/exports/tmp/` for single downloads and ZIP entries (deleted once sent or copied). No user
+file name is ever used on disk. Listings and progress reads leave out `job_ids`.
+
+### One AI task document (`storage/ai_tasks.py`, `services/ai_tools/worker.py`)
+
+```json
+{
+  "v": 1, "id": "3d9b…", "job_id": "8a1c…", "owner": "user:5b2e…", "user_id": "5b2e…",
+  "tool": "question",                        // summary | translation | question | find | review | fields
+  "status": "done",                          // queued → running → done | failed
+  "language": "ms", "params": { "question": "…" },
+  "created_at": "…", "updated_at": "…", "started_at": "…", "finished_at": "…",
+  "expires_at": "…",                         // the job's expires_at
+  "progress": { "done": 1, "total": 1 },     // model requests done / planned
+  "result": { "answer": "…", "found": true, "citations": [ … ] },   // validated; shape per tool
+  "error_code": null, "model": "gemma4:e4b", "pages_used": [0, 2]
+}
+```
+
+A task never holds a copy of the document: it reads the job's reviewed text when it runs. Its
+result (the model's validated reply, e.g. a summary or a translation) is stored here, not in the job.
+The question or find request is stored in `params`.
+
 ## Rules the store enforces
 
 | Rule | How |
@@ -128,6 +204,12 @@ expired batch once it has no documents left.
 | A queued job is started once | `claim_next` moves it to `processing` (only if it is still `queued`) and takes its slot in one transaction holding the `dispatcher` advisory lock; a retry only re-queues a `failed` job. |
 | A document deleted during processing stays deleted | The row is gone, so the late `complete_job` changes nothing; the processing request answers `404 job_not_found` ("deleted while it was being processed"). Tested. |
 | Corrections only on finished jobs | `save_corrections` requires status `done`, the owner, and not expired. |
+| Exports never outlive their documents | `expires_at` is the earliest `expires_at` of the export's documents; deleting a document or batch deletes every export whose `job_ids` contains one of them (`delete_exports_with_jobs`), and the files with them. Reads of an export also require `expires_at > now`. |
+| At most `EXPORT_MAX_ACTIVE_PER_USER` exports waiting or running per user | `create_export` counts and inserts in one transaction under a per-owner advisory lock; over the cap → `429 export_limit`. |
+| An export is built once | `claim_next_export` moves the oldest `queued` export to `running` under the `exports-worker` lock; progress updates only change a row that is still `running`, so a deleted or expired export stops at its next document. |
+| Key information is stored with its result | For a `key_information` job the rules run before the result is saved, and `complete_job` writes the result and `fields` in one statement. `save_fields` / `save_field_corrections` change only those keys, only on the owner's finished, unexpired job. The OCR result and the text corrections are never touched. |
+| AI tasks never outlive their document | A task's `expires_at` is its job's; job and batch DELETE call `delete_for_jobs`, and the sweeper's `take_expired` also removes tasks whose job no longer exists. |
+| At most `AI_MAX_ACTIVE_PER_USER` AI tasks waiting or running per user | `AiTaskStore.create` counts and inserts in one transaction under a per-owner advisory lock; over the cap → `429 ai_limit`. |
 | Partial updates are atomic | `UPDATE … SET body = body \|\| {changed fields}` in one statement. PostgreSQL re-checks the `WHERE` condition after waiting for a concurrent writer of the same row. |
 | Check-then-write limits are atomic | The transaction first takes an advisory lock (`pg_advisory_xact_lock`) on what it checks: the owner (quota, queue, batch totals), the rate-limit key, or the dispatcher. Unrelated users never wait for each other. Race tests send requests at once from threads. |
 | Values are data, never SQL or JSON paths | All values are bound parameters; JSON paths are constants in the code. Tested with hostile values. |
@@ -170,23 +252,43 @@ for every `processing` job,
    processing, and unlinks its file;
 2. deletes stored files no job refers to once older than the retention period (e.g. after a crash
    between deleting a row and its file), and partial uploads (`incoming/*.part`) older than 1 h;
-3. if anything was deleted, runs `VACUUM documents, batches`, so the space of deleted results is
-   marked free and reused (PostgreSQL's autovacuum would get there later anyway).
+3. takes every expired export and removes its ZIP, then removes files in `DATA_DIR/exports` that no
+   export owns: ZIPs of deleted exports, partial ZIPs nothing is building, and scratch files older
+   than 1 h;
+4. deletes expired AI tasks and tasks whose job is gone;
+5. prunes old accounting rows;
+6. if any job was deleted, runs `VACUUM documents, batches`, so the space of deleted results is
+   marked free and reused (PostgreSQL's autovacuum would get there later anyway; the `exports` and
+   `ai_tasks` tables are left to autovacuum).
 
-Logs from both carry counts only, never file names or document text.
+**Export worker** (`services/export_worker.py`, `EXPORT_CONCURRENCY` ZIPs at once): at startup
+`running` exports go back to `queued` and partial files are removed, so an interrupted ZIP is built
+again from the start. It then claims queued exports oldest first (see API_INTEGRATION.md, "Exports").
+
+**AI task worker** (`services/ai_tools/worker.py`, `AI_CONCURRENCY` tasks at once, `AI_WORKER_ENABLED`):
+at startup `running` tasks go back to `queued` and start again from the beginning; a task
+interrupted twice fails with `interrupted`. Progress is stored after every model request, and a
+task deleted or expired meanwhile stops there.
+
+Logs from all of them carry ids, counts, durations and codes only, never file names, document text,
+field values, prompts or model replies.
 
 ## Endpoints (all need sign-in and are scoped to the signed-in user)
 
 | Method and path | Purpose |
 |---|---|
-| `POST /api/ocr/process` | Stores the upload and a `queued` job document; always `202`. |
+| `POST /api/ocr/process` | Stores the upload (a password-protected PDF as its unlocked copy) and a `queued` job document; always `202`. |
 | `POST /api/ocr/jobs/{id}/retry` | Re-queues a failed job (same file, same charge). |
 | `POST/GET /api/ocr/batches`, `GET/DELETE /api/ocr/batches/{id}`, `POST …/uploads-finished` | Batches (see API_INTEGRATION.md). |
 | `GET /api/ocr/jobs` | My documents, newest first, without results. |
 | `GET /api/ocr/jobs/{id}` | The result with saved corrections and `expires_at` (200), or progress (202). |
 | `GET /api/ocr/jobs/{id}/file` | The original file (`inline`, `no-store`, `nosniff`). |
 | `PUT /api/ocr/jobs/{id}/corrections` | Replace corrections (keys `page:element`, ≤ 20,000 chars each). 204. |
-| `DELETE /api/ocr/jobs/{id}` | Delete the row and the file now. Nothing is kept for recovery. |
+| `DELETE /api/ocr/jobs/{id}` | Delete the row (result, corrections, key information) and the file now, every ZIP export that contains it, and its AI tasks. Nothing is kept for recovery. |
+| `POST /api/ocr/jobs/{id}/fields/extract`, `PUT …/fields/corrections` | Key information: run the rules again / replace the field corrections. |
+| `POST/GET /api/ocr/jobs/{id}/ai`, `GET/DELETE …/ai/{task_id}`, `POST …/suggestions/{id}` | AI document tools (see API_INTEGRATION.md). |
+| `GET /api/ocr/jobs/{id}/export` | Generate one export now from the stored result and corrections; the scratch file is deleted once sent. |
+| `POST/GET /api/ocr/exports`, `GET/DELETE /api/ocr/exports/{id}`, `GET …/download` | Background ZIP exports (see API_INTEGRATION.md). |
 
 ## Settings (`backend/.env`)
 
@@ -195,19 +297,26 @@ Logs from both carry counts only, never file names or document text.
 | `DATABASE_URL` | *(required)* | `postgresql://USER:PASSWORD@HOST:5432/DATABASE`. Backend only, never logged or sent to the browser. |
 | `DATABASE_SCHEMA` | `public` | Schema for all tables (the e2e backend uses `e2e`, tests a throwaway one). |
 | `DATABASE_POOL_SIZE` | 10 | Most connections the backend keeps open. |
-| `DATA_DIR` | `backend/data` | Uploaded files (git-ignored). |
+| `DATA_DIR` | `backend/data` | Uploaded files (`files/`) and exports (`exports/`) (git-ignored). |
 | `RETENTION_HOURS` | 24 | Deletion time, counted from upload. |
 | `SWEEPER_INTERVAL_SECONDS` / `SWEEPER_ENABLED` | 300 / true | Retention sweeper. |
 | `JOB_POLL_INTERVAL_SECONDS` / `JOB_POLLER_ENABLED` | 15 / true | Background poller. |
 | `OCR_SERVICE_JOB_TTL_SECONDS` | 3600 | Match the service's `OCR_JOB_TTL_SECONDS`. |
 
-Sign-in, rate-limit, quota and job-cap settings: [ACCESS_CONTROL.md](ACCESS_CONTROL.md) §6.
+Sign-in, rate-limit, quota and job-cap settings: [ACCESS_CONTROL.md](ACCESS_CONTROL.md) §6. Export
+settings (`EXPORT_MAX_DOCUMENTS`, `EXPORT_CONCURRENCY`, `EXPORT_MAX_ACTIVE_PER_USER`,
+`EXPORT_RATE_LIMIT_PER_MINUTE`, `EXPORT_SINGLE_CONCURRENCY`) and AI tool settings
+(`AI_MAX_ACTIVE_PER_USER`, `AI_MAX_DOCUMENT_CHARS`, `AI_CHUNK_CHARS`, `AI_CONCURRENCY`,
+`AI_WORKER_ENABLED`): README, "Environment configuration".
 
 ## What the platform does not store
 
 - **Picture crops** stay on the OCR service (`/var/lib/ocr-service/media` there) and are proxied to the
   owner on request. The platform's 24 h deletion cannot remove them; the OCR service's own retention
   applies. The same goes for anything else the OCR service keeps about a submitted document.
+- **PDF passwords:** used once in memory to unlock the upload; never stored, logged or sent on.
+- The chat assistant's conversation (it lives in the page only). AI document-tool results *are*
+  stored, in `ai_tasks`, until their document expires or is deleted.
 - Nothing in the browser except the language choice (`localStorage`).
 
 ## Verified (audit, 9 December 2026)
@@ -250,6 +359,7 @@ Before real client data is stored, work through the checklist in
 - **Deleted data on disk.** A deleted row stays in PostgreSQL's data files (and its write-ahead log)
   until it is vacuumed and overwritten; the sweeper vacuums after each deletion, but the bytes are not
   wiped. Disk encryption covers this.
-- **Backups** of `DATA_DIR` or the database (e.g. `pg_dump`) would keep documents past their deletion
-  time; exclude them or keep backups shorter than the retention period.
+- **Backups** of `DATA_DIR` or the database (e.g. `pg_dump`) would keep documents (and ZIP exports
+  under `DATA_DIR/exports/`) past their deletion time; exclude them or keep backups shorter than the
+  retention period.
 - **Accounts are local** to this database (no SSO, no e-mail password reset); see ACCESS_CONTROL.md.

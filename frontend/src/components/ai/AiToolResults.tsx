@@ -1,0 +1,371 @@
+import { Check, CheckCircle2, CircleHelp, Copy, Download, X } from 'lucide-react'
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { saveFile } from '../../services/api'
+import type {
+  AiTaskOf,
+  Citation,
+  FindResult,
+  QuestionResult,
+  ReviewSuggestion,
+  SummaryResult,
+  TranslationResult,
+} from '../../types/aiTools'
+import type { OcrResult } from '../../types/ocr'
+import { orderSuggestions, suggestionEdit, translationText } from '../../utils/aiTools'
+import { SECONDARY_BUTTON } from '../common/buttonStyles'
+import { PageLink, type LocateFn } from './AiTaskParts'
+
+/** AI text is shown as plain text (React escapes it), never as HTML or Markdown. */
+const AI_TEXT = 'break-words whitespace-pre-wrap text-sm text-stone-800'
+
+function PageLinks({ pages, onLocate }: { pages: number[]; onLocate: LocateFn }) {
+  if (!pages?.length) return null
+  return (
+    <span className="ml-1 inline-flex flex-wrap gap-0.5 align-middle">
+      {pages.map((page) => (
+        <PageLink key={page} page={page} onLocate={onLocate} />
+      ))}
+    </span>
+  )
+}
+
+export function SummaryView({ result, onLocate }: { result: SummaryResult; onLocate: LocateFn }) {
+  const { t } = useTranslation()
+  const lists: [string, { text: string; pages: number[] }[]][] = [
+    [t('aiTools.summary.keyPoints'), result.key_points ?? []],
+    [t('aiTools.summary.actionItems'), result.action_items ?? []],
+  ]
+  return (
+    <div className="space-y-3">
+      <p className={AI_TEXT}>{result.overview}</p>
+      {lists[0][1].length > 0 && (
+        <PointList title={lists[0][0]} items={lists[0][1]} onLocate={onLocate} />
+      )}
+      {(result.important_dates ?? []).length > 0 && (
+        <div>
+          <h4 className="text-xs font-bold tracking-wide text-stone-600 uppercase">
+            {t('aiTools.summary.dates')}
+          </h4>
+          <ul className="mt-1 space-y-1">
+            {result.important_dates.map((item, i) => (
+              <li key={i} className={AI_TEXT}>
+                <span className="font-semibold">{item.date}</span> {item.description}
+                <PageLinks pages={item.pages} onLocate={onLocate} />
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {lists[1][1].length > 0 && (
+        <PointList title={lists[1][0]} items={lists[1][1]} onLocate={onLocate} />
+      )}
+    </div>
+  )
+}
+
+function PointList({
+  title,
+  items,
+  onLocate,
+}: {
+  title: string
+  items: { text: string; pages: number[] }[]
+  onLocate: LocateFn
+}) {
+  return (
+    <div>
+      <h4 className="text-xs font-bold tracking-wide text-stone-600 uppercase">{title}</h4>
+      <ul className="mt-1 list-disc space-y-1 pl-5">
+        {items.map((item, i) => (
+          <li key={i} className={AI_TEXT}>
+            {item.text}
+            <PageLinks pages={item.pages} onLocate={onLocate} />
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+export function TranslationView({
+  result,
+  documentName,
+}: {
+  result: TranslationResult
+  documentName: string
+}) {
+  const { t } = useTranslation()
+  const [copied, setCopied] = useState(false)
+  const text = translationText(result.pages ?? [], (page) =>
+    t('aiTools.translation.pageHeading', { page }),
+  )
+  const base = documentName.replace(/\.[^.]+$/, '') || 'document'
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text)
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 2000)
+    } catch {
+      setCopied(false)
+    }
+  }
+
+  return (
+    <div className="space-y-3">
+      <p className="text-xs text-stone-600">
+        {t('aiTools.translation.direction', {
+          source: t(`aiTools.languages.${result.source_language}`),
+          target: t(`aiTools.languages.${result.target}`),
+        })}
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() => void copy()}
+          className={`${SECONDARY_BUTTON} px-3 py-1 text-xs`}
+        >
+          {copied ? (
+            <Check className="size-3.5" aria-hidden />
+          ) : (
+            <Copy className="size-3.5" aria-hidden />
+          )}
+          {copied ? t('common.copied') : t('aiTools.translation.copy')}
+        </button>
+        <button
+          type="button"
+          onClick={() =>
+            saveFile({
+              filename: `${base}-translation-${result.target}.txt`,
+              blob: new Blob([text], { type: 'text/plain;charset=utf-8' }),
+            })
+          }
+          className={`${SECONDARY_BUTTON} px-3 py-1 text-xs`}
+        >
+          <Download className="size-3.5" aria-hidden /> {t('aiTools.translation.download')}
+        </button>
+        <span className="sr-only" aria-live="polite">
+          {copied ? t('common.copied') : ''}
+        </span>
+      </div>
+      {(result.pages ?? []).map((page) => (
+        <section key={page.page} className="rounded-xl border border-stone-200 bg-white p-3">
+          <h4 className="text-xs font-bold text-stone-600">
+            {t('aiTools.translation.pageHeading', { page: page.page + 1 })}
+          </h4>
+          <p className={`mt-1 ${AI_TEXT}`}>{page.text}</p>
+        </section>
+      ))}
+    </div>
+  )
+}
+
+function VerifiedBadge({ verified }: { verified: boolean }) {
+  const { t } = useTranslation()
+  return verified ? (
+    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">
+      <CheckCircle2 className="size-3" aria-hidden /> {t('aiTools.verified')}
+    </span>
+  ) : (
+    <span className="inline-flex items-center gap-1 rounded-full bg-orange-50 px-2 py-0.5 text-[11px] font-semibold text-orange-900">
+      <CircleHelp className="size-3" aria-hidden /> {t('aiTools.unverified')}
+    </span>
+  )
+}
+
+function CitationList({ citations, onLocate }: { citations: Citation[]; onLocate: LocateFn }) {
+  const { t } = useTranslation()
+  if (!citations.length) return null
+  return (
+    <div>
+      <h4 className="text-xs font-bold tracking-wide text-stone-600 uppercase">
+        {t('aiTools.question.sources')}
+      </h4>
+      <ul className="mt-1 space-y-2">
+        {citations.map((citation, i) => (
+          <li key={i} className="rounded-xl border border-stone-200 bg-white p-2.5">
+            <p className="flex flex-wrap items-center gap-2">
+              <PageLink page={citation.page} onLocate={onLocate} />
+              <VerifiedBadge verified={citation.verified} />
+            </p>
+            <blockquote className="mt-1 border-l-2 border-stone-200 pl-2 text-xs break-words whitespace-pre-wrap text-stone-700">
+              {citation.excerpt}
+            </blockquote>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+export function QuestionView({ result, onLocate }: { result: QuestionResult; onLocate: LocateFn }) {
+  const { t } = useTranslation()
+  return (
+    <div className="space-y-3">
+      {!result.found && (
+        <p className="text-xs font-semibold text-orange-900">{t('aiTools.question.notFound')}</p>
+      )}
+      <p className={AI_TEXT}>{result.answer}</p>
+      <CitationList citations={result.citations ?? []} onLocate={onLocate} />
+    </div>
+  )
+}
+
+export function FindView({ result, onLocate }: { result: FindResult; onLocate: LocateFn }) {
+  const { t } = useTranslation()
+  if (!result.found || !(result.items ?? []).length) {
+    return <p className="text-sm text-stone-600">{t('aiTools.find.nothing')}</p>
+  }
+  return (
+    <div className="overflow-x-auto rounded-xl border border-stone-200 bg-white">
+      <table className="w-full min-w-[32rem] text-left text-sm">
+        <caption className="sr-only">{t('aiTools.find.caption')}</caption>
+        <thead className="bg-stone-50 text-xs text-stone-600">
+          <tr>
+            <th scope="col" className="px-3 py-2">
+              {t('aiTools.find.label')}
+            </th>
+            <th scope="col" className="px-3 py-2">
+              {t('aiTools.find.value')}
+            </th>
+            <th scope="col" className="px-3 py-2">
+              {t('aiTools.find.page')}
+            </th>
+            <th scope="col" className="px-3 py-2">
+              {t('aiTools.find.excerpt')}
+            </th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-stone-100 align-top">
+          {result.items.map((item, i) => (
+            <tr key={i}>
+              <td className="px-3 py-2 break-words">{item.label}</td>
+              <td className="px-3 py-2 font-semibold break-words">{item.value}</td>
+              <td className="px-3 py-2">
+                <PageLink page={item.page} onLocate={onLocate} />
+              </td>
+              <td className="px-3 py-2 text-xs break-words text-stone-700">
+                <span className="whitespace-pre-wrap">{item.excerpt}</span>
+                <span className="mt-1 block">
+                  <VerifiedBadge verified={item.verified} />
+                </span>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+/**
+ * OCR review: the recognised text beside the AI's suggestion. Accept makes an ordinary correction
+ * (so it can be undone like any other); Reject only records the decision. Nothing is applied on
+ * its own.
+ */
+export function ReviewView({
+  task,
+  reviewed,
+  busy,
+  onAccept,
+  onReject,
+  onLocate,
+}: {
+  task: AiTaskOf<'review'>
+  reviewed: OcrResult
+  busy: string | null
+  onAccept: (suggestion: ReviewSuggestion) => void
+  onReject: (suggestion: ReviewSuggestion) => void
+  onLocate: LocateFn
+}) {
+  const { t } = useTranslation()
+  const suggestions = orderSuggestions(task.result?.suggestions ?? [])
+  if (suggestions.length === 0) {
+    return <p className="text-sm text-stone-600">{t('aiTools.review.none')}</p>
+  }
+  const pending = suggestions.filter((s) => s.status === 'pending').length
+  return (
+    <div className="space-y-2">
+      <p className="text-xs text-stone-600">
+        {t('aiTools.review.count', { count: suggestions.length, pending })}{' '}
+        {t('aiTools.review.howUndo')}
+      </p>
+      <ul className="space-y-2">
+        {suggestions.map((suggestion) => {
+          const stillApplies = suggestionEdit(reviewed, suggestion) !== null
+          const key = `${task.id}:${suggestion.id}`
+          return (
+            <li
+              key={suggestion.id}
+              className="rounded-xl border border-stone-200 bg-white p-3"
+              data-testid="review-suggestion"
+            >
+              <p className="flex flex-wrap items-center gap-2 text-xs text-stone-600">
+                <PageLink page={suggestion.page} element={suggestion.element} onLocate={onLocate} />
+                <span>
+                  {t(`aiTools.review.reasons.${suggestion.reason}`, {
+                    defaultValue: t('aiTools.review.reasons.other'),
+                  })}
+                </span>
+                {suggestion.status !== 'pending' && (
+                  <span
+                    className={`rounded-full px-2 py-0.5 font-semibold ${
+                      suggestion.status === 'accepted'
+                        ? 'bg-emerald-50 text-emerald-800'
+                        : 'bg-stone-100 text-stone-700'
+                    }`}
+                  >
+                    {t(`aiTools.suggestion.${suggestion.status}`)}
+                  </span>
+                )}
+              </p>
+              <dl className="mt-2 grid gap-2 sm:grid-cols-2">
+                <div className="min-w-0 rounded-lg bg-stone-50 p-2">
+                  <dt className="text-[11px] font-semibold text-stone-500">
+                    {t('aiTools.review.original')}
+                  </dt>
+                  <dd className="text-sm break-words whitespace-pre-wrap text-stone-800">
+                    {suggestion.original}
+                  </dd>
+                </div>
+                <div className="min-w-0 rounded-lg bg-violet-50/60 p-2">
+                  <dt className="text-[11px] font-semibold text-violet-800">
+                    {t('aiTools.review.suggested')}
+                  </dt>
+                  <dd className="text-sm break-words whitespace-pre-wrap text-stone-800">
+                    {suggestion.suggestion}
+                  </dd>
+                </div>
+              </dl>
+              {suggestion.status === 'pending' && (
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onAccept(suggestion)}
+                    disabled={!stillApplies || busy !== null}
+                    aria-busy={busy === key}
+                    className={`${SECONDARY_BUTTON} px-3 py-1 text-xs`}
+                  >
+                    <Check className="size-3.5" aria-hidden /> {t('aiTools.suggestion.accept')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onReject(suggestion)}
+                    disabled={busy !== null}
+                    className={`${SECONDARY_BUTTON} px-3 py-1 text-xs`}
+                  >
+                    <X className="size-3.5" aria-hidden /> {t('aiTools.suggestion.reject')}
+                  </button>
+                  {!stillApplies && (
+                    <span className="text-xs text-orange-900">{t('aiTools.review.stale')}</span>
+                  )}
+                </div>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+    </div>
+  )
+}

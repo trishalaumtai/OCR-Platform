@@ -20,6 +20,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from ..errors import PlatformError
 from ..schemas.platform import (
     ExportFormat,
     ExpertOverrides,
@@ -37,41 +38,61 @@ class GoalPolicy:
     describe_pictures: bool
     include_crops: bool
     result_view: ResultView
-    export_formats: tuple[ExportFormat, ...]
+    export_formats: tuple[ExportFormat, ...]  # recommended first
+    available: bool = True
+    unavailable_reason: str | None = None
 
 
+# In the order the upload page lists them. Ids are kept forever: stored jobs refer to them.
 GOAL_POLICIES: dict[ExtractionGoal, GoalPolicy] = {
     ExtractionGoal.editable_copy: GoalPolicy(
-        label="Editable copy",
-        description="A document you can edit, keeping headings, tables, formulas and images.",
+        label="Editable document",
+        description="Create a document you can edit, keeping headings, tables, formulas and images.",
         describe_pictures=False,
         include_crops=True,
         result_view="document",
-        export_formats=("docx", "md", "json"),
+        export_formats=("docx", "md", "html", "json"),
     ),
     ExtractionGoal.text_only: GoalPolicy(
         label="Just the text",
-        description="Plain text to copy, paste or search. The fastest option.",
+        description="Extract readable text to copy, paste or search without formatting.",
         describe_pictures=False,
         include_crops=False,
         result_view="text",
-        export_formats=("txt", "docx"),
+        export_formats=("txt", "md", "docx"),
+    ),
+    ExtractionGoal.searchable_pdf: GoalPolicy(
+        label="Searchable PDF",
+        description="Keep your document's original appearance while making its text searchable and selectable.",
+        describe_pictures=False,
+        include_crops=False,
+        result_view="document",
+        export_formats=("pdf",),
     ),
     ExtractionGoal.tables: GoalPolicy(
         label="Tables to a spreadsheet",
-        description="Pull out the tables so you can work with them in Excel.",
+        description="Extract tables into spreadsheets for analysis, calculations and editing.",
         describe_pictures=False,
         include_crops=False,
         result_view="tables",
-        export_formats=("xlsx", "csv"),
+        export_formats=("xlsx", "csv", "json"),
+    ),
+    ExtractionGoal.key_information: GoalPolicy(
+        label="Extract key information",
+        description="Capture important details from invoices, receipts, forms and other documents.",
+        describe_pictures=False,
+        include_crops=False,
+        # The review page opens on the key information found by services/fields/rules.py.
+        result_view="fields",
+        export_formats=("xlsx", "csv", "json"),
     ),
     ExtractionGoal.accessible: GoalPolicy(
-        label="Accessible version",
-        description="Everything in an editable copy, plus a written description of every image. Takes longer.",
+        label="Screen-reader friendly",
+        description="Create structured content with logical reading order, headings and meaningful image descriptions.",
         describe_pictures=True,
         include_crops=True,
         result_view="document",
-        export_formats=("docx", "md"),
+        export_formats=("html", "docx"),
     ),
 }
 
@@ -87,6 +108,18 @@ def resolve_options(goal: ExtractionGoal, overrides: ExpertOverrides | None = No
     return options
 
 
+def require_available_goal(goal: ExtractionGoal) -> None:
+    """422 ``goal_unavailable`` for a goal that is listed but cannot be used yet."""
+    policy = GOAL_POLICIES[goal]
+    if not policy.available:
+        raise PlatformError(
+            422,
+            "goal_unavailable",
+            "This option is not available yet. Please choose another goal.",
+            details={"goal": goal.value, "reason": policy.unavailable_reason},
+        )
+
+
 def goal_catalogue() -> list[GoalInfo]:
     return [
         GoalInfo(
@@ -97,6 +130,8 @@ def goal_catalogue() -> list[GoalInfo]:
             export_formats=list(policy.export_formats),
             describe_pictures=policy.describe_pictures,
             include_crops=policy.include_crops,
+            available=policy.available,
+            unavailable_reason=policy.unavailable_reason,
         )
         for goal, policy in GOAL_POLICIES.items()
     ]

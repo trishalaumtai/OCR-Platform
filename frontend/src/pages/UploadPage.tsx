@@ -1,5 +1,5 @@
 import { ArrowRight, FilePlus2, Layers, LoaderCircle, RefreshCw } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import { BatchBuilder } from '../components/upload/BatchBuilder'
 import { ApiError } from '../services/api'
 import { startBatchUpload } from '../services/batchUploads'
@@ -14,6 +14,7 @@ import { Panel } from '../components/common/Panel'
 import { ExpertOptionsPanel } from '../components/upload/ExpertOptionsPanel'
 import { FileDropzone } from '../components/upload/FileDropzone'
 import { GoalPicker } from '../components/upload/GoalPicker'
+import { PdfPasswordField } from '../components/upload/PdfPasswordField'
 import { PrivacyNotice } from '../components/upload/PrivacyNotice'
 import { ProcessingStatus } from '../components/upload/ProcessingStatus'
 import { SelectedFileCard } from '../components/upload/SelectedFileCard'
@@ -26,6 +27,15 @@ import { useOcrCapabilities } from '../hooks/useOcrCapabilities'
 import { errorText, translate, type Message } from '../i18n/i18n'
 import type { OcrCapabilities } from '../types/ocr'
 import { previewKind, validateSelectedFile } from '../utils/fileValidation'
+import {
+  canProcessWith,
+  NO_PASSWORD,
+  passwordFor,
+  passwordReducer,
+  passwordToSend,
+  showPasswordField,
+  withServerError,
+} from '../utils/pdfPassword'
 
 /**
  * Select a document, preview it, choose what you need, process it. Or select several documents
@@ -47,6 +57,32 @@ export function UploadPage() {
   const [batch, setBatch] = useState<BatchFile[] | null>(null)
   const [startingBatch, setStartingBatch] = useState(false)
   const [batchError, setBatchError] = useState<ApiError | null>(null)
+  // Password-protected PDFs: kept in this page's memory only (see utils/pdfPassword.ts).
+  const [passwordState, dispatchPassword] = useReducer(passwordReducer, NO_PASSWORD)
+  /** A password typed but not yet confirmed by the preview (PDF.js), for one file. */
+  const [candidate, setCandidate] = useState<{ file: File; password: string } | null>(null)
+  const candidatePassword = candidate && candidate.file === file ? candidate.password : null
+  // State about another file counts as nothing (a new or removed file forgets the password); a
+  // server answer "password required / incorrect" asks for it again.
+  const pdfLock = withServerError(passwordFor(passwordState, file), error?.code)
+  const onPdfLocked = useCallback(
+    (reason: 'password' | 'password_incorrect') => {
+      if (!file) return
+      setCandidate(null)
+      dispatchPassword(
+        reason === 'password_incorrect' ? { type: 'incorrect', file } : { type: 'locked', file },
+      )
+    },
+    [file],
+  )
+  const onPdfOpened = useCallback(
+    (password: string | null) => {
+      if (!file || !password) return
+      setCandidate(null)
+      dispatchPassword({ type: 'unlocked', file, password })
+    },
+    [file],
+  )
 
   // Navigate only if the user is still on this page when processing finishes.
   const mounted = useRef(true)
@@ -124,6 +160,7 @@ export function UploadPage() {
     try {
       const batchId = await startBatchUpload(batch, {
         goal: goal.id,
+        fields: goal.id === 'key_information' ? settings.fields : undefined,
         concurrency: capabilities.max_concurrent_uploads,
       })
       setBatch(null)
@@ -154,7 +191,11 @@ export function UploadPage() {
       return
     }
     if (!okToDiscardCorrections()) return
-    const outcome = await session.process(capabilities)
+    if (!canProcessWith(pdfLock)) return
+    const pdfPassword = passwordToSend(pdfLock, file)
+    const outcome = await session.process(capabilities, { pdfPassword })
+    // Used once: forget the password as soon as the upload has an answer.
+    dispatchPassword({ type: 'uploaded' })
     if (outcome === 'completed' && mounted.current) navigate('/review')
   }
 
@@ -193,6 +234,7 @@ export function UploadPage() {
               <BatchBuilder
                 files={batch}
                 capabilities={capabilities}
+                fieldRequest={goal.id === 'key_information' ? settings.fields : undefined}
                 onAdd={(files) => startOrAddToBatch(files, capabilities)}
                 onRemove={(id) => setBatch((list) => list?.filter((f) => f.id !== id) ?? null)}
                 onClear={() => setBatch(null)}
@@ -229,6 +271,21 @@ export function UploadPage() {
                 <FilePlus2 className="size-3.5" aria-hidden /> {t('batch.addMore')}
               </button>
             )}
+            {file && batch === null && showPasswordField(pdfLock) && (
+              <PdfPasswordField
+                fileName={file.name}
+                disabled={isProcessing}
+                busy={candidatePassword !== null}
+                problem={
+                  pdfLock.problem === 'incorrect'
+                    ? t('pdfPassword.incorrect')
+                    : error?.code === 'pdf_password_required'
+                      ? t('pdfPassword.required')
+                      : null
+                }
+                onUnlock={(password) => setCandidate({ file, password })}
+              />
+            )}
             {selectionError && (
               <Alert variant="error" title={t('upload.rejectedTitle')}>
                 {translate(t, selectionError)}
@@ -237,7 +294,12 @@ export function UploadPage() {
             <PrivacyNotice retentionHours={capabilities.retention_hours} />
             {file && batch === null && (
               <Panel title={t('upload.preview')} className="overflow-hidden">
-                <DocumentPreview file={file} />
+                <DocumentPreview
+                  file={file}
+                  pdfPassword={candidatePassword ?? pdfLock.password}
+                  onPdfLocked={onPdfLocked}
+                  onPdfOpened={onPdfOpened}
+                />
               </Panel>
             )}
           </div>
@@ -251,7 +313,9 @@ export function UploadPage() {
                   value={goal.id}
                   recommended={capabilities.default_goal}
                   onChange={(next) => updateSettings({ goal: next })}
-                  disabled={isProcessing}
+                  disabled={isProcessing || startingBatch}
+                  fieldRequest={settings.fields}
+                  onFieldRequestChange={(fields) => updateSettings({ fields })}
                 />
               </div>
               <div className="space-y-3 border-t border-stone-100 p-5">
@@ -267,8 +331,8 @@ export function UploadPage() {
                     <button
                       type="button"
                       onClick={handleProcess}
-                      disabled={!file || isProcessing}
-                      aria-disabled={!file || isProcessing}
+                      disabled={!file || isProcessing || !canProcessWith(pdfLock)}
+                      aria-disabled={!file || isProcessing || !canProcessWith(pdfLock)}
                       className={`${PRIMARY_BUTTON} w-full py-3`}
                     >
                       {isProcessing ? (
@@ -286,6 +350,11 @@ export function UploadPage() {
                     {!file && (
                       <p className="text-center text-xs text-stone-500">
                         {t('upload.selectFirst')}
+                      </p>
+                    )}
+                    {file && !canProcessWith(pdfLock) && (
+                      <p className="text-center text-xs text-stone-500">
+                        {t('pdfPassword.unlockFirst')}
                       </p>
                     )}
                   </>

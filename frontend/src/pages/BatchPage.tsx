@@ -7,10 +7,12 @@ import {
   RotateCcw,
   Trash2,
 } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams } from 'react-router'
 import { Alert } from '../components/common/Alert'
+import { SelectBox } from '../components/exports/SelectBox'
+import { ZipExportPanel } from '../components/exports/ZipExportPanel'
 import { PRIMARY_BUTTON, SECONDARY_BUTTON } from '../components/common/buttonStyles'
 import { PageHeader } from '../components/common/PageHeader'
 import { Panel } from '../components/common/Panel'
@@ -20,14 +22,21 @@ import {
   ApiError,
   deleteBatch,
   deleteDocument,
+  downloadExport,
   finishBatchUploads,
   getBatch,
-  getDocument,
   retryDocument,
 } from '../services/api'
-import { useBatchUploads, type UploadItem } from '../services/batchUploads'
+import {
+  canRetryWithPassword,
+  retryWithPassword,
+  skipLockedFiles,
+  useBatchUploads,
+  type UploadItem,
+} from '../services/batchUploads'
+import { PdfPasswordField } from '../components/upload/PdfPasswordField'
 import type { BatchDetail, StoredDocument } from '../types/ocr'
-import { downloadFile, exportFilename, MIME, toJson } from '../utils/exportResult'
+import { pruneSelection } from '../utils/exportOptions'
 import { formatBytes, formatDateTime } from '../utils/format'
 import { useOcrCapabilities } from '../hooks/useOcrCapabilities'
 
@@ -56,6 +65,17 @@ export function BatchPage() {
   const [busy, setBusy] = useState<string | null>(null)
   const [tick, setTick] = useState(0)
   const reload = useCallback(() => setTick((n) => n + 1), [])
+  // Documents chosen for a ZIP export. Only finished ones can be chosen; ids of documents that
+  // were deleted or are no longer finished are ignored.
+  const [chosen, setChosen] = useState<Set<string>>(() => new Set())
+  const selected = useMemo(() => pruneSelection(chosen, batch?.items ?? []), [chosen, batch])
+  const toggle = (jobId: string, on: boolean) =>
+    setChosen(() => {
+      const next = new Set(selected)
+      if (on) next.add(jobId)
+      else next.delete(jobId)
+      return next
+    })
 
   useEffect(() => {
     const controller = new AbortController()
@@ -104,12 +124,8 @@ export function BatchPage() {
 
   async function download(item: StoredDocument) {
     await run(`download:${item.job_id}`, async () => {
-      const response = await getDocument(item.job_id)
-      downloadFile(
-        exportFilename(response.uploaded_file.filename, 'json'),
-        toJson(response, response.corrections),
-        MIME.json,
-      )
+      // The full data (JSON) export, made on the server with the saved corrections.
+      await downloadExport(item.job_id, 'json')
     })
   }
 
@@ -254,11 +270,31 @@ export function BatchPage() {
         <Panel title={t('batchPage.uploadsTitle')}>
           <ul className="divide-y divide-stone-100" data-testid="batch-uploads">
             {notUploaded.map((item) => (
-              <UploadRow key={item.id} item={item} />
+              <UploadRow key={item.id} item={item} batchId={batch.batch_id} />
             ))}
           </ul>
+          {uploads?.awaitingPasswords && (
+            <div className="space-y-2 border-t border-stone-100 px-5 py-3 text-xs text-stone-600">
+              <p>{t('pdfPassword.batchWaiting')}</p>
+              <button
+                type="button"
+                onClick={() => void skipLockedFiles(batch.batch_id)}
+                className={`${SECONDARY_BUTTON} px-3 py-1 text-xs`}
+              >
+                {t('pdfPassword.batchSkip')}
+              </button>
+            </div>
+          )}
         </Panel>
       )}
+
+      <ZipExportPanel
+        documents={batch.items}
+        selected={selected}
+        onSelectedChange={setChosen}
+        batchId={batch.batch_id}
+        batchFinished={batch.finished}
+      />
 
       <Panel title={t('batchPage.documentsTitle')}>
         {batch.items.length === 0 ? (
@@ -273,6 +309,11 @@ export function BatchPage() {
                 className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3"
                 data-testid="batch-document"
               >
+                <SelectBox
+                  document={item}
+                  checked={selected.has(item.job_id)}
+                  onChange={(on) => toggle(item.job_id, on)}
+                />
                 <FileText className="text-brand-600 size-5 shrink-0" aria-hidden />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-semibold text-stone-800">{item.filename}</p>
@@ -358,8 +399,9 @@ const STATUS_STYLE = {
 } as const
 
 /** A file of this batch that has not been accepted by the server (yet). */
-function UploadRow({ item }: { item: UploadItem }) {
+function UploadRow({ item, batchId }: { item: UploadItem; batchId: string }) {
   const { t, i18n } = useTranslation()
+  const passwordRetry = canRetryWithPassword(batchId, item)
   return (
     <li
       className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3"
@@ -381,6 +423,20 @@ function UploadRow({ item }: { item: UploadItem }) {
         {item.state === 'uploading' && <LoaderCircle className="size-3 animate-spin" aria-hidden />}
         {t(`batchPage.upload.${item.state}`)}
       </span>
+      {passwordRetry && (
+        <div className="w-full">
+          <PdfPasswordField
+            fileName={item.name}
+            problem={
+              item.error?.code === 'pdf_password_incorrect'
+                ? t('pdfPassword.incorrect')
+                : t('pdfPassword.required')
+            }
+            submitLabel={t('pdfPassword.unlockAndUpload')}
+            onUnlock={(password) => void retryWithPassword(batchId, item.id, password)}
+          />
+        </div>
+      )}
     </li>
   )
 }

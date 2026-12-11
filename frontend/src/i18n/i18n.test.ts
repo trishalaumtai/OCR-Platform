@@ -77,6 +77,10 @@ describe('dictionaries', () => {
       ms.privacy,
       en.assistant.consent,
       ms.assistant.consent,
+      en.aiTools.consent,
+      ms.aiTools.consent,
+      en.pdfPassword,
+      ms.pdfPassword,
     ])
     expect(texts).not.toMatch(
       /encrypt|end-to-end|GDPR|PDPA|HIPAA|ISO|complian|comply|confidential|disulitkan|pematuhan|patuh|sulit/i,
@@ -148,7 +152,7 @@ describe('text from the backend', () => {
   })
 
   it('translates by id or code in Bahasa Melayu', () => {
-    expect(goalLabel(tMs, 'ms', goal)).toBe('Jadual ke hamparan')
+    expect(goalLabel(tMs, 'ms', goal)).toBe('Jadual ke hamparan elektronik')
     expect(
       errorText(tMs, 'ms', { code: 'empty_file', message: 'The selected file is empty.' }),
     ).toBe('Fail yang dipilih kosong.')
@@ -282,6 +286,28 @@ describe('text from the backend', () => {
       'not_retryable',
       'job_interrupted',
       'file_missing',
+      // goals and exports (routes/ocr.py, routes/exports.py)
+      'goal_unavailable',
+      'export_unavailable',
+      'invalid_export_format',
+      'export_limit',
+      'export_not_ready',
+      'export_not_found',
+      'export_too_many_documents',
+      'export_empty',
+      'job_not_done',
+      'rate_limited',
+      // key information and AI document tools (Priority 1)
+      'consent_required',
+      'ai_limit',
+      'document_too_long',
+      'ai_task_not_found',
+      'fields_not_extracted',
+      'interrupted',
+      'assistant_disabled',
+      // password-protected PDFs
+      'pdf_password_required',
+      'pdf_password_incorrect',
     ]
     const missing = codes.filter((code) => !i18n.exists(`backend.errors.${code}`, { lng: 'ms' }))
     expect(missing).toEqual([])

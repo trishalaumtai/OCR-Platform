@@ -203,6 +203,10 @@ export const SCENARIO_KEYWORDS = {
   table: 'table',
   empty: 'empty',
   failure: 'fail',
+  invoice: 'invoice',
+  receipt: 'receipt',
+  application_form: 'application_form',
+  injection: 'injection',
 }
 
 /** "table" + "photo.png" → "table-photo.png": the name that asks the fake for that scenario. */

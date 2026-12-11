@@ -13,8 +13,9 @@
  * never create or charge a second document.
  */
 import { useSyncExternalStore } from 'react'
-import type { ErrorDetails, ExtractionGoal } from '../types/ocr'
+import type { ErrorDetails, ExtractionGoal, FieldRequest } from '../types/ocr'
 import type { BatchFile } from '../utils/batchPlan'
+import { isPasswordError } from '../utils/pdfPassword'
 import { ApiError, createBatch, finishBatchUploads, uploadToBatch } from './api'
 
 export type UploadState = 'waiting' | 'uploading' | 'accepted' | 'refused'
@@ -29,6 +30,10 @@ export interface UploadItem {
   jobId?: string
   /** Why the server refused it (code + English message + details, translated by errorText). */
   error?: { code: string; message: string; details?: ErrorDetails }
+  /** Password retries so far (each uses its own Idempotency-Key). */
+  passwordAttempts?: number
+  /** The user chose not to unlock this PDF. */
+  passwordSkipped?: boolean
 }
 
 export interface BatchUploadState {
@@ -36,6 +41,11 @@ export interface BatchUploadState {
   items: UploadItem[]
   /** Every file has an answer (accepted or refused). */
   done: boolean
+  /**
+   * Some PDFs were refused for a missing or wrong password: the server is told the uploads are
+   * finished only once each has been unlocked or skipped.
+   */
+  awaitingPasswords?: boolean
 }
 
 const DEFAULT_CONCURRENCY = 2
@@ -43,6 +53,12 @@ const DEFAULT_CONCURRENCY = 2
 const MAX_WAITS = 5
 
 const uploads = new Map<string, BatchUploadState>()
+/**
+ * The files refused for their password, kept (in memory only) so they can be sent again with one.
+ * Keyed "batchId:itemId"; dropped once accepted or skipped.
+ */
+const lockedFiles = new Map<string, File>()
+const lockedKey = (batchId: string, id: string) => `${batchId}:${id}`
 const listeners = new Set<() => void>()
 
 function emit() {
@@ -88,11 +104,16 @@ const WAIT_CODES = new Set(['too_many_uploads', 'user_rate_limited', 'ip_rate_li
  */
 export async function startBatchUpload(
   files: BatchFile[],
-  { goal, concurrency = DEFAULT_CONCURRENCY }: { goal: ExtractionGoal; concurrency?: number },
+  {
+    goal,
+    fields,
+    concurrency = DEFAULT_CONCURRENCY,
+  }: { goal: ExtractionGoal; fields?: FieldRequest; concurrency?: number },
 ): Promise<string> {
   const batch = await createBatch({
     goal,
     planned_documents: files.length,
+    ...(fields ? { fields } : {}),
   })
   const batchId = batch.batch_id
   uploads.set(batchId, {
@@ -118,7 +139,63 @@ async function sendAll(batchId: string, files: BatchFile[], concurrency: number)
   }
   await Promise.all(Array.from({ length: Math.min(concurrency, files.length) }, worker))
   update(batchId, (state) => ({ ...state, done: true }))
-  // Tell the server no more files are coming (some may have been refused), so the batch can finish.
+  await finishUnlessAwaitingPasswords(batchId)
+}
+
+const awaitingPassword = (item: UploadItem) =>
+  item.state === 'refused' && isPasswordError(item.error?.code) && !item.passwordSkipped
+
+/**
+ * Tells the server no more files are coming (some may have been refused), so the batch can
+ * finish; unless a PDF is still waiting for its password.
+ */
+async function finishUnlessAwaitingPasswords(batchId: string) {
+  const state = uploads.get(batchId)
+  if (!state || !state.done) return
+  const waiting = state.items.some(awaitingPassword)
+  update(batchId, (s) => ({ ...s, awaitingPasswords: waiting }))
+  if (!waiting) await finishBatchUploads(batchId).catch(() => undefined)
+}
+
+/** Sends a PDF refused for its password again, with the password the user typed (used once). */
+export async function retryWithPassword(batchId: string, id: string, password: string) {
+  const file = lockedFiles.get(lockedKey(batchId, id))
+  const item = uploads.get(batchId)?.items.find((i) => i.id === id)
+  if (!file || !item || !awaitingPassword(item)) return
+  const attempt = (item.passwordAttempts ?? 0) + 1
+  setItem(batchId, id, { state: 'uploading', error: undefined, passwordAttempts: attempt })
+  try {
+    const answer = await uploadToBatch(file, batchId, {
+      // A new key: the refused attempt created no document, and this one carries a password.
+      idempotencyKey: `batch-${batchId}-${id}-password-${attempt}`,
+      pdfPassword: password,
+    })
+    lockedFiles.delete(lockedKey(batchId, id))
+    setItem(batchId, id, { state: 'accepted', jobId: answer.job_id })
+  } catch (error) {
+    const apiError =
+      error instanceof ApiError ? error : new ApiError(0, 'unexpected', 'The upload failed.')
+    if (!isPasswordError(apiError.code)) lockedFiles.delete(lockedKey(batchId, id))
+    setItem(batchId, id, {
+      state: 'refused',
+      error: { code: apiError.code, message: apiError.message, details: apiError.details },
+    })
+  }
+  await finishUnlessAwaitingPasswords(batchId)
+}
+
+/** Gives up on the PDFs still waiting for a password, so the batch can finish without them. */
+export async function skipLockedFiles(batchId: string) {
+  const state = uploads.get(batchId)
+  if (!state) return
+  for (const item of state.items) lockedFiles.delete(lockedKey(batchId, item.id))
+  update(batchId, (s) => ({
+    ...s,
+    awaitingPasswords: false,
+    items: s.items.map((item) =>
+      awaitingPassword(item) ? { ...item, passwordSkipped: true } : item,
+    ),
+  }))
   await finishBatchUploads(batchId).catch(() => undefined)
 }
 
@@ -139,6 +216,8 @@ async function sendOne(batchId: string, { id, file }: BatchFile) {
         await sleep((apiError.details?.retry_after_seconds ?? 2) * 1000)
         continue
       }
+      // A PDF that needs a password: keep the file (memory only) so it can be sent with one.
+      if (isPasswordError(apiError.code)) lockedFiles.set(lockedKey(batchId, id), file)
       setItem(batchId, id, {
         state: 'refused',
         error: { code: apiError.code, message: apiError.message, details: apiError.details },
@@ -148,8 +227,14 @@ async function sendOne(batchId: string, { id, file }: BatchFile) {
   }
 }
 
+/** True when this refused file can be sent again with a password. */
+export function canRetryWithPassword(batchId: string, item: UploadItem): boolean {
+  return awaitingPassword(item) && lockedFiles.has(lockedKey(batchId, item.id))
+}
+
 /** Tests only. */
 export function resetBatchUploads() {
   uploads.clear()
+  lockedFiles.clear()
   emit()
 }
