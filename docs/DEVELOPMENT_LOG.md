@@ -1278,7 +1278,10 @@ Audit first, then only the gaps. Full description: [PRIVACY_AND_SECURITY.md](PRI
   clean answers in English and Malay; about 1–2 s per answer once loaded, about 50 s for the first
   answer while the model loads. Through the backend's `OllamaLlmClient`: 2.0 s.
 - Ollama keeps it loaded for 24 h after the last request (`OLLAMA_KEEP_ALIVE=24h`). The first
-  question after a restart can come close to the 60 s `LLM_TIMEOUT_SECONDS`.
+  question after a restart can take about 50 s, close to the default 60 s `LLM_TIMEOUT_SECONDS`, so the
+  deployment sets `LLM_TIMEOUT_SECONDS=80`: above the load time, below the browser's fixed 90 s wait
+  for assistant replies (`ASSISTANT_TIMEOUT_MS` in `frontend/src/services/api.ts`), so users still get
+  the backend's clear timeout message.
 - Not yet measured for Gemma: the 12-attempt prompt-injection test above (Qwen 4B: misled 2/12),
   and the walkthroughs with the live model. `qwen3:4b-instruct` stays installed for a quick switch back.
 - README, ARCHITECTURE, API_INTEGRATION, PRIVACY_AND_SECURITY, TECHNICAL_ADVICE and `.env.example`
