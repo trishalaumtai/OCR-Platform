@@ -23,7 +23,7 @@ The design is sound: goal-based, the browser never talks to the OCR service, the
 8. **Single process only.** Do not run several workers until job state is in the database (item 2).
 
 ## Product gaps (your goal: any document, any output)
-9. **"Tell us what you want" box.** Today four fixed goals. Free text needs a second stage: read the OCR text, then pull the named fields into JSON against a schema, validate it, and highlight the source box. The local Qwen 4B model is too small to trust for numbers: use a larger model and always show where each value came from.
+9. **"Tell us what you want" box.** Today four fixed goals. Free text needs a second stage: read the OCR text, then pull the named fields into JSON against a schema, validate it, and highlight the source box. The local 4B-class model (Gemma 4 E4B) is too small to trust for numbers: use a larger model and always show where each value came from.
 10. **Excel.** The goal policy lists xlsx for tables, but only CSV is built. Add real `.xlsx`.
 11. **Language.** Do not ask the user. The service wrapper now decides (Malay or official prompt), so the platform needs nothing. Later, an optional "language" hint can be passed down.
 12. **Handwriting.** Not supported yet. Show a plain warning, and use the page `quality` and `trimmed` flags to mark pages that need checking, so unreliable pages are never presented as clean.

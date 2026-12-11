@@ -11,7 +11,7 @@
                                                │ HTTP  /api/chat, /api/tags
                                                ▼
                                  ┌────────────────────────────┐
-                                 │ LLM adapter → Ollama → Qwen│
+                                 │ LLM adapter → Ollama →Gemma│
                                  └────────────────────────────┘
 ```
 
@@ -554,7 +554,7 @@ AssistantPanel (browser)  ──POST /api/assistant/chat──▶  routes/assist
                                                           │  system (trusted) + history + final user turn
                                                           ▼
                                                   LlmClient (services/llm/)
-                                                   └─ OllamaLlmClient  ──▶ Ollama /api/chat ──▶ qwen3
+                                                   └─ OllamaLlmClient  ──▶ Ollama /api/chat ──▶ gemma4:e4b
 ```
 
 **Separation and modes.** `build_llm_client(settings)` mirrors `build_ocr_client`: disabled
@@ -563,7 +563,8 @@ AssistantPanel (browser)  ──POST /api/assistant/chat──▶  routes/assist
 an HTTP error; there are **no canned or made-up replies**. `GET /api/assistant/status` checks Ollama's `/api/tags` for the configured model and returns
 only safe fields (enabled, available, mode, provider, model name, reason code, limits).
 
-**Why Ollama's native API.** It lets the adapter turn off Qwen3's reasoning output (`think: false`) and
+**Why Ollama's native API.** It lets the adapter turn off the model's reasoning output (`think: false`;
+both Gemma 4 and Qwen3 reason by default) and
 check installed models, using the `httpx` dependency the OCR adapter already has. Another server type
 would be a new class behind the same `LlmClient` protocol, selected by `LLM_PROVIDER`.
 

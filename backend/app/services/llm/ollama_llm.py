@@ -1,6 +1,6 @@
 """Live LLM adapter for Ollama's native chat API (``POST /api/chat``, ``GET /api/tags``).
 
-Chosen over Ollama's OpenAI-compatible endpoint because it lets us turn off Qwen3's "thinking"
+Chosen over Ollama's OpenAI-compatible endpoint because it lets us turn off the model's "thinking"
 output (``think: false``) and check that the configured model is installed, using the httpx
 dependency the OCR adapter already has. Another server type would be a new adapter behind the same
 ``LlmClient`` interface.
@@ -22,7 +22,7 @@ from .base import LlmAvailability, LlmError, LlmMessage
 
 log = logging.getLogger(__name__)
 
-# Qwen3 may still emit an empty or partial reasoning block; never show it to users.
+# Reasoning models (Qwen3, Gemma 4) may still emit an empty or partial reasoning block; never show it to users.
 _THINK_BLOCK = re.compile(r"<think>.*?(</think>|$)", re.DOTALL)
 
 UNREACHABLE = LlmError(503, "assistant_unreachable", "The AI assistant is currently unavailable.")

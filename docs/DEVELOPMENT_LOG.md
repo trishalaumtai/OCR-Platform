@@ -1263,7 +1263,23 @@ Audit first, then only the gaps. Full description: [PRIVACY_AND_SECURITY.md](PRI
   app connects to PostgreSQL as a non-superuser role that owns only its own databases. The OCR
   service's health reports `ready` from the deployed backend. Async jobs and picture crops still have
   no recorded end-to-end check against the real service.
-- **Tests:** backend **398 passed**; frontend unit **195 passed**; walkthroughs **258/258** in Chrome on Windows (7 suites against the test-only fakes; Safari script updated, not run)
-  (updated for the fakes). Performance figures in PERFORMANCE.md were not re-measured.
+- **Tests:** backend **398 passed**; frontend unit **195 passed**; walkthroughs **258/258** in Chrome
+  on Windows (7 suites against the test-only fakes; Safari script updated, not run). Performance
+  figures in PERFORMANCE.md were not re-measured.
 - **Docs:** README, API_INTEGRATION, ARCHITECTURE, DATABASE, PERFORMANCE and PRIVACY_AND_SECURITY
   updated to describe the current behaviour.
+
+### Follow-up: assistant model switched to Gemma 4 E4B (11 December 2026)
+
+- Deployed model changed from `qwen3:4b-instruct` to `gemma4:e4b` (6.6 GB, pulled into the
+  platform's Ollama container; `LLM_MODEL=gemma4:e4b`). No code change: the adapter already sends
+  `think: false` and reads only `message.content`, so Gemma's reasoning never reaches users.
+- Checked on the deployment GPU with the backend's own settings (`num_ctx` 8192, temperature 0.3):
+  clean answers in English and Malay; about 1–2 s per answer once loaded, about 50 s for the first
+  answer while the model loads. Through the backend's `OllamaLlmClient`: 2.0 s.
+- Ollama keeps it loaded for 24 h after the last request (`OLLAMA_KEEP_ALIVE=24h`). The first
+  question after a restart can come close to the 60 s `LLM_TIMEOUT_SECONDS`.
+- Not yet measured for Gemma: the 12-attempt prompt-injection test above (Qwen 4B: misled 2/12),
+  and the walkthroughs with the live model. `qwen3:4b-instruct` stays installed for a quick switch back.
+- README, ARCHITECTURE, API_INTEGRATION, PRIVACY_AND_SECURITY, TECHNICAL_ADVICE and `.env.example`
+  now name Gemma; the earlier Qwen measurements are kept and labelled as Qwen's.

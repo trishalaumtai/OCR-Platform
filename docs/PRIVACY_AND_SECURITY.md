@@ -35,7 +35,7 @@ AI assistant, ONLY when the user ticks "Allow assistant to use extracted documen
 | Backend (FastAPI) | The platform server | This project |
 | Files (`DATA_DIR`) and the PostgreSQL database | The platform server's disk, not encrypted at rest. In deployment PostgreSQL 17 runs in its own Docker container on a private Docker network, published only on `127.0.0.1`; the app connects as a non-superuser role that owns only its own databases. The database password is in `backend/.env` only | This project; disk security is the server's |
 | OCR service | The supervisor's GPU server, reached over a private network | The supervisor (`ocr-service-main`, read-only for this project) |
-| AI model | Ollama at `LLM_BASE_URL` (default `http://localhost:11434`, the platform server itself). In deployment Ollama (`qwen3:4b-instruct`) runs in its own Docker container on the same private Docker network, published only on `127.0.0.1`. Disabled unless `LLM_ENABLED=true` | Whoever runs the platform server |
+| AI model | Ollama at `LLM_BASE_URL` (default `http://localhost:11434`, the platform server itself). In deployment Ollama (`gemma4:e4b`) runs in its own Docker container on the same private Docker network, published only on `127.0.0.1`. Disabled unless `LLM_ENABLED=true` | Whoever runs the platform server |
 | HTTPS / TLS | A reverse proxy in front of the platform | The supervisor's deployment (not verified) |
 
 No document data goes to a public cloud service in the current configuration. The backend never

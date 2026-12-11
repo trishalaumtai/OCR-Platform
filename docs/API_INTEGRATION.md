@@ -378,7 +378,7 @@ media_not_found` (or `422` for a malformed name). A non-PNG or oversized reply f
 ### `GET /api/assistant/status`
 
 ```json
-{"enabled": true, "available": true, "mode": "live", "provider": "ollama", "model": "qwen3:4b-instruct",
+{"enabled": true, "available": true, "mode": "live", "provider": "ollama", "model": "gemma4:e4b",
  "reason": null, "max_message_chars": 2000, "max_context_chars": 12000,
  "model_location": "platform_server"}
 ```
@@ -411,7 +411,7 @@ Response:
 
 ```json
 {"reply": "The invoice total is RM 4,500.", "language": "en", "mode": "live", "provider": "ollama",
- "model": "qwen3:4b-instruct", "document_context_used": true, "document_context_truncated": false}
+ "model": "gemma4:e4b", "document_context_used": true, "document_context_truncated": false}
 ```
 
 Errors use the usual shape. Codes: `assistant_disabled` (503), `assistant_not_configured` (503),
