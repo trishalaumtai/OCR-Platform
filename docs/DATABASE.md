@@ -71,8 +71,22 @@ CREATE TABLE ai_tasks (                -- storage/ai_tasks.py
 );
 -- expression indexes on body->>'job_id', body->>'owner', (body->>'status', body->>'created_at')
 
+CREATE TABLE document_media (          -- storage/documents.py: the platform's copy of each picture crop
+  document_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+  media_job   TEXT NOT NULL,             -- the OCR service job id in the picture's image_url
+  filename    TEXT NOT NULL,             -- picture_N.png
+  data        BYTEA NOT NULL,
+  PRIMARY KEY (document_id, media_job, filename)
+);
+
 CREATE TABLE platform_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);  -- documents_schema_version
 ```
+
+`document_media` exists because the OCR service keeps a job's pictures only for `OCR_JOB_TTL_SECONDS`
+(one hour on the server) and not across a restart, while a document is kept for the whole retention
+window. The pictures are copied when a job finishes (`services/picture_copies.py`); the review page
+and the exports read the copy. `ON DELETE CASCADE` removes them however the document is deleted
+(by the user, with its batch, or by retention).
 
 `platform_meta` records the document format version (`SCHEMA_VERSION`, now 1). Each body also
 carries `"v"`, so a future format can be read next to the old one. Old job documents without newer

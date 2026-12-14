@@ -25,10 +25,12 @@ def picture_urls(body) -> list[str]:
     return [e["image_url"] for p in body["result"]["pages"] for e in p["elements"] if e["image_url"]]
 
 
-def test_pictures_are_proxied_from_the_service(client, fake_ocr):
+def test_pictures_are_copied_when_the_job_finishes_and_served_from_the_copy(client, fake_ocr):
     body = process(client, goal="accessible").json()
     urls = picture_urls(body)
     assert urls, "the accessible goal keeps picture crops"
+    # Every picture was copied from the service once, when the job finished.
+    assert sorted(fake_ocr.media_requests) == sorted(set(urls))
     job_id, filename = parse_image_url(urls[0])
     response = client.get(f"/api/ocr/media/{job_id}/{filename}")
     assert response.status_code == 200
@@ -36,7 +38,46 @@ def test_pictures_are_proxied_from_the_service(client, fake_ocr):
     assert "x-simulated" not in response.headers
     assert response.headers["x-content-type-options"] == "nosniff"
     assert response.content == picture_png()
-    assert fake_ocr.media_requests == [urls[0]]
+    assert sorted(fake_ocr.media_requests) == sorted(set(urls))  # shown from the copy
+
+
+def test_pictures_still_load_after_the_service_forgot_the_job(client, fake_ocr):
+    """The OCR service drops a job after OCR_JOB_TTL_SECONDS (or a restart); the document stays."""
+    body = process(client, goal="accessible").json()
+    fake_ocr.results.clear()
+    for url in picture_urls(body):
+        job_id, filename = parse_image_url(url)
+        response = client.get(f"/api/ocr/media/{job_id}/{filename}")
+        assert response.status_code == 200 and response.content == picture_png()
+    pictures_zip = client.get(f"/api/ocr/jobs/{body['job_id']}/export", params={"format": "images"})
+    assert pictures_zip.status_code == 200 and pictures_zip.content[:2] == b"PK"
+
+
+def test_a_picture_not_copied_is_fetched_once_then_kept(client, fake_ocr, monkeypatch):
+    from app.services import document_processing
+
+    async def copy_nothing(*args, **kwargs):
+        return 0
+
+    monkeypatch.setattr(document_processing, "copy_pictures", copy_nothing)
+    body = process(client, goal="accessible").json()
+    job_id, filename = parse_image_url(picture_urls(body)[0])
+    assert client.get(f"/api/ocr/media/{job_id}/{filename}").status_code == 200
+    fake_ocr.results.clear()
+    assert client.get(f"/api/ocr/media/{job_id}/{filename}").content == picture_png()
+    assert fake_ocr.media_requests == [f"/media/{job_id}/{filename}"]
+
+
+def test_deleting_the_document_deletes_its_pictures(client, fake_ocr):
+    body = process(client, goal="accessible").json()
+    job_id, filename = parse_image_url(picture_urls(body)[0])
+    assert client.delete(f"/api/ocr/jobs/{body['job_id']}").status_code in (200, 204)
+    fake_ocr.results.clear()
+    assert client.get(f"/api/ocr/media/{job_id}/{filename}").status_code == 404
+    rows = client.app.state.store.database.execute(
+        "SELECT count(*) AS n FROM document_media WHERE document_id = %s", (body["job_id"],)
+    )
+    assert rows[0]["n"] == 0
 
 
 def test_only_results_returned_by_this_platform(client, fake_ocr):
@@ -48,7 +89,8 @@ def test_only_results_returned_by_this_platform(client, fake_ocr):
     with UserClient(client.app) as stranger:
         assert stranger.get(f"/api/ocr/media/{other}/picture_0.png").status_code == 404
     assert client.get("/api/ocr/media/someone-else/picture_0.png").json()["error"]["code"] == "media_not_found"
-    assert fake_ocr.media_requests == [f"/media/{job_id}/picture_0.png"]  # refused ones never reach it
+    # Only the two results' own pictures were copied; refused requests never reach the service.
+    assert all(r.startswith((f"/media/{job_id}/", f"/media/{other}/")) for r in fake_ocr.media_requests)
 
 
 def test_a_missing_crop_is_404(client):
@@ -95,7 +137,7 @@ def test_media_is_fetched_with_the_key():
         job_id = process(client, goal="accessible").json()["result"]["job_id"]
         response = client.get(f"/api/ocr/media/{job_id}/picture_1.png")
     assert response.status_code == 200 and response.content == picture_png()
-    assert service.media_requests == [f"/media/{job_id}/picture_1.png"]
+    assert f"/media/{job_id}/picture_1.png" in service.media_requests
 
 
 def test_a_wrong_key_is_reported_as_a_gateway_error():
@@ -129,7 +171,7 @@ def test_media_request_goes_to_the_service_url_with_the_key():
         process(client)
         response = client.get("/api/ocr/media/mock-pictures-0001/picture_1.png")
     assert response.status_code == 200 and response.content == PNG
-    media_request = seen[-1]
+    media_request = next(r for r in seen if r.url.path == "/media/mock-pictures-0001/picture_1.png")
     assert str(media_request.url) == "http://ocr.test:8088/media/mock-pictures-0001/picture_1.png"
     assert media_request.headers["authorization"] == "Bearer k"
 

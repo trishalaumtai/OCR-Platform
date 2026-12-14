@@ -32,6 +32,7 @@ from .fields import reviewed_fields
 from .file_service import ValidatedDocument, extension_of
 from .key_information import fields_on_completion
 from .ocr_client import OcrClient, OcrJob
+from .picture_copies import copy_pictures
 from .processing_policy import PictureOptions, resolve_options
 
 JOB_POLL_PATH = "/api/ocr/jobs/{job_id}"
@@ -204,14 +205,16 @@ async def run_job(client: OcrClient, store: DocumentStore, job: dict, path: str 
     if isinstance(outcome, OcrJob):
         await store.set_service_job(job_id, outcome.job_id)
         return RunOutcome("service_job", "keep", outcome.job_id)
-    await _complete(store, job, outcome.result)
+    await _complete(client, store, job, outcome.result)
     return RunOutcome("done", "release")
 
 
-async def _complete(store: DocumentStore, stored: dict, result: OcrResult) -> bool:
+async def _complete(client: OcrClient, store: DocumentStore, stored: dict, result: OcrResult) -> bool:
     """Store a finished job's result, with its key information for a key_information job (the rules
-    run in a worker thread first; a problem there never fails the job)."""
+    run in a worker thread first; a problem there never fails the job). The result's pictures are
+    copied first, so they outlive the OCR service's own copy."""
     data = result.model_dump(mode="json")
+    await copy_pictures(client, store, stored["id"], data, result.job_id)
     extra = await fields_on_completion(stored, data)
     return await store.complete_job(stored["id"], result=data, result_job_id=result.job_id, extra=extra)
 
@@ -237,7 +240,7 @@ async def check_service_job(
             raise
         return "unreachable"  # auth problems, timeouts, service down: try again later
     if job.status == "done" and job.result is not None:
-        await _complete(store, stored, job.result)
+        await _complete(client, store, stored, job.result)
         return "done"
     if job.status == "error":
         await store.fail_job(stored["id"], "ocr_job_failed", detail=job.error)

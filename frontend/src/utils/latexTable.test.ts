@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { padRows, parseLatexTable, rowsToLatexTable } from './latexTable'
+import { padRows, parseLatexTable, parseLatexTableGrid, rowsToLatexTable } from './latexTable'
 
 describe('parseLatexTable', () => {
   it('reads the simple tables the OCR service returns', () => {
@@ -35,10 +35,62 @@ Glue sticks & 45 \\
   })
 
   it.each([
-    ['merged cells', String.raw`\begin{tabular}{ll}\multicolumn{2}{c}{Total}\end{tabular}`],
     ['not a table', 'just some text'],
+    [
+      'a nested environment',
+      String.raw`\begin{tabular}{l} \begin{itemize} x \end{itemize} \end{tabular}`,
+    ],
+    ['a malformed span', String.raw`\begin{tabular}{ll} \multicolumn{two}{c}{Total} \end{tabular}`],
   ])('returns null for %s, so the original is shown instead', (_, latex) => {
     expect(parseLatexTable(latex)).toBeNull()
+  })
+
+  it('reads merged cells (\\multicolumn, \\multirow), as the exports do', () => {
+    // The same table as the backend's export tests (tests/test_exports.py MERGED).
+    const latex = String.raw`\begin{tabular}{|l|c|c|}
+\hline
+\multirow{2}{*}{Kawasan} & \multicolumn{2}{c}{Jualan} \\ \cline{2-3}
+ & 2023 & 2024 \\
+\hline
+Utara & 1,234.50 & -3 \\
+Selatan & 45\% & 2024-03-15 \\
+\hline
+\end{tabular}`
+    expect(parseLatexTableGrid(latex)).toEqual({
+      rows: [
+        ['Kawasan', 'Jualan', ''],
+        ['', '2023', '2024'],
+        ['Utara', '1,234.50', '-3'],
+        ['Selatan', '45%', '2024-03-15'],
+      ],
+      merges: [
+        [0, 0, 1, 0],
+        [0, 1, 0, 2],
+      ],
+    })
+  })
+
+  it('reads a total row spread over several columns', () => {
+    const latex = String.raw`\begin{tabular}{lll} Item & Qty & Price \\ Pen & 2 & 3.00 \\ \multicolumn{2}{r}{\textbf{Total}} & 3.00 \\ \end{tabular}`
+    expect(parseLatexTableGrid(latex)).toEqual({
+      rows: [
+        ['Item', 'Qty', 'Price'],
+        ['Pen', '2', '3.00'],
+        ['Total', '', '3.00'],
+      ],
+      merges: [[2, 0, 2, 1]],
+    })
+  })
+
+  it('moves the text of a negative \\multirow to the top of its area', () => {
+    const latex = String.raw`\begin{tabular}{ll} & a \\ \multirow{-2}{*}{Both} & b \\ \end{tabular}`
+    expect(parseLatexTableGrid(latex)).toEqual({
+      rows: [
+        ['Both', 'a'],
+        ['', 'b'],
+      ],
+      merges: [[0, 0, 1, 0]],
+    })
   })
   it('keeps the text of header cells marked with \\thead and other formatting', () => {
     const latex =

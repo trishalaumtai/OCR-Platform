@@ -222,24 +222,31 @@ def test_rate_limit():
 # ── picture crops are fetched only when the format uses them ─────────────────
 
 
-def test_crops_fetched_only_when_needed(client, fake_ocr):
+def test_exports_use_the_copied_pictures(client, fake_ocr):
     job = done(client, "scan-pictures.png", goal="editable_copy")
     urls = [e["image_url"] for p in job["result"]["pages"] for e in p["elements"] if e["image_url"]]
     assert urls
+    assert sorted(fake_ocr.media_requests) == sorted(set(urls))  # copied when the job finished
     fake_ocr.media_requests.clear()
+    fake_ocr.results.clear()  # the OCR service has forgotten the job (OCR_JOB_TTL_SECONDS)
     assert export(client, job["job_id"], "txt").status_code == 200
-    assert export(client, job["job_id"], "json").status_code == 200
-    assert fake_ocr.media_requests == []
     response = export(client, job["job_id"], "docx")
     assert response.status_code == 200
-    assert sorted(fake_ocr.media_requests) == sorted(urls)
+    assert fake_ocr.media_requests == []  # every picture came from the platform's copy
     import docx
 
     assert len(docx.Document(io.BytesIO(response.content)).inline_shapes) == len(urls)
 
 
-def test_missing_crops_do_not_stop_the_download(client, fake_ocr):
+def test_missing_crops_do_not_stop_the_download(client, fake_ocr, monkeypatch):
+    from app.services import document_processing
+
+    async def copy_nothing(*args, **kwargs):
+        return 0
+
+    monkeypatch.setattr(document_processing, "copy_pictures", copy_nothing)  # pictures never copied
     job = done(client, "scan-pictures.png", goal="editable_copy")
+    fake_ocr.media_requests.clear()
     fake_ocr.results.clear()  # the service no longer has the crops: every fetch answers 404
     response = export(client, job["job_id"], "html")
     assert response.status_code == 200 and fake_ocr.media_requests

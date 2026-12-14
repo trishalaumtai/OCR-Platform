@@ -62,6 +62,15 @@ CREATE INDEX IF NOT EXISTS exports_by_owner ON exports ((body->>'owner'), (body-
 CREATE INDEX IF NOT EXISTS exports_by_status ON exports ((body->>'status'), (body->>'created_at'));
 CREATE INDEX IF NOT EXISTS exports_by_expiry ON exports ((body->>'expires_at'));
 CREATE INDEX IF NOT EXISTS exports_by_job ON exports USING GIN ((body->'job_ids'));
+-- The platform's own copy of each picture crop of a result (the OCR service forgets them after
+-- OCR_JOB_TTL_SECONDS or a restart). Deleted with its document, however the document goes.
+CREATE TABLE IF NOT EXISTS document_media (
+    document_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+    media_job   TEXT NOT NULL,
+    filename    TEXT NOT NULL,
+    data        BYTEA NOT NULL,
+    PRIMARY KEY (document_id, media_job, filename)
+);
 CREATE TABLE IF NOT EXISTS platform_meta (
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL
@@ -194,6 +203,25 @@ class DocumentStore:
             (result_job_id, owner, self._stamp()),
         )
         return rows[0]["body"] if rows else None
+
+    # ── picture crops ─────────────────────────────────────────────────────────
+
+    async def save_media(self, document_id: str, media_job: str, filename: str, data: bytes) -> None:
+        """Keep a copy of one picture crop (a second copy of the same picture is ignored)."""
+        await self._run(
+            self._write,
+            "INSERT INTO document_media (document_id, media_job, filename, data) VALUES (%s, %s, %s, %s) "
+            "ON CONFLICT DO NOTHING",
+            (document_id, media_job, filename, data),
+        )
+
+    async def get_media(self, document_id: str, media_job: str, filename: str) -> bytes | None:
+        rows = await self._run(
+            self._read,
+            "SELECT data FROM document_media WHERE document_id = %s AND media_job = %s AND filename = %s",
+            (document_id, media_job, filename),
+        )
+        return bytes(rows[0]["data"]) if rows else None
 
     async def list_jobs(self, owner: str) -> list[dict]:
         """The user's live jobs, newest first, without results (for "My documents")."""

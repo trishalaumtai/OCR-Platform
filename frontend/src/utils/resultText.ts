@@ -1,5 +1,10 @@
 import type { OcrElement, OcrPage, OcrResult } from '../types/ocr'
-import { parseLatexTable, stripFormulaDelimiters } from './latexTable'
+import {
+  parseLatexTable,
+  parseLatexTableGrid,
+  stripFormulaDelimiters,
+  type Merge,
+} from './latexTable'
 
 /** One element as plain text, or null if it has no readable text (e.g. a picture). */
 function elementToPlainText(element: OcrElement): string | null {
@@ -31,7 +36,9 @@ export function documentToPlainText(result: OcrResult): string {
 export interface FoundTable {
   pageNumber: number // 1-based, for display
   caption: string | null
-  rows: string[][] | null // null = could not be read as a simple table
+  rows: string[][] | null // null = could not be read as a table
+  /** Merged cells of `rows` (see parseLatexTableGrid). */
+  merges: Merge[]
   latex: string
 }
 
@@ -42,10 +49,12 @@ export function collectTables(result: OcrResult): FoundTable[] {
     page.elements.forEach((element, index) => {
       if (element.type !== 'Table') return
       const previous = page.elements[index - 1]
+      const grid = parseLatexTableGrid(element.text)
       tables.push({
         pageNumber: page.page_number + 1,
         caption: previous?.type === 'Caption' ? previous.text : null,
-        rows: parseLatexTable(element.text),
+        rows: grid?.rows ?? null,
+        merges: grid?.merges ?? [],
         latex: element.text,
       })
     })

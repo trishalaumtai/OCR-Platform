@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import type { OcrElement } from '../../types/ocr'
 import { usableBBox } from '../../utils/bbox'
 import { formulaToReadable } from '../../utils/formula'
-import { parseLatexTable } from '../../utils/latexTable'
+import { parseLatexTableGrid } from '../../utils/latexTable'
 import { mediaUrl } from '../../utils/media'
 import { DataTable } from './DataTable'
 import { ElementEditor } from './ElementEditor'
@@ -293,8 +293,8 @@ function FormulaContent({ latex }: { latex: string }) {
 /** The table as a grid when it can be read safely, otherwise its original text. */
 function TableContent({ latex }: { latex: string }) {
   const { t } = useTranslation()
-  const rows = parseLatexTable(latex)
-  if (!rows) {
+  const grid = parseLatexTableGrid(latex)
+  if (!grid) {
     return (
       <div className="pr-6">
         <p className="mb-1.5 text-xs text-stone-500">{t('elements.tableComplex')}</p>
@@ -306,7 +306,7 @@ function TableContent({ latex }: { latex: string }) {
   }
   return (
     <div className="pr-6">
-      <DataTable rows={rows} />
+      <DataTable rows={grid.rows} merges={grid.merges} />
       <details className="mt-1">
         <summary className="cursor-pointer text-xs text-stone-500 select-none hover:text-stone-700">
           {t('elements.showTableData')}

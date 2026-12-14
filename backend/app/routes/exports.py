@@ -109,7 +109,7 @@ async def export_job(
         raise _unavailable(format, reason)
     if table is not None and table > exports.table_count(job):
         raise _unavailable(format, "table_not_found")
-    crops = await prefetch_crops(ocr_client, job, format)
+    crops = await prefetch_crops(ocr_client, job, format, store)
     source = exports.ExportSource(job=job, original_path=original, crops=crops, language=language)
     scratch = export_files.new_temp_path()
     try:

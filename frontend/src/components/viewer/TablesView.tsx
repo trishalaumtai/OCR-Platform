@@ -91,7 +91,7 @@ export function TablesView({ result, jobId }: { result: OcrResult; jobId: string
           )}
           <div className="p-4">
             {table.rows ? (
-              <DataTable rows={table.rows} />
+              <DataTable rows={table.rows} merges={table.merges} />
             ) : (
               <>
                 <p className="mb-2 text-xs text-stone-500">{t('elements.tableComplex')}</p>

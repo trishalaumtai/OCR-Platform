@@ -39,6 +39,7 @@ from ..services.key_information import KEY_INFORMATION_GOAL, field_request
 from ..services.page_count import inspect_document
 from ..services.pdf_unlock import MAX_PASSWORD_CHARS, unlock_if_needed
 from ..services.ocr_client import OcrClient
+from ..services.picture_copies import picture
 from ..services.processing_policy import DEFAULT_GOAL, PictureOptions, goal_catalogue, require_available_goal
 from ..dependencies import get_ai_tasks
 from ..storage.accounts import AccountStore
@@ -610,9 +611,10 @@ async def media(
 ) -> RawResponse:
     """Proxies ``/media/{job_id}/{filename}`` from the OCR service with the platform's API key, so
     the key never reaches the browser. Only for results this platform returned to this user."""
-    if not await store.find_by_result_job(job_id, owner=owner):
+    document = await store.find_by_result_job(job_id, owner=owner)
+    if not document:
         raise PlatformError(404, "media_not_found", "This image is not available.")
-    data = await ocr_client.fetch_media(job_id, filename)
+    data = await picture(ocr_client, store, document["id"], job_id, filename)
     return RawResponse(
         content=data,
         media_type="image/png",

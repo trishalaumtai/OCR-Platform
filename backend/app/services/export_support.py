@@ -15,10 +15,12 @@ from pathlib import Path
 from urllib.parse import quote
 
 from ..schemas.platform import ExportAvailability
+from ..storage.documents import DocumentStore
 from ..storage.files import FileStore
 from . import exports
 from .media import parse_image_url
 from .ocr_client import OcrClient
+from .picture_copies import picture
 
 log = logging.getLogger(__name__)
 
@@ -40,9 +42,10 @@ def export_availability(job: dict, files: FileStore) -> list[ExportAvailability]
     ]
 
 
-async def prefetch_crops(client: OcrClient, job: dict, fmt: str) -> dict[str, bytes]:
-    """The picture crops this format uses, fetched from the OCR service. Missing or unreachable
-    crops are left out (the exporter does without them); only this job's own crops are asked for."""
+async def prefetch_crops(client: OcrClient, job: dict, fmt: str, store: DocumentStore) -> dict[str, bytes]:
+    """The picture crops this format uses: the platform's copies, else from the OCR service. Missing
+    or unreachable crops are left out (the exporter does without them); only this job's own crops
+    are asked for."""
     wanted = [url for url in exports.needed_crops(job, fmt) if _own_crop(job, url)]
     if not wanted:
         return {}
@@ -53,7 +56,7 @@ async def prefetch_crops(client: OcrClient, job: dict, fmt: str) -> dict[str, by
         service_job, filename = parse_image_url(url)  # type: ignore[misc]  (checked by _own_crop)
         async with gate:
             try:
-                crops[url] = await client.fetch_media(service_job, filename)
+                crops[url] = await picture(client, store, job["id"], service_job, filename)
             except asyncio.CancelledError:
                 raise
             except Exception as error:  # noqa: BLE001 (a missing crop never stops an export)

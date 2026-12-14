@@ -210,7 +210,7 @@ class ExportWorker:
                     return outcome("skipped", f"export_unavailable:{reasons[fmt]}")
                 if fmt == "csv" and not exports.table_count(job) and not exports.key_information_csv(job):
                     return outcome("skipped", "export_unavailable:no_tables")
-            crops = await prefetch_crops(self.client, job, fmt)
+            crops = await prefetch_crops(self.client, job, fmt, self.store)
             source = exports.ExportSource(job=job, original_path=original, crops=crops, language=language)
             stem = names.take(document_stem(job))
             file = await asyncio.to_thread(self._write_entries, archive, source, fmt, stem)

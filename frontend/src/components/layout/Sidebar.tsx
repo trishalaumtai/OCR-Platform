@@ -4,7 +4,6 @@ import {
   FolderOpen,
   Lightbulb,
   ScanText,
-  Settings,
   ShieldCheck,
   type LucideIcon,
 } from 'lucide-react'
@@ -15,7 +14,7 @@ interface NavItem {
   /** Translation key under shell.nav. */
   label: string
   icon: LucideIcon
-  to?: string // undefined = planned feature, shown but not clickable
+  to: string
 }
 
 const NAV_ITEMS: NavItem[] = [
@@ -23,7 +22,6 @@ const NAV_ITEMS: NavItem[] = [
   { label: 'review', icon: FileSearch, to: '/review' },
   { label: 'documents', icon: FolderOpen, to: '/documents' },
   { label: 'privacy', icon: ShieldCheck, to: '/privacy' },
-  { label: 'settings', icon: Settings },
 ]
 
 /** The sidebar's element id, for the header's open/close button (aria-controls). */
@@ -51,7 +49,7 @@ export function Sidebar({ open = true }: { open?: boolean }) {
       <nav className="flex-1 space-y-1.5 p-2 pt-4 md:p-4" aria-label={t('shell.nav.label')}>
         {NAV_ITEMS.map(({ label: key, icon: Icon, to }) => {
           const label = t(`shell.nav.${key}`)
-          return to ? (
+          return (
             <NavLink
               key={key}
               to={to}
@@ -67,19 +65,6 @@ export function Sidebar({ open = true }: { open?: boolean }) {
               <Icon className="size-4 shrink-0" aria-hidden />
               <span className="sr-only md:not-sr-only">{label}</span>
             </NavLink>
-          ) : (
-            <div
-              key={key}
-              className="flex cursor-not-allowed items-center justify-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-stone-400 md:justify-start"
-              aria-disabled="true"
-              title={t('shell.nav.planned')}
-            >
-              <Icon className="size-4 shrink-0" aria-hidden />
-              <span className="sr-only md:not-sr-only">{label}</span>
-              <span className="ml-auto hidden rounded-full bg-stone-100 px-2 py-0.5 text-[10px] font-semibold tracking-wide text-stone-500 uppercase md:inline">
-                {t('shell.nav.soon')}
-              </span>
-            </div>
           )
         })}
       </nav>

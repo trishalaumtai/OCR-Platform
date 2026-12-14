@@ -1591,3 +1591,23 @@ tested locally against the test fakes only.
 - **My documents:** a bar above the list with **Select all** / **Clear selection** and **Delete
   selected (N)** (confirmation first; completed documents, the same selection as the ZIP download).
 - ZIP panel description no longer says the ZIP is prepared on the server.
+
+### Batches split, pictures kept, merged table cells (14 December 2026)
+
+- **Batch upload over the limits** (10 documents, 500 MB, 500 pages a batch) is no longer blocked:
+  `planBatches` splits the selection into batches that each fit, sent one after another
+  (`startSplitUpload`); files that can't be used are skipped. A full queue (`queue_full`) is waited
+  out (up to about two hours) instead of refusing the file. Server limits unchanged.
+- **Pictures sometimes did not load.** The OCR service forgets a job (and its pictures) after
+  `OCR_JOB_TTL_SECONDS` = 3600 on the server, or when it restarts; documents stay 24 hours. The
+  server log showed 8 of 26 picture requests answered 404. Pictures are now copied into
+  `document_media` when a job finishes and served from there (review page and exports); a picture
+  not copied is fetched once and kept. The OCR service is unchanged.
+- **Tables shown as "complex layout".** The review page's table reader gave up on merged cells
+  (`\multicolumn`, `\multirow`); the two such tables stored on the server both had them. The
+  frontend reader now follows the backend's (which the Excel/CSV exports already used), and the
+  table shows merged cells spanning their columns and rows. Editing such a table writes it back
+  without the merges (the text stays in the top-left cell).
+- Selected text block: blue tint, outline and left bar (the pale yellow was hard to see). No
+  picture icon beside a picture that is shown; no "not requested" note. Sidebar: Settings removed
+  (it was never built). Upload: "Add more documents" without "(batch)".
