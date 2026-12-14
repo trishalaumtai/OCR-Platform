@@ -389,6 +389,9 @@ export interface BatchSummary {
   finished: boolean
   created_at: string
   expires_at: string
+  /** Part of a selection split into several batches: "Batch 1 of 3". */
+  part_number?: number | null
+  part_count?: number | null
 }
 
 /** GET /api/ocr/batches/{batch_id}: the batch and its documents (no results). */

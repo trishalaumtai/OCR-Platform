@@ -8,7 +8,6 @@ import type {
   OcrEngine,
   OcrMode,
 } from '../../types/ocr'
-import { goalLabel } from '../../i18n/i18n'
 import type { PreviewKind } from '../../utils/fileValidation'
 
 interface ExpertOptionsPanelProps {
@@ -46,7 +45,7 @@ export function ExpertOptionsPanel({
   fileKind,
   disabled,
 }: ExpertOptionsPanelProps) {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const set = <K extends keyof ExpertOverrides>(key: K, next: ExpertOverrides[K] | '') =>
     onChange({ ...value, [key]: next === '' ? undefined : next })
   const changed = Object.values(value).filter((v) => v !== undefined).length
@@ -129,7 +128,6 @@ export function ExpertOptionsPanel({
             >
               <option value="">
                 {t('upload.advanced.defaultFor', {
-                  goal: goalLabel(t, i18n.language, goal),
                   state: goal[key] ? t('common.on') : t('common.off'),
                 })}
               </option>

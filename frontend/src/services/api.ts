@@ -423,6 +423,9 @@ export function createBatch({
   fields?: FieldRequest
   /** "Additional options" for every document of the batch. */
   pictures?: PictureOptions
+  /** This batch is part part_number of part_count of a split selection. */
+  part_number?: number
+  part_count?: number
 }): Promise<BatchSummary> {
   const fieldBody =
     body.goal === 'key_information' && fields
@@ -446,6 +449,16 @@ export function getBatch(batchId: string, signal?: AbortSignal): Promise<BatchDe
 /** No more files will be added (some may have been refused): the batch can count as finished. */
 export function finishBatchUploads(batchId: string): Promise<BatchSummary> {
   return request<BatchSummary>(`${batchPath(batchId)}/uploads-finished`, { method: 'POST' })
+}
+
+/**
+ * Clears the batch history: every finished batch leaves the list; its documents are kept (still
+ * in My documents). Batches still uploading or processing stay. Returns how many were removed.
+ */
+export async function clearBatchHistory(): Promise<number> {
+  const response = await send('/ocr/batches', { method: 'DELETE' })
+  await throwIfFailed(response)
+  return ((await response.json()) as { cleared: number }).cleared
 }
 
 export async function deleteBatch(batchId: string): Promise<void> {

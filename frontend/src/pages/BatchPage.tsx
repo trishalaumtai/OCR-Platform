@@ -1,12 +1,4 @@
-import {
-  Download,
-  FilePlus2,
-  FileText,
-  LoaderCircle,
-  RefreshCw,
-  RotateCcw,
-  Trash2,
-} from 'lucide-react'
+import { FilePlus2, FileText, LoaderCircle, RefreshCw, RotateCcw, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams } from 'react-router'
@@ -17,12 +9,11 @@ import { PRIMARY_BUTTON, SECONDARY_BUTTON } from '../components/common/buttonSty
 import { PageHeader } from '../components/common/PageHeader'
 import { Panel } from '../components/common/Panel'
 import { useAuth } from '../context/authContext'
-import { errorText, goalLabel } from '../i18n/i18n'
+import { errorText } from '../i18n/i18n'
 import {
   ApiError,
   deleteBatch,
   deleteDocument,
-  downloadExport,
   finishBatchUploads,
   getBatch,
   retryDocument,
@@ -35,10 +26,10 @@ import {
   type UploadItem,
 } from '../services/batchUploads'
 import { PdfPasswordField } from '../components/upload/PdfPasswordField'
-import type { BatchDetail, StoredDocument } from '../types/ocr'
+import type { BatchDetail } from '../types/ocr'
+import { batchPart } from '../utils/batchPart'
 import { pruneSelection } from '../utils/exportOptions'
 import { formatBytes, formatDateTime } from '../utils/format'
-import { useOcrCapabilities } from '../hooks/useOcrCapabilities'
 
 /** How often the dashboard asks the server for progress while documents are waiting or running. */
 const REFRESH_MS = 2000
@@ -57,7 +48,6 @@ export function BatchPage() {
   const navigate = useNavigate()
   const { t, i18n } = useTranslation()
   const { refreshUsage } = useAuth()
-  const { capabilities } = useOcrCapabilities()
   const uploads = useBatchUploads(batchId)
   const [batch, setBatch] = useState<BatchDetail | null>(null)
   const [loadError, setLoadError] = useState<ApiError | 'unknown' | null>(null)
@@ -122,13 +112,6 @@ export function BatchPage() {
     }
   }
 
-  async function download(item: StoredDocument) {
-    await run(`download:${item.job_id}`, async () => {
-      // The full data (JSON) export, made on the server with the saved corrections.
-      await downloadExport(item.job_id, 'json')
-    })
-  }
-
   if (loadError && !batch) {
     return (
       <div className="mx-auto max-w-5xl space-y-5 p-4 sm:p-6">
@@ -161,16 +144,18 @@ export function BatchPage() {
   const expected = Math.max(batch.planned_documents, batch.documents)
   const settled = batch.counts.done + batch.counts.failed
   const percent = expected ? Math.round((settled / expected) * 100) : 0
-  const goal = capabilities?.goals.find((g) => g.id === batch.goal)
   const notUploaded = uploads?.items.filter((item) => item.state !== 'accepted') ?? []
   const missing = !uploads && !batch.finished && batch.documents < batch.planned_documents
 
   return (
     <div className="mx-auto max-w-5xl space-y-5 p-4 sm:p-6">
       <PageHeader
-        title={t('batchPage.title')}
+        title={
+          batchPart(batch)
+            ? t('batchPage.partTitle', { ...batchPart(batch) })
+            : t('batchPage.title')
+        }
         description={t('batchPage.description', {
-          goal: goal ? goalLabel(t, i18n.language, goal) : batch.goal,
           date: formatDateTime(batch.created_at, i18n.language),
         })}
         actions={
@@ -319,9 +304,9 @@ export function BatchPage() {
                   <p className="truncate text-sm font-semibold text-stone-800">{item.filename}</p>
                   <p className="text-xs text-stone-500">
                     {formatBytes(item.size_bytes)}
-                    {item.pages ? ` · ${t('batch.pages', { count: item.pages })}` : ''}
+                    {item.pages ? ` Â· ${t('batch.pages', { count: item.pages })}` : ''}
                     {item.status === 'failed' && item.error_code
-                      ? ` · ${errorText(t, i18n.language, { code: item.error_code, message: t('batchPage.failedGeneric') })}`
+                      ? ` Â· ${errorText(t, i18n.language, { code: item.error_code, message: t('batchPage.failedGeneric') })}`
                       : ''}
                   </p>
                 </div>
@@ -336,15 +321,6 @@ export function BatchPage() {
                       <Link to={`/review/${item.job_id}`} className={SECONDARY_BUTTON}>
                         {t('documents.open')}
                       </Link>
-                      <button
-                        type="button"
-                        disabled={busy !== null}
-                        onClick={() => void download(item)}
-                        className={SECONDARY_BUTTON}
-                        aria-label={t('batchPage.downloadNamed', { name: item.filename })}
-                      >
-                        <Download className="size-4" aria-hidden /> {t('batchPage.download')}
-                      </button>
                     </>
                   )}
                   {item.status === 'failed' && item.retryable && (
@@ -412,7 +388,7 @@ function UploadRow({ item, batchId }: { item: UploadItem; batchId: string }) {
         <p className="truncate text-sm font-semibold text-stone-800">{item.name}</p>
         <p className="text-xs text-stone-500">
           {formatBytes(item.size)}
-          {item.error ? ` · ${errorText(t, i18n.language, item.error)}` : ''}
+          {item.error ? ` Â· ${errorText(t, i18n.language, item.error)}` : ''}
         </p>
       </div>
       <span

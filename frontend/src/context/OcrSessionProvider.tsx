@@ -55,6 +55,8 @@ export function OcrSessionProvider({ children }: { children: ReactNode }) {
     (file: File) => {
       cancel()
       submissionKey.current = null
+      // Also now, not only after the render: a file can be selected and processed in one click.
+      latestFile.current = file
       dispatch({ type: 'select', file })
     },
     [cancel],

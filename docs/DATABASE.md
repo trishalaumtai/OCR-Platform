@@ -314,7 +314,7 @@ field values, prompts or model replies.
 |---|---|
 | `POST /api/ocr/process` | Stores the upload (a password-protected PDF as its unlocked copy) and a `queued` job document; always `202`. |
 | `POST /api/ocr/jobs/{id}/retry` | Re-queues a failed job (same file, same charge). |
-| `POST/GET /api/ocr/batches`, `GET/DELETE /api/ocr/batches/{id}`, `POST …/uploads-finished` | Batches (see API_INTEGRATION.md). |
+| `POST/GET/DELETE /api/ocr/batches`, `GET/DELETE /api/ocr/batches/{id}`, `POST …/uploads-finished` | Batches (see API_INTEGRATION.md). |
 | `GET /api/ocr/jobs` | My documents, newest first, without results. |
 | `GET /api/ocr/jobs/{id}` | The result with saved corrections and `expires_at` (200), or progress (202). |
 | `GET /api/ocr/jobs/{id}/file` | The original file (`inline`, `no-store`, `nosniff`). |

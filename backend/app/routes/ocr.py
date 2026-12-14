@@ -21,6 +21,7 @@ from ..schemas.platform import (
     BatchCreateRequest,
     BatchDetail,
     BatchSummary,
+    ClearedBatchesResponse,
     ExpertOverrides,
     ExtractionGoal,
     OcrCapabilities,
@@ -440,6 +441,7 @@ async def create_batch(
         uploads_finished=False,
         **({"field_request": fields_wanted} if fields_wanted is not None else {}),
         **({"picture_options": pictures.stored()} if not pictures.is_empty() else {}),
+        **({"part": {"number": body.part_number, "count": body.part_count}} if body.part_number else {}),
     )
     await store.create_batch(batch)
     return _batch_summary(batch, [])
@@ -498,6 +500,21 @@ async def finish_batch_uploads(
     return _batch_summary(batch, await store.batch_jobs(batch_id, owner=owner))
 
 
+@router.delete("/batches", response_model=ClearedBatchesResponse, summary="Clear my batch history")
+async def clear_batch_history(
+    store: DocumentStore = Depends(get_store),
+    owner: str = Depends(get_owner),
+) -> ClearedBatchesResponse:
+    """Removes every *finished* batch from the user's batch list. Their documents are kept (they
+    stay in "My documents", no longer grouped); batches still uploading or processing stay listed."""
+    finished = [
+        batch["id"]
+        for batch in await store.list_batches(owner)
+        if _batch_summary(batch, await store.batch_jobs(batch["id"], owner=owner)).finished
+    ]
+    return ClearedBatchesResponse(cleared=await store.clear_batches(finished, owner=owner))
+
+
 @router.delete(
     "/batches/{batch_id}",
     response_model=DeletedJobResponse,
@@ -539,6 +556,8 @@ def _batch_summary(batch: dict, jobs: list[dict]) -> BatchSummary:
         finished=counts.done + counts.failed >= expected,
         created_at=batch["created_at"],
         expires_at=batch["expires_at"],
+        part_number=(batch.get("part") or {}).get("number"),
+        part_count=(batch.get("part") or {}).get("count"),
     )
 
 

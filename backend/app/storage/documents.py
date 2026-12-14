@@ -405,6 +405,29 @@ class DocumentStore:
         # The owner's lock: an upload into this batch (accounts.reserve) waits until it is gone.
         return await self._run(lambda: self.database.run(work, lock=f"owner:{owner}"))
 
+    async def clear_batches(self, batch_ids: list[str], *, owner: str) -> int:
+        """Remove the user's batches from their batch list, keeping every document: the documents
+        stay in "My documents" as single documents (their batch_id is cleared). Returns how many
+        batches were removed."""
+        if not batch_ids:
+            return 0
+
+        def work(cursor) -> int:
+            cursor.execute(
+                "DELETE FROM batches WHERE id = ANY(%s) AND body->>'owner' = %s RETURNING id", (batch_ids, owner)
+            )
+            removed = [row["id"] for row in cursor.fetchall()]
+            if removed:
+                cursor.execute(
+                    "UPDATE documents SET body = jsonb_set(body, '{batch_id}', 'null'::jsonb) "
+                    "WHERE body->>'batch_id' = ANY(%s) AND body->>'owner' = %s",
+                    (removed, owner),
+                )
+            return len(removed)
+
+        # The owner's lock, as for delete_batch: no upload can join a batch while it is removed.
+        return await self._run(lambda: self.database.run(work, lock=f"owner:{owner}"))
+
     # ── deletion ──────────────────────────────────────────────────────────────
 
     async def delete_job(self, job_id: str, *, owner: str) -> dict | None:

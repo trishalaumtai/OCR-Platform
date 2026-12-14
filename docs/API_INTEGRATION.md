@@ -453,11 +453,12 @@ retry, delete) with a `batch_id`.
 
 | Method and path | Answer |
 |---|---|
-| `POST /api/ocr/batches` | Body `{"goal", "planned_documents", "field_category"?, "custom_fields"?, "extract_pictures"?, "describe_pictures"?}` (`field_category`/`custom_fields` for `key_information` only; the picture options as for `POST /api/ocr/process`, stored on the batch as `picture_options` and used for every document added to it) → `201 BatchSummary`. More than `MAX_FILES_PER_BATCH` planned → `422 batch_limit_exceeded` |
+| `POST /api/ocr/batches` | Body `{"goal", "planned_documents", "field_category"?, "custom_fields"?, "extract_pictures"?, "describe_pictures"?, "part_number"?, "part_count"?}` (`field_category`/`custom_fields` for `key_information` only; the picture options as for `POST /api/ocr/process`, stored on the batch as `picture_options` and used for every document added to it) → `201 BatchSummary`. More than `MAX_FILES_PER_BATCH` planned → `422 batch_limit_exceeded`. A selection split into several batches numbers them with `part_number` of `part_count` (both or neither; returned in `BatchSummary`, shown as "Batch 1 of 3") |
 | `POST /api/ocr/process` with form field `batch_id` | Adds one document (as above). Limits are checked against what the batch already holds |
 | `POST /api/ocr/batches/{id}/uploads-finished` | The browser has sent everything it will send (some files may have been refused) → `BatchSummary` |
 | `GET /api/ocr/batches` | My batches, newest first → `[BatchSummary]` |
 | `GET /api/ocr/batches/{id}` | `BatchDetail` = `BatchSummary` + `items` (`StoredDocument[]`, no results). Cheap enough to poll every 2 s |
+| `DELETE /api/ocr/batches` | Clears the batch history: every *finished* batch is removed from the list; its documents are kept (still in My documents, no longer grouped). Batches still uploading or processing stay → `{"cleared": <count>}` |
 | `DELETE /api/ocr/batches/{id}` | Deletes the batch, every document (queued ones get their pages back), every ZIP export containing one of them and their AI tool tasks → `{"status": "deleted", "job_id": "<batch id>"}` |
 
 `BatchSummary`: `{batch_id, goal, planned_documents, documents, pages, size_bytes,

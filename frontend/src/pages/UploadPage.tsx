@@ -165,6 +165,16 @@ export function UploadPage() {
       // Over the batch limits, the selection is sent as several batches, one after another; files
       // that can't be used are left out.
       const { groups } = batchTotals(batch, capabilities)
+      const usable = groups.flat()
+      if (usable.length === 1) {
+        // One document is not a batch: it is processed like a single upload and opens for review.
+        const [only] = usable
+        setBatch(null)
+        session.selectFile(only.file)
+        const outcome = await session.process(capabilities)
+        if (outcome === 'completed' && mounted.current) navigate('/review')
+        return
+      }
       const batchId = await startSplitUpload(groups, {
         goal: goal.id,
         fields: goal.id === 'key_information' ? settings.fields : undefined,
@@ -245,7 +255,13 @@ export function UploadPage() {
                 fieldRequest={goal.id === 'key_information' ? settings.fields : undefined}
                 pictures={goal.picture_options ? settings.pictures : undefined}
                 onAdd={(files) => startOrAddToBatch(files, capabilities)}
-                onRemove={(id) => setBatch((list) => list?.filter((f) => f.id !== id) ?? null)}
+                onRemove={(id) =>
+                  // Removing the last file goes back to the empty upload area (single upload).
+                  setBatch((list) => {
+                    const rest = list?.filter((f) => f.id !== id) ?? []
+                    return rest.length ? rest : null
+                  })
+                }
                 onClear={() => setBatch(null)}
                 disabled={startingBatch}
               />

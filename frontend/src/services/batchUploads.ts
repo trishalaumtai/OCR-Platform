@@ -107,6 +107,8 @@ const WAIT_CODES = new Set(['too_many_uploads', 'user_rate_limited', 'ip_rate_li
 
 interface BatchOptions {
   goal: ExtractionGoal
+  part_number?: number
+  part_count?: number
   fields?: FieldRequest
   pictures?: PictureOptions
   concurrency?: number
@@ -130,12 +132,15 @@ export async function startSplitUpload(
   options: BatchOptions,
 ): Promise<string> {
   const [first, ...rest] = groups
-  const started = await createAndSend(first, options)
+  // Several batches are numbered ("Batch 1 of 3"); a selection that fits in one is not.
+  const part = (index: number) =>
+    groups.length > 1 ? { part_number: index + 1, part_count: groups.length } : {}
+  const started = await createAndSend(first, { ...options, ...part(0) })
   void (async () => {
     let previous = started.sent
-    for (const group of rest) {
+    for (const [index, group] of rest.entries()) {
       await previous
-      const next = await createWhenAllowed(group, options)
+      const next = await createWhenAllowed(group, { ...options, ...part(index + 1) })
       if (!next) return
       previous = next.sent
     }
@@ -158,11 +163,19 @@ async function createWhenAllowed(files: BatchFile[], options: BatchOptions) {
 
 async function createAndSend(
   files: BatchFile[],
-  { goal, fields, pictures, concurrency = DEFAULT_CONCURRENCY }: BatchOptions,
+  {
+    goal,
+    fields,
+    pictures,
+    part_number,
+    part_count,
+    concurrency = DEFAULT_CONCURRENCY,
+  }: BatchOptions,
 ): Promise<{ batchId: string; sent: Promise<void> }> {
   const batch = await createBatch({
     goal,
     planned_documents: files.length,
+    ...(part_number && part_count ? { part_number, part_count } : {}),
     ...(fields ? { fields } : {}),
     ...(pictures ? { pictures } : {}),
   })

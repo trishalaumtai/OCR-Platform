@@ -1,4 +1,5 @@
 import {
+  Eraser,
   FilePlus2,
   FileText,
   FolderOpen,
@@ -19,8 +20,15 @@ import { PageHeader } from '../components/common/PageHeader'
 import { Panel } from '../components/common/Panel'
 import { useOcrSession } from '../context/ocrSessionContext'
 import { errorText } from '../i18n/i18n'
-import { ApiError, listBatches, listDocuments, retryDocument } from '../services/api'
+import {
+  ApiError,
+  clearBatchHistory,
+  listBatches,
+  listDocuments,
+  retryDocument,
+} from '../services/api'
 import type { BatchSummary, StoredDocument } from '../types/ocr'
+import { batchPart } from '../utils/batchPart'
 import { completedIds, pruneSelection } from '../utils/exportOptions'
 import { formatBytes, formatDateTime } from '../utils/format'
 
@@ -42,6 +50,8 @@ export function DocumentsPage() {
   const [deleting, setDeleting] = useState<string | null>(null)
   const [deletingSelected, setDeletingSelected] = useState(false)
   const [deleteFailed, setDeleteFailed] = useState(false)
+  const [clearingBatches, setClearingBatches] = useState(false)
+  const [clearFailed, setClearFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
   // Documents chosen for a ZIP export (only finished ones; others are ignored).
   const [chosen, setChosen] = useState<Set<string>>(() => new Set())
@@ -69,6 +79,22 @@ export function DocumentsPage() {
   }, [attempt])
 
   const reload = useCallback(() => setAttempt((n) => n + 1), [])
+
+  /** Removes finished batches from the list; their documents stay below. */
+  async function handleClearBatches() {
+    if (!window.confirm(t('documents.clearBatchesConfirm'))) return
+    setClearingBatches(true)
+    setClearFailed(false)
+    try {
+      await clearBatchHistory()
+    } catch {
+      setClearFailed(true)
+    } finally {
+      setClearingBatches(false)
+      reload()
+    }
+  }
+  const anyBatchFinished = batches.some((batch) => batch.finished)
   const anyProcessing =
     documents?.some((d) => d.status === 'processing' || d.status === 'queued') ?? false
   useEffect(() => {
@@ -160,7 +186,29 @@ export function DocumentsPage() {
         </Alert>
       )}
       {batches.length > 0 && (
-        <Panel title={t('documents.batchesTitle')}>
+        <Panel
+          title={t('documents.batchesTitle')}
+          actions={
+            anyBatchFinished && (
+              <button
+                type="button"
+                className={SECONDARY_BUTTON}
+                disabled={clearingBatches}
+                onClick={() => void handleClearBatches()}
+                data-testid="clear-batches"
+              >
+                <Eraser className="size-4" aria-hidden /> {t('documents.clearBatches')}
+              </button>
+            )
+          }
+        >
+          {clearFailed && (
+            <div className="px-5 pt-3">
+              <Alert variant="error" title={t('documents.clearBatchesFailed')}>
+                {t('documents.deleteFailedBody')}
+              </Alert>
+            </div>
+          )}
           <ul className="divide-y divide-stone-100" data-testid="batch-list">
             {batches.map((batch) => (
               <li
@@ -170,9 +218,14 @@ export function DocumentsPage() {
                 <Layers className="text-brand-600 size-5 shrink-0" aria-hidden />
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-semibold text-stone-800">
-                    {t('documents.batchName', {
-                      date: formatDateTime(batch.created_at, i18n.language),
-                    })}
+                    {batchPart(batch)
+                      ? t('documents.batchPartName', {
+                          ...batchPart(batch),
+                          date: formatDateTime(batch.created_at, i18n.language),
+                        })
+                      : t('documents.batchName', {
+                          date: formatDateTime(batch.created_at, i18n.language),
+                        })}
                   </p>
                   <p className="text-xs text-stone-500">
                     {t('documents.batchMeta', {

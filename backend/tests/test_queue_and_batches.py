@@ -487,3 +487,46 @@ def test_kept_slots_count_globally_but_not_per_user():
     job = store.new_job("job-2", owner="user:v", user_id="v", file={"size_bytes": 1})
     run(accounts.reserve(user_id="v", owner="user:v", pages=1, limits=Limits(100, 1, None), job_document=job, idem_key=None))
     assert run(accounts.claim_next(Limits(100, 1, 2))) is None  # but the global cap still counts it
+
+
+def test_a_split_selection_numbers_its_batches():
+    app, _ = build()
+    with UserClient(app) as client:
+        plain = client.post("/api/ocr/batches", json={"goal": "editable_copy", "planned_documents": 2}).json()
+        assert (plain["part_number"], plain["part_count"]) == (None, None)
+        second = client.post("/api/ocr/batches", json={"goal": "editable_copy", "planned_documents": 2,
+                                                       "part_number": 2, "part_count": 3}).json()
+        assert (second["part_number"], second["part_count"]) == (2, 3)
+        listed = {b["batch_id"]: b for b in client.get("/api/ocr/batches").json()}
+        assert (listed[second["batch_id"]]["part_number"], listed[second["batch_id"]]["part_count"]) == (2, 3)
+        detail = client.get(f"/api/ocr/batches/{second['batch_id']}").json()
+        assert (detail["part_number"], detail["part_count"]) == (2, 3)
+        for bad in ({"part_number": 4, "part_count": 3}, {"part_number": 1}, {"part_count": 3}):
+            response = client.post("/api/ocr/batches", json={"goal": "editable_copy", "planned_documents": 2, **bad})
+            assert response.status_code == 422
+
+
+def test_clearing_batch_history_keeps_the_documents_and_unfinished_batches():
+    app, _ = build()
+    with UserClient(app) as client:
+        finished = new_batch(client, planned=1).json()["batch_id"]
+        job = upload(client, batch_id=finished).json()["job_id"]
+        wait_batch(client, finished)
+        running = new_batch(client, planned=3).json()["batch_id"]  # nothing uploaded yet: not finished
+        response = client.delete("/api/ocr/batches")
+        assert response.status_code == 200 and response.json() == {"cleared": 1}
+        assert [b["batch_id"] for b in client.get("/api/ocr/batches").json()] == [running]
+        assert client.get(f"/api/ocr/batches/{finished}").status_code == 404
+        document = client.get(f"/api/ocr/jobs/{job}")
+        assert document.status_code == 200  # the document is kept
+        assert client.delete("/api/ocr/batches").json() == {"cleared": 0}
+
+
+def test_clearing_batch_history_is_per_user():
+    app, _ = build()
+    with UserClient(app) as alice, UserClient(app) as bob:
+        batch_id = new_batch(alice, planned=1).json()["batch_id"]
+        upload(alice, batch_id=batch_id)
+        wait_batch(alice, batch_id)
+        assert bob.delete("/api/ocr/batches").json() == {"cleared": 0}
+        assert [b["batch_id"] for b in alice.get("/api/ocr/batches").json()] == [batch_id]

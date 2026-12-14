@@ -9,7 +9,7 @@ from __future__ import annotations
 from enum import Enum
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StringConstraints, model_validator
 
 from .ocr_service import Engine, Mode, OcrResult
 
@@ -354,6 +354,18 @@ class BatchCreateRequest(BaseModel):
     # can only turn options on): save each picture's image / describe each picture in words.
     extract_pictures: bool | None = None
     describe_pictures: bool | None = None
+    # A large selection is split into several batches: this one is part ``part_number`` of
+    # ``part_count`` (shown as "Batch 1 of 3"). Both or neither.
+    part_number: int | None = Field(None, ge=1, le=1000)
+    part_count: int | None = Field(None, ge=2, le=1000)
+
+    @model_validator(mode="after")
+    def _part_in_range(self) -> "BatchCreateRequest":
+        if (self.part_number is None) != (self.part_count is None):
+            raise ValueError("part_number and part_count go together")
+        if self.part_number is not None and self.part_number > self.part_count:
+            raise ValueError("part_number is larger than part_count")
+        return self
 
 
 class BatchCounts(BaseModel):
@@ -377,6 +389,15 @@ class BatchSummary(BaseModel):
     finished: bool
     created_at: str
     expires_at: str
+    # Set when the batch is one part of a split selection (see BatchCreateRequest).
+    part_number: int | None = None
+    part_count: int | None = None
+
+
+class ClearedBatchesResponse(BaseModel):
+    """``DELETE /api/ocr/batches``: how many finished batches were removed from the list."""
+
+    cleared: int
 
 
 class BatchDetail(BatchSummary):

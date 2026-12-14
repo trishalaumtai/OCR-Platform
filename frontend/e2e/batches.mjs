@@ -137,29 +137,10 @@ check(
 )
 await shot('batch-dashboard.png')
 
-// Download one result (fetched only now) and open another.
-const before = new Set(fs.readdirSync(downloads))
-await page.click('button[aria-label="Download the result of three-pages.pdf (JSON)"]')
-let downloaded = null
-for (let i = 0; i < 40 && !downloaded; i++) {
-  await wait(100)
-  downloaded = fs.readdirSync(downloads).find((f) => !before.has(f) && f.endsWith('.json'))
-}
-check(
-  'dashboard: result downloaded as JSON (no "-simulated" suffix)',
-  downloaded === 'three-pages-ocr.json',
-  downloaded,
-)
-if (downloaded) {
-  const data = JSON.parse(fs.readFileSync(path.join(downloads, downloaded), 'utf8'))
-  check(
-    'download: the full nested result',
-    data.document === 'three-pages.pdf' &&
-      !('simulated' in data) &&
-      Array.isArray(data.result.pages) &&
-      data.result.pages.length > 0,
-  )
-}
+// No goal wording (goals are no longer chosen) and no per-document JSON button: documents are
+// opened for review, or downloaded together in a chosen format with the panel below.
+check('dashboard: no goal wording', !(await text()).includes('Goal:'))
+check('dashboard: no JSON result button', !(await text()).includes('Result (JSON)'))
 await clickByText('a', 'Open')
 check(
   'dashboard: a finished document opens on the review page',
@@ -280,6 +261,42 @@ check('delete batch: gone on the server', gone.status === 404)
   const { copyFileSync } = await import('node:fs')
   const { dirname, join } = await import('node:path')
   const dir = dirname(s.file('photo.png'))
+  // Two files chosen, one removed: the one left is a single upload (review page), not a batch.
+  const batchesBeforeOne = (await (await apiFetch('/ocr/batches')).json()).length
+  await page.goto(`${BASE}/upload`, { waitUntil: 'networkidle0' })
+  await chooseFiles(['photo.png', 'three-pages.pdf'])
+  await page.waitForSelector('[data-testid=batch-files]', { timeout: 5000 })
+  await page
+    .waitForFunction(() => !document.body.innerText.includes('counting pages'), { timeout: 15000 })
+    .catch(() => null)
+  await page.click('button[aria-label="Remove three-pages.pdf"]')
+  await wait(200)
+  await page.click('[data-testid=process-batch]')
+  check(
+    'one file left: opens the review page, not a batch',
+    await page
+      .waitForFunction(() => location.pathname.startsWith('/review'), { timeout: 30000 })
+      .then(() => true)
+      .catch(() => false),
+    await page.evaluate(() => location.pathname),
+  )
+  check(
+    'one file left: no batch was created',
+    (await (await apiFetch('/ocr/batches')).json()).length === batchesBeforeOne,
+  )
+  // Removing every file goes back to the empty upload area, so the next file is a single upload.
+  await page.goto(`${BASE}/upload`, { waitUntil: 'networkidle0' })
+  await chooseFiles(['photo.png', 'three-pages.pdf'])
+  await page.waitForSelector('[data-testid=batch-files]', { timeout: 5000 })
+  for (const name of ['photo.png', 'three-pages.pdf']) {
+    await page.click(`button[aria-label="Remove ${name}"]`)
+    await wait(100)
+  }
+  check(
+    'all files removed: back to the upload area',
+    (await page.$('[data-testid=batch-files]')) === null,
+  )
+
   const names = Array.from({ length: 12 }, (_, n) => `split-${n + 1}.png`)
   for (const name of names) copyFileSync(s.file('photo.png'), join(dir, name))
   await page.goto(`${BASE}/upload`, { waitUntil: 'networkidle0' })
@@ -315,9 +332,68 @@ check('delete batch: gone on the server', gone.status === 404)
       .join(',') === '2,10',
     made.map((b) => b.documents).join(','),
   )
+  check(
+    'split: the batches are numbered 1 and 2 of 2',
+    made
+      .map((b) => `${b.part_number}/${b.part_count}`)
+      .sort()
+      .join(',') === '1/2,2/2',
+    made.map((b) => `${b.part_number}/${b.part_count}`).join(','),
+  )
+  await page.reload({ waitUntil: 'networkidle0' })
+  check('split: My documents shows "Batch 1 of 2"', await waitText('Batch 1 of 2', 5000))
+  check('split: and "Batch 2 of 2"', await waitText('Batch 2 of 2', 3000))
+  const second = made.find((b) => b.part_number === 2)
+  await page.goto(`${BASE}/batches/${second.batch_id}`, { waitUntil: 'networkidle0' })
+  check(
+    'split: the batch page is titled "Batch 2 of 2"',
+    await page
+      .waitForFunction(() => document.querySelector('h1')?.textContent?.includes('Batch 2 of 2'), {
+        timeout: 5000,
+      })
+      .then(() => true)
+      .catch(() => false),
+  )
   for (const b of made) {
     await apiFetch(`/ocr/batches/${b.batch_id}`, { method: 'DELETE', headers: { Origin: BASE } })
   }
+}
+
+// ── Clear batch history: finished batches leave the list, their documents stay ──
+{
+  const made = await (
+    await apiFetch('/ocr/batches', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: BASE },
+      body: JSON.stringify({ goal: 'text_only', planned_documents: 1 }),
+    })
+  ).json()
+  const uploaded = await (await apiUpload(made.batch_id, 'three-pages.pdf')).json()
+  for (let i = 0; i < 80; i++) {
+    if ((await (await apiFetch(`/ocr/batches/${made.batch_id}`)).json()).finished) break
+    await wait(250)
+  }
+  await page.goto(`${BASE}/documents`, { waitUntil: 'networkidle0' })
+  await page.waitForSelector('[data-testid=clear-batches]', { timeout: 5000 })
+  await page.click('[data-testid=clear-batches]') // the confirmation is accepted above
+  // Batches still in progress (left by earlier steps) stay listed; finished ones go.
+  await wait(1500)
+  const left = await (await apiFetch('/ocr/batches')).json()
+  const shown = (await page.$$('[data-testid=batch-list] li')).length
+  check(
+    'clear history: no finished batch left on the server',
+    left.every((b) => !b.finished),
+  )
+  check(
+    'clear history: the list shows only the batches still in progress',
+    shown === left.length,
+    shown + ' listed, ' + left.length + ' on the server',
+  )
+  check(
+    'clear history: the document is kept',
+    (await apiFetch(`/ocr/jobs/${uploaded.job_id}`)).status === 200,
+  )
+  await apiFetch(`/ocr/jobs/${uploaded.job_id}`, { method: 'DELETE', headers: { Origin: BASE } })
 }
 
 await s.finish({ ignoreConsole: [/status of 404/] })

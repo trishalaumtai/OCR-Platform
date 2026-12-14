@@ -32,7 +32,7 @@ import { WarningsList } from '../components/viewer/WarningsList'
 import { useOcrSession } from '../context/ocrSessionContext'
 import { useAiTasks, useAssistantStatus } from '../hooks/useAiTasks'
 import { useOcrCapabilities } from '../hooks/useOcrCapabilities'
-import { errorText, goalLabel } from '../i18n/i18n'
+import { errorText } from '../i18n/i18n'
 import { ApiError } from '../services/api'
 import type { ResultView } from '../types/ocr'
 import { applyEdits } from '../utils/edits'
@@ -241,7 +241,6 @@ function ReviewResult() {
       <PageHeader
         title={response.uploaded_file.filename}
         description={t('review.description', {
-          goal: goal ? goalLabel(t, i18n.language, goal) : t('review.resultFallback'),
           count: result.page_count,
         })}
         actions={
