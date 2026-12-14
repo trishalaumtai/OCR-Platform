@@ -90,11 +90,13 @@ def test_upload_with_the_goal_extracts_key_information(client):
     assert client.get(f"/api/ocr/jobs/{body['job_id']}").json()["fields"] == fields
 
 
-def test_the_goal_is_available_and_opens_the_fields_view(client):
-    goals = {g["id"]: g for g in client.get("/api/ocr/options").json()["goals"]}
-    assert goals["key_information"]["available"] is True
-    assert goals["key_information"]["result_view"] == "fields"
-    assert goals["key_information"]["unavailable_reason"] is None
+def test_the_goal_is_not_offered_but_uploads_with_it_still_work(client):
+    # Removed from the upload page (client decision, 2026-12-14); stored jobs and API clients
+    # that still send it keep working, and every document can find key information later.
+    goals = {g["id"] for g in client.get("/api/ocr/options").json()["goals"]}
+    assert "key_information" not in goals
+    body = done(client, "receipt.png")
+    assert body["goal"] == "key_information" and body["fields"]["category"] == "general"
 
 
 def test_default_category_is_general(client):

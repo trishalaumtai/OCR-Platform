@@ -68,26 +68,23 @@ await page.goto(`${process.env.E2E_BASE_URL ?? 'http://localhost:5173'}/upload`,
   waitUntil: 'networkidle0',
 })
 await s.upload(invoiceName)
-await clickByText('label', 'Extract key information')
+// "Extract key information" is no longer a goal: the document is processed as usual and key
+// information is found from the review page.
+check('key info: no longer offered as a goal', !(await text()).includes('Extract key information'))
+const keyInfoProcessed = await processScenario('invoice', { fresh: false })
+if (!keyInfoProcessed) await shot('00-key-info-not-processed.png')
+check('key info: processed', keyInfoProcessed, keyInfoProcessed ? '' : (await text()).slice(-600))
+check('key info: Find key information offered', await clickByText('button', 'Find key information'))
+check('key info: opens on the Key information tab', await waitText('fields found', 8000))
+await clickByText('summary', 'Change the document type or fields')
 check('key info: document type select shown', await waitText('Document type', 3000))
 check('key info: invoice chosen', await selectByLabel('Document type', 'invoice'))
 await setValue('input[placeholder="For example: Student ID"]', 'Project name')
 await page.focus('input[placeholder="For example: Student ID"]')
 await page.keyboard.press('Enter')
 check('key info: own field listed', await waitText('Project name', 2000))
-// The preview reads the PDF first; Process is enabled once it has.
-const enabledProcess = () =>
-  page
-    .waitForFunction(
-      () => document.querySelector('button.w-full[class*="from-brand-300"]')?.disabled === false,
-      { timeout: 10000 },
-    )
-    .catch(() => null)
-await enabledProcess()
-const keyInfoProcessed = await processScenario('invoice', { fresh: false })
-if (!keyInfoProcessed) await shot('00-key-info-not-processed.png')
-check('key info: processed', keyInfoProcessed, keyInfoProcessed ? '' : (await text()).slice(-600))
-check('key info: opens on the Key information tab', await waitText('Invoice number', 8000))
+check('key info: extracted again as an invoice', await clickByText('button', 'Extract again'))
+check('key info: invoice fields shown', await waitText('Invoice number', 8000))
 let t = await text()
 check(
   'key info: rule-based summary shown',
@@ -95,7 +92,7 @@ check(
 )
 check('key info: values come from the document', t.includes('From the document'))
 check('key info: own field listed in the result', t.includes('Project name'))
-check('key info: line items shown', t.includes('Line items'))
+check('key info: line items shown', await waitText('Line items', 4000))
 await shot('01-key-info.png')
 
 // Correct the total.
@@ -344,7 +341,7 @@ if (fs.existsSync(locked)) {
       .then(() => true)
       .catch(() => false),
   )
-  await enabledProcess()
+  await s.waitProcessEnabled()
   check('password: processed', await processScenario('standard', { fresh: false }))
   const job = await (await apiFetch(`/ocr/jobs/${await currentJob()}`)).json()
   check('password: job finished', job.status === 'done' || Boolean(job.result), job.status)

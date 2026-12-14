@@ -40,15 +40,23 @@ def test_default_goal():
 
 def test_goals_in_upload_page_order():
     assert [info.id.value for info in goal_catalogue()] == [
-        "editable_copy", "text_only", "searchable_pdf", "tables", "key_information", "accessible"
+        "editable_copy", "text_only", "searchable_pdf", "tables"
     ]
+
+
+def test_key_information_is_no_longer_offered_but_still_works():
+    from app.services.processing_policy import GOAL_POLICIES, require_available_goal
+
+    for removed in (ExtractionGoal.key_information, ExtractionGoal.accessible):
+        assert removed not in [info.id for info in goal_catalogue()]
+        require_available_goal(removed)  # stored jobs and API clients
+    assert resolve_options(ExtractionGoal.accessible).describe_pictures is True
+    assert GOAL_POLICIES[ExtractionGoal.key_information].result_view == "fields"
 
 
 def test_every_goal_is_available():
     unavailable = [(info.id, info.unavailable_reason) for info in goal_catalogue() if not info.available]
     assert unavailable == []
-    views = {info.id: info.result_view for info in goal_catalogue()}
-    assert views[ExtractionGoal.key_information] == "fields"
 
 
 def test_recommended_formats():
@@ -58,8 +66,6 @@ def test_recommended_formats():
         "text_only": ["txt", "md", "docx"],
         "searchable_pdf": ["pdf"],
         "tables": ["xlsx", "csv", "json"],
-        "key_information": ["xlsx", "csv", "json"],
-        "accessible": ["html", "docx"],
     }
 
 

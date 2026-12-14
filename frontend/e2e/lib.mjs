@@ -385,13 +385,25 @@ export async function start(suite) {
      * wait for the review page. With `fresh: false` the file already chosen is processed as it is
      * (its name decides the scenario), so `scenario` must match it.
      */
-    async processScenario(scenario, { file = 'three-pages.pdf', goal = null, fresh = true } = {}) {
+    async processScenario(
+      scenario,
+      { file = 'three-pages.pdf', goal = null, fresh = true, describePictures = false } = {},
+    ) {
       if (fresh) {
         await page.goto(`${BASE}/upload`, { waitUntil: 'networkidle0' })
         await helpers.upload(helpers.scenarioFile(scenario, file))
         await page.waitForSelector('canvas, img[alt]', { timeout: 8000 }).catch(() => null)
       }
       if (goal) await helpers.clickByText('label', goal)
+      if (describePictures) {
+        // Additional options → "Describe pictures in words" (what Screen-reader friendly did).
+        await page.evaluate(() => {
+          const panel = document.querySelector('[data-testid=picture-options]')
+          if (panel) panel.open = true
+          const box = document.querySelector('input[data-option=describe_pictures]')
+          if (box && !box.checked) box.click()
+        })
+      }
       await helpers.waitProcessEnabled()
       await page.evaluate(() =>
         document.querySelector('button.w-full[class*="from-brand-300"]')?.click(),

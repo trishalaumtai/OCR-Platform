@@ -169,7 +169,7 @@ def test_options_endpoint(client):
     assert "ocr_mode" not in body and "mock_scenarios" not in body
     assert body["supported_extensions"] == ["bmp", "jpeg", "jpg", "pdf", "png", "tif", "tiff", "webp"]
     assert [g["id"] for g in body["goals"]] == [
-        "editable_copy", "text_only", "searchable_pdf", "tables", "key_information", "accessible"
+        "editable_copy", "text_only", "searchable_pdf", "tables"
     ]
     assert body["default_goal"] == "editable_copy"
     # Advanced settings default to on in development (the test settings use APP_ENV=development).

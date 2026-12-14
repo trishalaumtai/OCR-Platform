@@ -45,6 +45,9 @@ class GoalPolicy:
     result_view: ResultView
     export_formats: tuple[ExportFormat, ...]  # recommended first
     available: bool = True
+    # False: not offered on the upload page any more (GET /options leaves it out). The id stays
+    # valid so stored jobs, and API clients that still send it, keep working.
+    listed: bool = True
     unavailable_reason: str | None = None
     # Whether the upload form offers the picture options (extract / describe) for this goal.
     picture_options: bool = True
@@ -120,6 +123,9 @@ GOAL_POLICIES: dict[ExtractionGoal, GoalPolicy] = {
         # The review page opens on the key information found by services/fields/rules.py.
         result_view="fields",
         export_formats=("xlsx", "csv", "json"),
+        # Removed from the upload page on 2026-12-14 (client decision). Key information is still
+        # found on any document from the review page (POST /api/ocr/jobs/{id}/fields/extract).
+        listed=False,
     ),
     ExtractionGoal.accessible: GoalPolicy(
         label="Screen-reader friendly",
@@ -128,6 +134,10 @@ GOAL_POLICIES: dict[ExtractionGoal, GoalPolicy] = {
         include_crops=True,
         result_view="document",
         export_formats=("html", "docx"),
+        # Removed from the upload page on 2026-12-14 (client decision): it only differed from
+        # Editable document by describing pictures, which "Describe pictures in words" now does for
+        # any goal. Every export already has the accessible structure, whatever the goal.
+        listed=False,
     ),
 }
 
@@ -183,4 +193,5 @@ def goal_catalogue() -> list[GoalInfo]:
             unavailable_reason=policy.unavailable_reason,
         )
         for goal, policy in GOAL_POLICIES.items()
+        if policy.listed
     ]

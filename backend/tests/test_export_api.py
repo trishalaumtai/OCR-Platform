@@ -252,18 +252,16 @@ def test_goal_catalogue(client):
     body = client.get("/api/ocr/options").json()
     goals = body["goals"]
     assert [g["id"] for g in goals] == [
-        "editable_copy", "text_only", "searchable_pdf", "tables", "key_information", "accessible"
+        "editable_copy", "text_only", "searchable_pdf", "tables"
     ]
     assert body["default_goal"] == "editable_copy"
     by_id = {g["id"]: g for g in goals}
-    assert all(g["available"] for g in goals)  # key_information too (Priority 1)
+    assert all(g["available"] for g in goals)
     assert all(g["unavailable_reason"] is None for g in goals)
-    assert by_id["key_information"]["result_view"] == "fields"
+    assert "key_information" not in by_id and "accessible" not in by_id  # no longer offered (2026-12-14)
     assert by_id["editable_copy"]["label"] == "Editable document"
     assert by_id["searchable_pdf"]["export_formats"] == ["pdf"]
     assert by_id["tables"]["export_formats"] == ["xlsx", "csv", "json"]
-    assert by_id["accessible"]["export_formats"] == ["html", "docx"]
-    assert by_id["accessible"]["describe_pictures"] is True
 
 
 def test_key_information_upload_is_accepted(client, fake_ocr):

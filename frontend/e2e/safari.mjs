@@ -304,7 +304,7 @@ try {
   )
 
   // ── Pictures through the proxy ────────────────────────────────────────────
-  await processScenario('pictures', png, 'Screen-reader friendly')
+  await processScenario('pictures', png, 'Editable document')
   check(
     'picture crops load through the proxy',
     await waitFor(

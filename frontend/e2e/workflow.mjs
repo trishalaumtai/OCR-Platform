@@ -278,7 +278,7 @@ await (await page.$('button[aria-label="Correct this formula"]'))?.click()
 check('formula: editor labelled as LaTeX source', await waitText('Formula source (LaTeX)', 2000))
 await page.keyboard.press('Escape')
 
-await processScenario('pictures', { goal: 'Screen-reader friendly' })
+await processScenario('pictures', { describePictures: true })
 check('pictures: description shown', (await text()).includes('Description:'))
 check(
   'pictures: no pencil on pictures',

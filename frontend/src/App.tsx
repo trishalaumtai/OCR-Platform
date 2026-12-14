@@ -26,11 +26,6 @@ const router = createBrowserRouter([
         lazy: async () => ({ Component: (await import('./pages/ReviewPage')).ReviewPage }),
       },
       { path: 'documents', element: <DocumentsPage /> },
-      // Comparing two documents: its own file too, downloaded when first opened.
-      {
-        path: 'compare',
-        lazy: async () => ({ Component: (await import('./pages/ComparePage')).ComparePage }),
-      },
       { path: 'batches/:batchId', element: <BatchPage /> },
       { path: 'privacy', element: <PrivacyPage /> },
       { path: '*', element: <Navigate to="/upload" replace /> },

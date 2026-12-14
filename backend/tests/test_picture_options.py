@@ -62,8 +62,9 @@ def test_from_values_and_stored():
 
 def test_goal_catalogue_says_where_picture_options_are_offered():
     offered = {info.id: info.picture_options for info in goal_catalogue()}
-    assert offered == {goal: goal is not ExtractionGoal.searchable_pdf for goal in ExtractionGoal}
-    assert all(GOAL_POLICIES[g].picture_options == offered[g] for g in ExtractionGoal)
+    listed = [g for g in ExtractionGoal if GOAL_POLICIES[g].listed]
+    assert offered == {goal: goal is not ExtractionGoal.searchable_pdf for goal in listed}
+    assert all(GOAL_POLICIES[g].picture_options == offered[g] for g in listed)
 
 
 def test_options_endpoint_lists_picture_options(plain_client):

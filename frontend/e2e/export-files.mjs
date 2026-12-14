@@ -107,7 +107,7 @@ check(
 )
 
 // ── Word with pictures (crops through the proxy) ────────────────────────────
-await processScenario('pictures', { file: 'photo.png', goal: 'Screen-reader friendly' })
+await processScenario('pictures', { file: 'photo.png', describePictures: true })
 const withPictures = await exportAs('Word')
 const picturesDoc = withPictures ? docx(withPictures) : { xml: '', media: [] }
 check('Word: picture crops embedded', picturesDoc.media.length > 0, picturesDoc.media.join(','))

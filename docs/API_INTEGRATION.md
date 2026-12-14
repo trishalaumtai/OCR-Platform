@@ -274,7 +274,7 @@ How a goal becomes service options (`backend/app/services/processing_policy.py`)
 | `text_only` (Just the text) | false | false | not sent | txt, md, docx |
 | `searchable_pdf` (Searchable PDF) | false | false | not sent | pdf |
 | `tables` (Tables to a spreadsheet) | false | false | not sent | xlsx, csv, json |
-| `key_information` (Extract key information) | false | false | not sent | xlsx, csv, json (`result_view: "fields"`) |
+| `key_information` (Extract key information; **not listed** since 14 Dec 2026, still accepted) | false | false | not sent | xlsx, csv, json (`result_view: "fields"`) |
 | `accessible` (Screen-reader friendly) | true | true | not sent | html, docx |
 
 No goal adds a new OCR service parameter: the service has none for searchable PDFs or key information.

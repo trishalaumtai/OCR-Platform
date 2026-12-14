@@ -2,7 +2,6 @@ import {
   FilePlus2,
   FileText,
   FolderOpen,
-  GitCompareArrows,
   Layers,
   LoaderCircle,
   RefreshCw,
@@ -22,7 +21,6 @@ import { useOcrSession } from '../context/ocrSessionContext'
 import { errorText } from '../i18n/i18n'
 import { ApiError, listBatches, listDocuments, retryDocument } from '../services/api'
 import type { BatchSummary, StoredDocument } from '../types/ocr'
-import { compareUrl } from '../utils/compare'
 import { pruneSelection } from '../utils/exportOptions'
 import { formatBytes, formatDateTime } from '../utils/format'
 
@@ -226,15 +224,6 @@ export function DocumentsPage() {
                   {document.status !== 'failed' && (
                     <Link to={`/review/${document.job_id}`} className={SECONDARY_BUTTON}>
                       {t('documents.open')}
-                    </Link>
-                  )}
-                  {document.status === 'done' && (
-                    <Link
-                      to={compareUrl(document.job_id)}
-                      aria-label={t('documents.compareNamed', { name: document.filename })}
-                      className={SECONDARY_BUTTON}
-                    >
-                      <GitCompareArrows className="size-4" aria-hidden /> {t('documents.compare')}
                     </Link>
                   )}
                   {document.status === 'failed' && document.retryable && (

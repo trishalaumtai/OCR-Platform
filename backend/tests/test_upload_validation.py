@@ -139,7 +139,7 @@ def test_expert_mode_can_be_forced_on_in_production():
 
 def test_options_report_goal_picture_defaults(client):
     goals = {g["id"]: g for g in client.get("/api/ocr/options").json()["goals"]}
-    assert (goals["accessible"]["describe_pictures"], goals["accessible"]["include_crops"]) == (True, True)
+    assert (goals["editable_copy"]["describe_pictures"], goals["editable_copy"]["include_crops"]) == (False, True)
     assert (goals["text_only"]["describe_pictures"], goals["text_only"]["include_crops"]) == (False, False)
 
 

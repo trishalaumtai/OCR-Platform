@@ -1548,3 +1548,21 @@ tested locally against the test fakes only.
   `backend/tests/test_inline_markup.py`, `frontend/src/utils/inlineMarkup.test.ts`. The escaping
   probe in `tests/test_exports.py` now uses `<span>`, because `<b>` is treated as markup.
 - After the fix: backend 1127 passed, 1 skipped; frontend 286 passed; all nine e2e walkthroughs pass.
+
+### Extract key information removed from the upload page (14 December 2026)
+
+- Client decision. `GoalPolicy.listed=False` for `key_information`: `GET /api/ocr/options` no longer
+  lists it, so the upload page and batch builder no longer offer it. The id stays valid (stored jobs,
+  API clients). Key information is found on any document with **Find key information** on the review
+  page, then the document type and own fields are chosen under *Change the document type or fields*.
+- e2e `key-info-ai` and `compare-and-formats` now use that path; tests updated.
+
+### Screen-reader friendly and Compare documents removed from the interface (14 December 2026)
+
+- Client decision. `accessible` (Screen-reader friendly) is `listed=False` like `key_information`:
+  it only differed from Editable document by describing pictures, which *Additional options →
+  Describe pictures in words* now does for any goal, and every export already has the accessible
+  structure. The id stays valid for stored jobs and API clients. The upload page offers four goals.
+- The Compare documents page, its sidebar link and the "Compare with…" button are removed from the
+  frontend. The backend endpoint `POST /api/ocr/compare` and the `compare` AI tool are still in place
+  (tested, unused by the interface) and can be removed or re-enabled later.

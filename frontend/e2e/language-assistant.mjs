@@ -83,13 +83,9 @@ check(
 )
 check(
   'simplified goals in BM',
-  [
-    'Dokumen boleh disunting',
-    'Teks sahaja',
-    'PDF boleh dicari',
-    'Jadual ke hamparan',
-    'Mesra pembaca skrin',
-  ].every((g) => t.includes(g)),
+  ['Dokumen boleh disunting', 'Teks sahaja', 'PDF boleh dicari', 'Jadual ke hamparan'].every((g) =>
+    t.includes(g),
+  ) && !t.includes('Mesra pembaca skrin'),
 )
 check('switch needs no page reload', await page.evaluate(() => window.__noReload === true))
 check('<html lang> follows', (await lang()) === 'ms')

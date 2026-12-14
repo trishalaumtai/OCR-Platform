@@ -46,7 +46,7 @@ There are three separate programs:
 ## 3. Goal-based processing: clients say what they want, the platform decides how
 
 Clients are not expected to know OCR. The upload page asks one question, **"What would you like to
-do with your document?"**, and offers six goals as cards, in this order:
+do with your document?"**, and offers five goals as cards, in this order:
 
 | Goal (`id`) | Picture descriptions | Picture crops | Review opens on | Suggested exports (recommended first) |
 |---|---|---|---|---|
@@ -54,11 +54,13 @@ do with your document?"**, and offers six goals as cards, in this order:
 | Just the text (`text_only`) | off | off | Text | .txt, Markdown, Word |
 | Searchable PDF (`searchable_pdf`) | off | off | Document | PDF |
 | Tables to a spreadsheet (`tables`) | off | off | Tables | Excel, CSV, JSON |
-| Extract key information (`key_information`) | off | off | Key information | Excel, CSV, JSON |
 | Screen-reader friendly (`accessible`) | on | on | Document | HTML, Word |
 
-*Extract key information* became available in Priority 1 (`result_view: "fields"`): the card asks for
-a document type and optional own fields (§5.15). `GoalInfo.available` / `unavailable_reason` and
+*Extract key information* (`key_information`) was removed from the upload page on 14 December 2026
+(client decision): it is no longer listed by `GET /api/ocr/options` (`GoalPolicy.listed=False`).
+The id stays valid, so stored jobs and API clients that still send it keep working. Key information
+is found on any document from the review page with **Find key information**, where the document
+type and own fields are chosen (§5.15). `GoalInfo.available` / `unavailable_reason` and
 `422 goal_unavailable` (`require_available_goal`) remain for any future goal that is listed before it
 works; none is at the moment. Goal ids never change (stored documents refer to them); only the
 labels were renamed. The Malay labels are in `ms.json` under `backend.goals`.
@@ -203,8 +205,8 @@ DocumentPreview(file)                      keyed per file: zoom/page reset on a 
 ### 5.3 Choosing settings
 
 - **Basic:** one goal (Editable document, Just the text, Searchable PDF, Tables to a spreadsheet,
-  Extract key information, Screen-reader friendly). See §3. With *Extract key information*,
-  `FieldRequestEditor` adds a **Document type** select (8 categories) and own fields (chips, at most 20,
+  Screen-reader friendly). See §3. On the review page, **Find key information** and
+  `FieldRequestEditor` add a **Document type** select (8 categories) and own fields (chips, at most 20,
   60 characters each), sent as `field_category` and repeated `custom_field` (batches: in the batch body).
 - **PDF password** (`PdfPasswordField`, only for a PDF that PDF.js reports as needing a password): §5.17.
 - **Advanced settings** (collapsed; development by default, or `EXPERT_MODE=true`): the OCR service's
