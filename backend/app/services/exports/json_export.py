@@ -25,7 +25,9 @@ SCHEMA_NOTE = (
     "the element on that page, 'original' is the OCR text and 'corrected' the reviewed text. "
     "'fields' (only when key information was extracted) lists each field with its reviewed 'values' "
     "and the extracted 'original_values'; there 'page' is zero-based and 'source' is document, ai, "
-    "ai_inferred or user. "
+    "ai_inferred or user. 'fields.form_fields' (labelled lines of a form) and 'fields.checkboxes' "
+    "(boxes read from the recognised text; 'checked' is the reviewed state, 'original_checked' as "
+    "read; a tick the OCR could not read may be missing) are null when not extracted. "
     "Element boxes ('bbox') are fractions (0..1) of the page, origin top-left. Tables are LaTeX "
     "'tabular' text; formulas are LaTeX. Picture 'description' is generated automatically."
 )

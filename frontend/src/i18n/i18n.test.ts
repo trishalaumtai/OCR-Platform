@@ -308,6 +308,8 @@ describe('text from the backend', () => {
       // password-protected PDFs
       'pdf_password_required',
       'pdf_password_incorrect',
+      // comparing documents (Priority 2)
+      'same_document',
     ]
     const missing = codes.filter((code) => !i18n.exists(`backend.errors.${code}`, { lng: 'ms' }))
     expect(missing).toEqual([])

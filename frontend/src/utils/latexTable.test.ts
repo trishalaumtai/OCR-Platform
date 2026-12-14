@@ -40,6 +40,14 @@ Glue sticks & 45 \\
   ])('returns null for %s, so the original is shown instead', (_, latex) => {
     expect(parseLatexTable(latex)).toBeNull()
   })
+  it('keeps the text of header cells marked with \\thead and other formatting', () => {
+    const latex =
+      '\\begin{tabular}{ll}\\thead{Description} & \\textbf{\\thead{Qty}} \\\\ Pen & 2 \\\\ \\end{tabular}'
+    expect(parseLatexTable(latex)).toEqual([
+      ['Description', 'Qty'],
+      ['Pen', '2'],
+    ])
+  })
 })
 
 describe('padRows', () => {

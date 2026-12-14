@@ -43,7 +43,12 @@ export type Action =
 export const INITIAL_STATE: State = {
   file: null,
   status: 'idle',
-  settings: { goal: null, expert: {}, fields: { category: 'general', custom_fields: [] } },
+  settings: {
+    goal: null,
+    expert: {},
+    fields: { category: 'general', custom_fields: [] },
+    pictures: { extract_pictures: false, describe_pictures: false },
+  },
   response: null,
   responseGoal: null,
   error: null,

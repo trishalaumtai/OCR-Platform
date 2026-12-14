@@ -76,7 +76,9 @@ def test_no_caption_warning_when_pictures_not_described(client):
 
 
 @pytest.mark.parametrize(
-    "field, value", [("mode", "force_ocr"), ("engine", "nemotron-parse"), ("describe_pictures", "true"), ("include_crops", "false")]
+    # describe_pictures=true is the plain picture option (tests/test_picture_options.py); turning it
+    # off is still an expert override.
+    "field, value", [("mode", "force_ocr"), ("engine", "nemotron-parse"), ("describe_pictures", "false"), ("include_crops", "false")]
 )
 def test_expert_options_rejected_when_disabled(field, value):
     with UserClient(create_app(make_settings(expert_mode=False))) as client:

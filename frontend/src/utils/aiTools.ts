@@ -56,11 +56,18 @@ export function consentedRequest(flow: ConsentFlow, language: Language): AiTaskR
   return { ...flow.draft, consent: true, language } as AiTaskRequest
 }
 
-/** What the consent dialog says is sent: all pages, some pages, or only the most relevant ones. */
+/**
+ * What the consent dialog says is sent: all pages, some pages, only the most relevant ones, or
+ * (comparing) text from both documents with the list of differences.
+ */
 export type SentScope =
-  { kind: 'all'; pages: number } | { kind: 'pages'; pages: number[] } | { kind: 'relevant' }
+  | { kind: 'all'; pages: number }
+  | { kind: 'pages'; pages: number[] }
+  | { kind: 'relevant' }
+  | { kind: 'compare' }
 
 export function sentScope(draft: AiRunDraft, pageCount: number): SentScope {
+  if (draft.tool === 'compare') return { kind: 'compare' }
   if (draft.tool === 'question' || draft.tool === 'find') return { kind: 'relevant' }
   if (draft.tool === 'review' && draft.params.pages)
     return { kind: 'pages', pages: draft.params.pages }

@@ -32,7 +32,11 @@ PostgreSQL (nested JSON) ─▶ review in the browser
   └─▶ ZIP of several documents: built in the background on the backend
         ─▶ DATA_DIR/exports/<export id>.zip, kept until it expires or is deleted ─▶ downloaded
 
-Key information: platform rules over the stored text, on the backend; no model, nothing sent anywhere.
+Key information (with form fields and checkboxes): platform rules over the stored text, on the
+backend; no model, nothing sent anywhere.
+
+Comparing two documents: computed on the backend from the owner's two stored texts on each
+request, sent to the browser, never stored; no model.
 
 AI assistant, ONLY when the user ticks "Allow assistant to use extracted document text":
   text the browser already shows ─▶ include_document_context=true ─▶ backend ─▶ LLM (Ollama)
@@ -40,6 +44,8 @@ AI assistant, ONLY when the user ticks "Allow assistant to use extracted documen
 AI document tools, ONLY after the consent dialog for that run (consent: true, checked by the backend):
   backend reads the owner's stored text (with corrections) ─▶ LLM (Ollama) ─▶ result stored in
   ai_tasks until the document expires or is deleted
+  (compare tool: the list of differences between TWO of the owner's documents ─▶ LLM; the result
+  is kept until EITHER document expires or is deleted)
 ```
 
 | Component | Where it runs | Who manages it |
@@ -92,12 +98,23 @@ falls back to another OCR or AI provider when one is unavailable (tested).
   only in the upload page's memory and forgotten when the file changes and after the upload. PDFs
   protected only against editing are left as they are and never ask for a password.
 - **Key information** (`field_request`, `fields`, `field_corrections`) is stored in the job beside the
-  result and deleted with it. It is found by platform rules; nothing leaves the server for it.
+  result and deleted with it. It is found by platform rules; nothing leaves the server for it. Since
+  Priority 2 this includes form fields, checkboxes and the user's checkbox ticks
+  (`field_corrections.checkboxes`), and the job's `picture_options` (the user's two upload choices,
+  no document content).
 - **AI document-tool results** (summaries, translations, answers, suggestions, and the question or
   request typed by the user) are stored in the `ai_tasks` table, owner-checked, until the document
   expires or is deleted (or the user deletes the result). They never hold a copy of the document.
+- **Comparison explanations** (`compare` AI tool) describe **two** documents, so they follow both:
+  the task stores the other document's id (`params.other`), its expiry is the **earlier** of the two
+  documents' expiry times, and deleting **either** document (Delete, batch delete, or the sweeper
+  finding it expired or gone) deletes the task. A task whose other document disappears before it
+  runs is dropped. So an explanation never keeps text from a deleted document
+  (`tests/test_compare.py` covers both deletions, batch deletion and expiry).
+- **Comparisons** themselves (`POST /api/ocr/compare`) are never stored: they are computed on each
+  request, owner-checked for both documents, and returned to the browser only.
 - **Exports are generated on the server.** Every download (Word, PDF, Excel, TXT, Markdown, CSV,
-  JSON, HTML) is made by the backend from the stored result with the saved corrections:
+  JSON, HTML, LaTeX, the AI knowledge base and the pictures ZIP) is made by the backend from the stored result with the saved corrections:
   - a single download is written to a scratch file under `DATA_DIR/exports/tmp/` and deleted once it
     has been sent (or when generating fails); the sweeper removes any scratch file left by a crash
     after 1 h;
@@ -188,6 +205,12 @@ categories, file *formats* and sizes, durations and counts. They never contain:
   another server set up by the administrator, from `model_location`), that nothing is sent to
   outside AI providers, that nothing in the document changes unless a suggestion is accepted, and
   that results can be wrong. Its checkbox is never ticked in advance.
+- **Comparison explanation: consent covers two documents.** "Explain the differences with AI" on the
+  compare page uses the same dialog; it says that the recognised text of **both** documents and the
+  list of differences between them are sent. The backend checks that the other document
+  (`params.other`) is the signed-in user's own and finished (`404` / `409` otherwise). The model
+  actually receives the computed list of differences with page numbers, cut to `AI_CHUNK_CHARS`,
+  quoting changed lines from both documents, not the two full texts.
 - **The backend enforces it.** `POST /api/ocr/jobs/{id}/ai` refuses anything but `consent: true`
   with `422 consent_required` before any other check. Ownership is checked on the server: the
   backend reads the text of the signed-in user's own document; the browser cannot send text or
@@ -228,13 +251,32 @@ categories, file *formats* and sizes, durations and counts. They never contain:
 
 ## 7. Other baseline protections (verified, unchanged)
 
-- **Ownership:** every job, file, picture, corrections, key-information, AI tool, export and delete
-  route is scoped to the signed-in user. Other users get `404`.
+- **Ownership:** every job, file, picture, corrections, key-information, AI tool, export, compare
+  and delete route is scoped to the signed-in user. Other users get `404` (for a comparison, without
+  saying which of the two documents).
 - **Export files:** the HTML export has no scripts or external resources (a Content-Security-Policy
   meta tag allows only inline styles and `data:` images) and escapes all document text; Excel files
   contain no formula cells and CSV cells that a spreadsheet would run as a formula get a leading
   apostrophe; the JSON export leaves out the owner, user id, storage paths, the service job id and
   media URLs. ZIP entry names are made safe (no path traversal) and de-duplicated.
+- **Untrusted LaTeX from the OCR (Priority 2).** Formula and table LaTeX is document content: a
+  scanned page could contain `\input{/etc/passwd}` or `\write18{...}`, which would run when someone
+  compiles the `.tex` export. The LaTeX export passes OCR LaTeX through only when every command is on
+  a token-level allow-list of maths and table commands, environments are limited to a few maths and
+  table ones, braces balance and there is no `%`, `#`, `^^` or non-ASCII character; anything else is
+  written as escaped text. `\input`, `\include`, `\write`, `\read`, `\openout`, `\immediate`, `\def`,
+  `\catcode`, `\csname`, `\usepackage` and `\documentclass` therefore never come from a document
+  (injection tests in `tests/test_exports_latex.py`). The file loads `graphicx` but never includes a
+  file. Whether the file compiles with pdflatex has not been verified (no TeX installed).
+- **MathML sanitising (Priority 2).** The HTML export turns formulas into MathML with
+  `latex2mathml`, which copies some input through unescaped (`\text{<b>}`, `\href` as an `href`
+  attribute). Its output is therefore parsed and rebuilt from an allow-list of MathML element and
+  attribute names, with every value escaped again: no `href`, event handlers, `<script>` or
+  `<style>`. Anything outside the list, any leftover command, malformed output or output over 50 kB
+  falls back to the plain readable-text rendering (`tests/test_exports_mathml.py`). The page's CSP
+  (no scripts) still applies.
+- **The knowledge-base export** (`.jsonl`) contains document text and the job id, but no owner or
+  user ids.
 - **Uploads:**
   - checked by extension, MIME type, size limit, magic bytes and structure;
   - stored under generated names inside `DATA_DIR/files`, never under the browser's file name;

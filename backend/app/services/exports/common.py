@@ -315,7 +315,8 @@ _RULES = re.compile(
 )
 _NESTED = re.compile(r"\\begin\{(?!tabular\})")
 _TEXT_COMMANDS = ("textbf", "textit", "emph", "underline", "textrm", "textsf", "texttt", "mbox",
-                  "makecell", "shortstack", "text", "textsuperscript", "textsubscript")
+                  "makecell", "thead", "makebox", "shortstack", "text", "textsuperscript",
+                  "textsubscript", "textnormal", "textup", "textsc")
 
 
 def _split_top(text: str, sep: str) -> list[str]:

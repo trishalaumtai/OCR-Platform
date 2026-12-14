@@ -12,7 +12,9 @@ import {
   LINE_ITEM_COLUMNS,
   MAX_CUSTOM_FIELD_CHARS,
   MAX_CUSTOM_FIELDS,
+  type CheckboxCorrections,
   type FieldCorrections,
+  type FormCheckbox,
   type FieldSource,
   type FieldValue,
   type LineItemRow,
@@ -96,14 +98,64 @@ export function sourceKey(source: FieldSource): string {
 
 // ── Corrections ──────────────────────────────────────────────────────────
 
-/** The corrections the server currently has, rebuilt from the reviewed fields. */
+/**
+ * The corrections the server currently has, rebuilt from the reviewed fields: corrected fields,
+ * corrected line items and corrected checkboxes (each kept, so saving one change never drops
+ * another).
+ */
 export function correctionsOf(fields: ReviewedFields): FieldCorrections {
   const corrections: FieldCorrections = {}
   for (const item of fields.items) {
     if (item.corrected) corrections[item.key] = { values: item.values }
   }
   if (fields.line_items?.corrected) corrections.line_items = { rows: fields.line_items.rows }
+  const boxes = checkboxCorrectionsOf(fields)
+  if (Object.keys(boxes).length > 0) corrections.checkboxes = boxes
   return corrections
+}
+
+/** The checkbox corrections the server has: every box the user changed, with its state. */
+export function checkboxCorrectionsOf(fields: ReviewedFields): CheckboxCorrections {
+  const boxes: CheckboxCorrections = {}
+  for (const box of fields.checkboxes ?? []) {
+    if (box.corrected) boxes[box.id] = { checked: box.checked }
+  }
+  return boxes
+}
+
+/**
+ * Corrections after the user ticks or unticks one box. Setting it back to what was read removes
+ * its correction (and an empty "checkboxes" entry is left out).
+ */
+export function withCheckbox(
+  fields: ReviewedFields,
+  box: Pick<FormCheckbox, 'id' | 'checked' | 'original_checked' | 'corrected'>,
+  checked: boolean,
+): FieldCorrections {
+  const corrections = correctionsOf(fields)
+  const boxes = { ...checkboxCorrectionsOf(fields) }
+  const original = box.original_checked ?? (box.corrected ? !box.checked : box.checked)
+  if (checked === original) delete boxes[box.id]
+  else boxes[box.id] = { checked }
+  const { checkboxes: _old, ...rest } = corrections
+  return Object.keys(boxes).length > 0 ? { ...rest, checkboxes: boxes } : rest
+}
+
+/**
+ * Checkboxes grouped by their question, groups in the order they first appear and boxes in
+ * reading order. Boxes without a question share one group (null).
+ */
+export function checkboxGroups(
+  boxes: readonly FormCheckbox[],
+): { group: string | null; boxes: FormCheckbox[] }[] {
+  const groups = new Map<string | null, FormCheckbox[]>()
+  for (const box of boxes) {
+    const group = box.group?.trim() || null
+    const list = groups.get(group)
+    if (list) list.push(box)
+    else groups.set(group, [box])
+  }
+  return [...groups].map(([group, list]) => ({ group, boxes: list }))
 }
 
 /** Corrections with one field's values replaced. `[]` means "not in the document". */

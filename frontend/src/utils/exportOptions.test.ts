@@ -31,8 +31,9 @@ const without = (reasons: Record<string, string>): ExportAvailability[] =>
   )
 
 describe('export menu options', () => {
-  it('lists all eight formats in menu order', () => {
-    expect(exportOptions(allAvailable, []).map((o) => o.format)).toEqual([
+  it('lists the eight main formats, then the three under "More formats"', () => {
+    const options = exportOptions(allAvailable, [])
+    expect(options.map((o) => o.format)).toEqual([
       'docx',
       'pdf',
       'xlsx',
@@ -41,7 +42,26 @@ describe('export menu options', () => {
       'csv',
       'json',
       'html',
+      'tex',
+      'jsonl',
+      'images',
     ])
+    expect(options.filter((o) => o.more).map((o) => o.format)).toEqual(['tex', 'jsonl', 'images'])
+  })
+
+  it('handles the extra formats like the others (availability and reasons)', () => {
+    const options = exportOptions(without({ images: 'no_images', tex: 'no_text' }), ['docx'])
+    const byFormat = Object.fromEntries(options.map((o) => [o.format, o.unavailable]))
+    expect(byFormat.images).toBe('export.reasons.no_images')
+    expect(byFormat.tex).toBe('export.reasons.no_text')
+    expect(byFormat.jsonl).toBeNull()
+    // A backend that does not list the new formats yet: they are offered, and it explains a refusal.
+    const older = allAvailable.filter((e) => !['tex', 'jsonl', 'images'].includes(e.format))
+    expect(
+      exportOptions(older, [])
+        .filter((o) => o.more)
+        .every((o) => !o.unavailable),
+    ).toBe(true)
   })
 
   it('recommends the first of the goal formats that is available', () => {
@@ -239,6 +259,8 @@ describe('ZIP exports', () => {
       'json',
       'html',
       'csv',
+      'tex',
+      'jsonl',
       'images',
     ])
     for (const format of BATCH_EXPORT_FORMATS) {

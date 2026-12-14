@@ -33,11 +33,19 @@ export function padRows(rows: string[][]): string[][] {
   )
 }
 
+// Formatting commands the OCR service wraps cell text in (e.g. \thead{Qty} for header cells): the
+// text is kept, the command dropped. Same list as the backend (services/exports/common.py).
+const TEXT_COMMANDS =
+  /\\(?:textbf|textit|emph|underline|textrm|textsf|texttt|mbox|makecell|thead|makebox|shortstack|text|textsuperscript|textsubscript|textnormal|textup|textsc)\s*(?:\[[^\]]*\])?\{((?:[^{}]|\{[^{}]*\})*)\}/g
+
 function unescapeCell(cell: string): string {
-  return cell
-    .trim()
+  let text = cell.trim()
+  for (let i = 0; i < 3; i++)
+    text = text.replace(TEXT_COMMANDS, (_m, inner: string) => inner.replace(/\\\\/g, ' '))
+  return text
     .replace(/\\([&%$#_{}])/g, '$1')
     .replace(/\s+/g, ' ')
+    .trim()
 }
 
 /** Removes the \( \) or \[ \] delimiters around a formula for plain-text display. */

@@ -39,7 +39,7 @@ from ..services.key_information import KEY_INFORMATION_GOAL, field_request
 from ..services.page_count import inspect_document
 from ..services.pdf_unlock import MAX_PASSWORD_CHARS, unlock_if_needed
 from ..services.ocr_client import OcrClient
-from ..services.processing_policy import DEFAULT_GOAL, goal_catalogue, require_available_goal
+from ..services.processing_policy import DEFAULT_GOAL, PictureOptions, goal_catalogue, require_available_goal
 from ..dependencies import get_ai_tasks
 from ..storage.accounts import AccountStore
 from ..storage.ai_tasks import AiTaskStore
@@ -124,8 +124,15 @@ async def process(
     ),
     mode: Mode | None = Form(None, description="Expert only"),
     engine: Engine | None = Form(None, description="Expert only"),
-    describe_pictures: bool | None = Form(None, description="Expert only"),
+    describe_pictures: bool | None = Form(
+        None,
+        description="true: describe each picture in words (any goal but searchable_pdf; not an expert option). "
+        "false: expert only (turns the goal's descriptions off)",
+    ),
     include_crops: bool | None = Form(None, description="Expert only"),
+    extract_pictures: bool | None = Form(
+        None, description="true: save each picture's image so exports can include it (any goal but searchable_pdf)"
+    ),
     pdf_password: str | None = Form(
         None,
         max_length=MAX_PASSWORD_CHARS,
@@ -188,8 +195,18 @@ async def process(
             fields_wanted = batch.get("field_request") or field_request(None, None)
         else:
             fields_wanted = field_request(field_category, custom_field)
+    # Picture options (not expert overrides): they can only turn options on. A batch's documents
+    # use the batch's choices, like its goal.
+    if batch_id is not None:
+        pictures = PictureOptions.from_stored(batch.get("picture_options"))
+    else:
+        pictures = PictureOptions.from_values(extract_pictures, describe_pictures)
     overrides = ExpertOverrides(
-        mode=mode, engine=engine, describe_pictures=describe_pictures, include_crops=include_crops
+        mode=mode,
+        engine=engine,
+        # describe_pictures=true is the picture option above; only turning it off is an expert override.
+        describe_pictures=False if describe_pictures is False else None,
+        include_crops=include_crops,
     )
     if not overrides.is_empty() and not settings.expert_options_enabled:
         raise PlatformError(
@@ -214,7 +231,7 @@ async def process(
         job = build_job(
             store, validated, goal, owner,
             user_id=user["id"], stored_as=stored_as, pages=pages, batch_id=batch_id,
-            overrides=overrides, field_request=fields_wanted,
+            overrides=overrides, field_request=fields_wanted, pictures=pictures,
         )
         # 4. Quota, queue and batch limits, the charge and the queued job: one transaction.
         outcome = await accounts.reserve(
@@ -404,6 +421,7 @@ async def create_batch(
     fields_wanted = (
         field_request(body.field_category, body.custom_fields) if body.goal.value == KEY_INFORMATION_GOAL else None
     )
+    pictures = PictureOptions.from_values(body.extract_pictures, body.describe_pictures)
     if body.planned_documents > settings.max_files_per_batch:
         raise PlatformError(
             422,
@@ -420,6 +438,7 @@ async def create_batch(
         planned_documents=body.planned_documents,
         uploads_finished=False,
         **({"field_request": fields_wanted} if fields_wanted is not None else {}),
+        **({"picture_options": pictures.stored()} if not pictures.is_empty() else {}),
     )
     await store.create_batch(batch)
     return _batch_summary(batch, [])

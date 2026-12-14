@@ -35,10 +35,14 @@ from .catalogue import (
     clean_custom_fields,
     custom_key,
 )
+from .forms import checkboxes as find_checkboxes
+from .forms import form_fields as find_form_fields
 from .model import MAX_EVIDENCE_CHARS, MAX_VALUE_CHARS, MAX_VALUES
 
 VERSION = 1
 MAX_LINE_ITEM_ROWS = 500
+# Categories whose key information includes every labelled line of the form (forms.form_fields).
+FORM_FIELD_CATEGORIES = frozenset({"application_form", "government_form", "general"})
 
 # ── Label synonyms (English and Malay), best first ─────────────────────────────
 
@@ -197,7 +201,6 @@ _ADDRESS_LINE = re.compile(
     r"Avenue|Ave\.|Bandar|Seksyen|Section)\b",
     re.I,
 )
-_CHECKED = re.compile(r"^\s*(?:\[\s*[xX✓✔]\s*\]|\(\s*[xX✓✔]\s*\)|[☑☒✓✔■])\s*(\S.*)$")
 _PAYMENT_METHODS = re.compile(
     r"^\s*(cash|tunai|credit card|debit card|kad kredit|kad debit|visa|mastercard|master card|amex|e-wallet|"
     r"ewallet|touch ?'?n ?go|tng|grabpay|boost|duitnow(?: qr)?|fpx|online banking|perbankan dalam talian|"
@@ -249,8 +252,8 @@ def _clip(text: str, limit: int) -> str:
     return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
 
 
-def _read_document(job: Mapping[str, Any]) -> _Document:
-    result = reviewed_result(job)
+def _read_document(job: Mapping[str, Any], result: Mapping[str, Any] | None = None) -> _Document:
+    result = reviewed_result(job) if result is None else result
     lines: list[_Line] = []
     tables: list[tuple[int, int, list[list[str]], int]] = []
     table_number = 0
@@ -353,6 +356,12 @@ def _find_dates(text: str) -> list[tuple[int, int, str, str | None]]:
                 taken.append((start, end))
                 found.append((start, end, match.group(0), normalized))
     return sorted(found)
+
+
+def find_dates(text: str) -> list[tuple[int, int, str, str | None]]:
+    """Public view of the date detector (used by document comparison): (start, end, text, ISO date
+    or None when ambiguous) for every date in ``text``."""
+    return _find_dates(text)
 
 
 def _plain_decimal(number: str) -> str:
@@ -580,7 +589,7 @@ def _labelled_values(doc: _Document, labels: list[_Label]) -> dict[str, list[_Ca
 def _detect(doc: _Document) -> dict[str, list[dict]]:
     """Values found by pattern alone, per pattern kind, in document order (duplicates included)."""
     out: dict[str, list[dict]] = {k: [] for k in ("date", "amount", "email", "phone", "id_number",
-                                                   "organisation", "address", "selected", "payment")}
+                                                   "organisation", "address", "payment")}
     for line in doc.lines:
         if line.labelled_row:
             continue  # its cells are lines of their own
@@ -599,9 +608,6 @@ def _detect(doc: _Document) -> dict[str, list[dict]]:
             out["organisation"].append(_value(line, name, None))
         if _POSTCODE_STATE.search(text):
             out["address"].append(_address_lines_before(line, doc))
-        checked = _CHECKED.match(text)
-        if checked:
-            out["selected"].append(_value(line, checked.group(1).strip(), None))
         payment = _PAYMENT_METHODS.match(text)
         if payment:
             out["payment"].append(_value(line, payment.group(1), None))
@@ -767,8 +773,10 @@ def extract_fields(
     if category not in CATEGORIES:
         raise ValueError("unknown category")
     custom = clean_custom_fields(custom_fields)
-    doc = _read_document(job)
+    result = reviewed_result(job)
+    doc = _read_document(job, result)
     detected = _detect(doc)
+    boxes = find_checkboxes(result)
     keys = CATEGORY_FIELDS[category]
 
     items: list[dict] = []
@@ -801,7 +809,7 @@ def extract_fields(
                 elif definition.kind == "amount":
                     values = detected["amount"]
                 elif key == "selected_answers":
-                    values = detected["selected"]
+                    values = _selected_answers(boxes)
                 else:
                     values = []
                 items.append(_item(key, definition.en, definition.kind, True, _dedupe(values)))
@@ -824,7 +832,20 @@ def extract_fields(
         "method": "rules",
         "items": items,
         "line_items": _line_items(doc) if category in LINE_ITEM_CATEGORIES else None,
+        # Priority 2 (additive; older stored fields have neither key, which reads as null).
+        "form_fields": find_form_fields(result) if category in FORM_FIELD_CATEGORIES else None,
+        "checkboxes": boxes or None,
     }
+
+
+def _selected_answers(boxes: list[dict]) -> list[dict]:
+    """The labels of the ticked checkboxes ("[x] Student" -> "Student"), as read from the text."""
+    values = []
+    for box in boxes:
+        if box["checked"]:
+            line = _Line(box["page"], box["element"], box["evidence"], box["evidence"])
+            values.append(_value(line, box["label"], None))
+    return values
 
 
 def _fallback(key: str, detected: dict[str, list[dict]]) -> dict | None:

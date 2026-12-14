@@ -21,12 +21,13 @@ Browser (React) ──▶ Platform backend (FastAPI, :8000) ──▶ OCR servic
 | Batches | Up to 10 documents (500 MB, 500 pages in total) with one goal. Each file is checked and can be removed before upload; the batch page shows progress, opens finished results early, and offers per-document Try again, download and delete. It survives a browser refresh and a backend restart |
 | Queue | Every upload is accepted at once (`202`) and queued; at most 2 documents per user and 4 in total run at the same time, the rest wait their turn. Failed documents can be tried again without paying twice |
 | Preview | The original file, page by page (PDF.js) with zoom, before and after processing |
-| Processing | Six client-friendly goals instead of OCR options; progress, cancel, plain-language errors and **Try again** |
+| Processing | Six client-friendly goals instead of OCR options; progress, cancel, plain-language errors and **Try again**. Optional *Additional options* (every goal except Searchable PDF, also for batches): **Extract pictures and figures** and **Describe pictures in words** (slower, about 2 s per picture) |
 | Review | Original and result side by side, synced pages, coloured regions linked to text blocks, readable tables and formulas, picture descriptions, page quality and warnings. Views: Document, Text, Tables (only when the document has tables) and Key information (when it was extracted) |
-| Key information | *Extract key information* goal: choose a document type (general, invoice, receipt, purchase order, financial document, application form, government form, or only your own fields) and up to 20 fields of your own. Deterministic rules (no AI model) find values with their page and evidence line; missing fields are shown as not found, never guessed. Edit, mark as not in the document, reset, and edit line items. Other goals offer **Find key information** |
+| Key information | *Extract key information* goal: choose a document type (general, invoice, receipt, purchase order, financial document, application form, government form, or only your own fields) and up to 20 fields of your own. Deterministic rules (no AI model) find values with their page and evidence line; missing fields are shown as not found, never guessed. Edit, mark as not in the document, reset, and edit line items. Other goals offer **Find key information**. **Form fields** (labelled lines of application, government and general documents; read-only) and **checkboxes** (read from box glyphs such as ☐ ☒ [x] in the recognised text, grouped by their question; ticks can be corrected). A tick the OCR did not write as a glyph is missed, and the page says so |
+| Compare documents | Compare two of your finished documents (sidebar *Compare documents*, or *Compare with…* in My documents): added, removed and changed lines with word-level highlighting, changed numbers and dates, structure (pages, headings, tables, pictures, formulas) and key information. Your corrections are included; nothing is stored. Optional AI explanation of the differences, behind the consent dialog |
 | AI document tools | Optional, behind a consent dialog before every run: summarise, translate (English ↔ Malay), ask the document, find information, review OCR errors (suggestions you accept or reject) and fill missing key information. Results are labelled AI-generated with page citations checked against the text; nothing in the document changes unless you accept a suggestion |
 | Correction | Fix any text, heading, caption, formula or table cell in place; corrections are marked, can be undone, and the original OCR text stays one click away |
-| Export | Eight formats, all generated **on the server** from the stored result with your saved corrections applied: **Word (.docx)** with headings, tables and pictures; **searchable PDF** (your original pages or images with selectable text); **Excel (.xlsx)** with a Summary sheet and one sheet per table; plain text, Markdown, CSV (tables), HTML and full JSON. Key information, when extracted, is included (JSON `fields`, Excel "Key information" and "Line items" sheets, a key-information CSV, and a section in HTML, Word and Markdown). HTML and Word have a screen-reader-oriented structure (landmarks, contents list, heading levels that never skip, table headers, labelled generated descriptions); no accessibility standard conformance is claimed. Labels inside the files follow the interface language (EN/BM). Per-table CSV in the Tables view |
+| Export | Eight main formats, plus three under **More formats** (LaTeX .tex, AI knowledge base .jsonl, Pictures .zip), all generated **on the server** from the stored result with your saved corrections applied: **Word (.docx)** with headings, tables and pictures; **searchable PDF** (your original pages or images with selectable text); **Excel (.xlsx)** with a Summary sheet and one sheet per table; plain text, Markdown, CSV (tables), HTML (formulas as MathML) and full JSON; **LaTeX** for maths and academic documents (pdflatex compilation not yet verified); an **AI knowledge base** (text in sections, one JSON chunk per line, ready for search or AI tools); and the **pictures** with their captions and descriptions. Key information, when extracted, is included (JSON `fields`, Excel "Key information", "Line items", "Form fields" and "Checkboxes" sheets, key-information CSVs, and a section in HTML, Word, Markdown and LaTeX). HTML and Word have a screen-reader-oriented structure (landmarks, contents list, heading levels that never skip, table headers, labelled generated descriptions); no accessibility standard conformance is claimed. Labels inside the files follow the interface language (EN/BM). Per-table CSV in the Tables view |
 | ZIP of several documents | On the batch page and in My documents: choose documents and a format (or the picture crops), and a ZIP (`OCR_Batch_Results/` plus `batch_summary.json`) is prepared in the background with "N of M documents" progress, then downloaded. It is deleted with the earliest-expiring document it contains |
 | Long documents | PDFs the OCR service processes in the background (over 10 pages) are followed automatically: "waiting / reading pages" status, Cancel, then the result |
 | Pictures | The pictures the OCR service saved are shown on the review page and embedded in Word, through the backend (the service's key never reaches the browser) |
@@ -63,7 +64,9 @@ upload, edit, delete, export or open anything.
 **AI document tools** (review page, separate from the chat panel) use the same model server:
 Summarise (short or detailed), Translate (English ↔ Malay, page by page, with Copy and Download .txt),
 Ask this document, Find information, Review OCR errors and, on the Key information view, *Ask AI to
-fill missing fields*. Before **every** run a dialog says what is sent (all pages, or only the pages most
+fill missing fields*; on the compare page, *Explain the differences with AI* (its consent dialog says
+that the recognised text of **both** documents and the list of differences are sent; the result is
+deleted when either document is). Before **every** run a dialog says what is sent (all pages, or only the pages most
 relevant to your question), where it goes (this platform's server or another server set up by your
 administrator), that nothing goes to outside AI providers, and that nothing changes unless you accept
 a suggestion; the agreement box is never ticked in advance. Tasks run in the background, are stored
@@ -195,6 +198,12 @@ cd backend
 
 The tests never call the real OCR service or Ollama: `backend/tests/fakes/` holds a test-only fake OCR
 service and fake Ollama server, and the tests connect the real clients to them in-process.
+Priority 2 added `test_compare.py` (comparison, the `compare` AI tool, its deletion cascade and
+expiry), `test_fields_forms.py` (form fields and checkboxes, including the live glyph strings),
+`test_picture_options.py`, `test_exports_latex.py` (structure, escaping, allow-list, injection, and a
+pdflatex compile test that is **skipped when pdflatex is not installed**, as on the development
+machine and the server), `test_exports_knowledge_base.py` and `test_exports_mathml.py`. On Windows:
+`backend/.venv/Scripts/python.exe -m pytest` from `backend/`.
 
 The tests need the `ocr_platform_test` database (above). They connect as `ocr_platform` without a
 password, which works with Homebrew's default local "trust" login; elsewhere set
@@ -216,7 +225,7 @@ walkthroughs, below).
 
 ### Browser walkthroughs (`npm run e2e`)
 
-Eight scripted walkthroughs (`frontend/e2e/run.mjs`) drive the real app in headless Chrome: `workflow` (upload → review →
+Nine scripted walkthroughs (`frontend/e2e/run.mjs`) drive the real app in headless Chrome: `workflow` (upload → review →
 correct → export → failure/retry, every fake-service scenario, phone layout), `language-assistant` (EN/BM and
 the AI assistant; adapts to an enabled or disabled assistant), `jobs-and-pictures`, `export-files`
 (downloads Word and PDF files and opens them), `documents` (sign-in, page usage, stored documents,
@@ -225,8 +234,13 @@ delete, sign-out), `batches` (per-file checks, the batch dashboard, retry, reloa
 `accessibility` (axe-core in both languages, sign-in page included, plus keyboard-only use) and
 `key-info-ai` (key information upload, review, correction and export; the AI document tools with the
 consent dialog, OCR review suggestions accepted as corrections, a prompt-injection document, AI-filled
-fields; password-protected PDFs). All eight pass against the fakes; none has been run against the
-live OCR service or the live model. They need the test-only fake OCR service and fake Ollama
+fields; password-protected PDFs) and `compare-and-formats` (Priority 2: the *More formats* downloads
+LaTeX, knowledge base and pictures ZIP; the picture options reaching the backend; a checkbox toggled,
+reloaded and still toggled; comparing two documents with a changed number and an added line; the AI
+explanation with consent cancelled, then agreed). All nine pass against the fakes (14 December 2026:
+workflow 59/59, language-assistant 50/50, jobs-and-pictures 20/20, export-files 20/20, documents
+38/38, batches 35/35, accessibility 56/56, key-info-ai 43/43, compare-and-formats 45/45); none has
+been run against the live OCR service or the live model. They need the test-only fake OCR service and fake Ollama
 running, and both servers running with `APP_ENV=development` and the backend pointed at the fakes,
 Google Chrome installed (or `CHROME_PATH`), the two test accounts `e2e-user` and
 `e2e-user-2` (password `e2e test password`, or set `E2E_PASSWORD`), and limits high enough for many
@@ -248,8 +262,10 @@ LLM_MODEL=fake-model:latest                # the fake's default model name
 
 The fake picks its answer from the uploaded **file name** (lower-cased, `-` and spaces read as `_`,
 first match wins): `long_document` (a background job, `202`), `multi_page`, `quality` (quality
-warnings), `picture` (pictures and captions), `formula`, `table`, `empty`, `fail` (HTTP 502), otherwise
-standard text. These are synthetic sample results for testing only; the platform itself never uses them.
+warnings), `picture` (pictures and captions), `formula`, `table`, `empty`, `fail` (HTTP 502),
+`injection`, `receipt`, `checkbox_form` (checkbox glyphs as the live model writes them),
+`application_form`, `invoice`, otherwise standard text (full table in
+[docs/API_INTEGRATION.md](docs/API_INTEGRATION.md) §3). These are synthetic sample results for testing only; the platform itself never uses them.
 
 Safari: `npm run e2e:safari` (a separate WebDriver script, since puppeteer cannot drive Safari). Turn
 on Safari → Settings → Advanced → *Show features for web developers*, then Developer → *Allow remote
@@ -352,7 +368,9 @@ image clean-up) and the same original bytes are what gets sent for processing.
 5. Choose **what you would like to do with your document**: *Editable document* (recommended),
    *Just the text*, *Searchable PDF*, *Tables to a spreadsheet*, *Extract key information* or
    *Screen-reader friendly*. With *Extract key information*, also choose the **Document type** and add
-   up to 20 fields of your own (e.g. "Student ID"). No OCR knowledge is needed.
+   up to 20 fields of your own (e.g. "Student ID"). No OCR knowledge is needed. For every goal except
+   *Searchable PDF*, **Additional options** (collapsed) offers *Extract pictures and figures* (save
+   each picture so you can download them) and *Describe pictures in words* (slower); both start unticked.
 6. Optional, only when expert mode is on (`EXPERT_MODE`; development by default): open **Advanced
    settings** to override the OCR service's reading mode, engine or picture options.
 7. Click **Process document**. A progress bar shows while the backend works (you can **Cancel**). On
@@ -368,7 +386,10 @@ image clean-up) and the same original bytes are what gets sent for processing.
    value(s), source, page (click to highlight it on the preview) and evidence; you can edit a value,
    mark it **Not in document**, **Reset to original**, edit line items, choose another document type
    and **Extract again**, or **Ask AI to fill missing fields**. For other goals, **Find key information**
-   runs the same rules with the general document type.
+   runs the same rules with the general document type. **Form fields** lists the form's labelled
+   lines (to fix one, correct the text on the Text tab, then extract again); **Checkboxes** lists the
+   boxes found in the text by question, and ticking or unticking one saves a correction (marked
+   *Corrected*). A tick the OCR could not read may be missing.
    **AI document tools** (if the assistant is enabled): Summarise, Translate, Ask this document, Find
    information and Review OCR errors. Each run first shows the consent dialog; results are marked
    AI-generated with the model name and can be deleted. Review suggestions show the original and the
@@ -384,7 +405,8 @@ image clean-up) and the same original bytes are what gets sent for processing.
     the server from the saved result (pending corrections are saved first). The format that suits your
     goal is marked *Recommended*; formats this document cannot be exported to are greyed out with the
     reason (e.g. "No tables to export"). The JSON file lists every correction next to the original OCR
-    text. The Tables view also has **Download CSV** for each table.
+    text. The Tables view also has **Download CSV** for each table. **More formats** (below the
+    eight) adds **LaTeX (.tex)**, **AI knowledge base (.jsonl)** and **Pictures (.zip)**.
 11. **Several documents at once**: on the batch page or in **My documents**, select documents (one,
     several or all completed), choose a format (or *Images* for the picture crops) and press
     **Download as ZIP**. The ZIP is prepared in the background ("N of M documents"), survives a page
@@ -399,6 +421,9 @@ image clean-up) and the same original bytes are what gets sent for processing.
     Documents belong to your account; other users cannot see them. Deleting a document does not
     give its pages back to the daily quota (the OCR work was already done).
     Details: [docs/DATABASE.md](docs/DATABASE.md).
+    **Compare with…** on a completed document (or **Compare documents** in the sidebar) opens
+    `/compare`: choose the second document and press **Compare** to see text changes, numbers, dates,
+    structure and key information, then optionally **Explain the differences with AI**.
 14. **Privacy**: a short notice next to the upload area says how long documents are kept and that
     the assistant only sees document text when you switch that on; **Privacy** in the sidebar
     explains what is processed, where, and for how long, in English and Bahasa Melayu. Details and
@@ -421,22 +446,23 @@ ocr-platform/
 │   │   ├── config.py            settings from environment / .env
 │   │   ├── errors.py            PlatformError + one JSON error shape
 │   │   ├── dependencies.py      shared settings / OCR client for routes
-│   │   ├── routes/              health.py, ocr.py, exports.py, fields.py, ai_tools.py  (thin HTTP handlers)
+│   │   ├── routes/              health.py, ocr.py, exports.py, fields.py, compare.py, ai_tools.py  (thin HTTP handlers)
 │   │   ├── services/            file_service.py, pdf_unlock.py, processing_policy.py, document_processing.py,
 │   │   │                        ocr_client.py, live_ocr.py, identity.py (session
 │   │   │                        cookie), job_poller.py, retention.py (24 h sweeper),
 │   │   │                        exports/ (one module per export format), export_worker.py (background ZIPs),
-│   │   │                        fields/ + key_information.py (key information rules), ai_tools/ (AI document tools)
+│   │   │                        fields/ + key_information.py (key information rules, forms.py: form fields and checkboxes),
+│   │   │                        compare.py (document comparison), ai_tools/ (AI document tools)
 │   │   ├── storage/             documents.py (PostgreSQL JSONB, one document per job; batches; exports), ai_tasks.py, accounts.py, connections.py, files.py, export_files.py
 │   │   └── schemas/             ocr_service.py (service contract), platform.py (our API), ai_tools.py
 │   ├── tests/                   pytest suite
-│   │   └── fakes/               test-only fake OCR service + fake Ollama (fixtures/: 13 synthetic JSON responses, incl. invoice, receipt, application form, prompt injection)
+│   │   └── fakes/               test-only fake OCR service + fake Ollama (fixtures/: 14 synthetic JSON responses, incl. invoice, receipt, application form, checkbox form, prompt injection)
 │   ├── .env.example
 │   └── requirements.txt
 ├── frontend/
 │   ├── src/
-│   │   ├── components/          common/, layout/, upload/ (FieldRequestEditor, PdfPasswordField), viewer/ (ExportMenu, KeyInformationView), exports/ (ZipExportPanel), ai/ (AiToolsPanel, ConsentDialog)
-│   │   ├── pages/               UploadPage.tsx, ReviewPage.tsx, DocumentsPage.tsx
+│   │   ├── components/          common/, layout/, upload/ (FieldRequestEditor, PdfPasswordField, PictureOptionsPanel), viewer/ (ExportMenu, KeyInformationView), exports/ (ZipExportPanel), ai/ (AiToolsPanel, ConsentDialog), compare/ (CompareResults, CompareExplanation)
+│   │   ├── pages/               UploadPage.tsx, ReviewPage.tsx, DocumentsPage.tsx, ComparePage.tsx
 │   │   ├── hooks/               health polling, capabilities, object URLs, PDF loading, drag and drop
 │   │   ├── context/             current session: file, settings, status, result (+ reducer, corrections sync)
 │   │   ├── lib/pdf.ts           lazy PDF.js loader (worker bundled locally)
@@ -479,8 +505,9 @@ ocr-platform/
 - Corrections change text only: regions cannot be moved, elements cannot be added, removed or
   re-typed, and table editing cannot add or remove rows or columns. Pictures cannot be corrected.
 - Exports have been tested only against the fake OCR service and unit fixtures, not with live OCR
-  results. Formulas are LaTeX source in Markdown and readable text in TXT, Word, HTML and the PDF
-  (not Word equations). Markdown writes tables with merged cells as their LaTeX source; CSV keeps a
+  results. Formulas are LaTeX source in Markdown, MathML in HTML (readable text when a formula cannot
+  be converted safely), `\[ ... \]` in LaTeX, and readable text in TXT, Word and the PDF (not Word
+  equations: OMML is deferred). Markdown writes tables with merged cells as their LaTeX source; CSV keeps a
   merged cell's text in its first cell.
 - Excel: a Summary sheet plus one sheet per table. Number detection is deliberately conservative
   (identifiers with leading zeros, long digit runs and anything with letters stay text; dates only as
@@ -506,6 +533,24 @@ ocr-platform/
   citation is verified (verification only means the quoted text is on that page). Translation is
   English ↔ Malay only. Summary, translation and review refuse documents longer than
   `AI_MAX_DOCUMENT_CHARS`; question and find read only the most relevant pages.
+- **Priority 2 is not deployed yet** and was tested only against the fakes and unit fixtures.
+- Checkboxes are read **only from box glyphs** in the recognised text (☐ ☒ ☑ [x] [ ] ...): the OCR
+  contract has no checkbox element. On a synthetic form (live model, 14 December 2026) most boxes
+  came back as glyphs, but one ticked box came back as a picture with its label alone, so a tick can
+  be missed. The Key information view and the exports say so; users can correct ticks.
+- The live model marks table header cells with `\thead{...}`. The table readers now remove it
+  (before, it leaked into translations and stopped invoice line items from being found); a live
+  re-check after deploy is still pending.
+- LaTeX export: compiling with pdflatex is **unverified** (no TeX installation on the development
+  machine or the server; the compile test is skipped). Formulas and tables whose LaTeX uses commands
+  outside the safety allow-list are written as plain escaped text; characters such as emoji are left
+  out.
+- Not built (deferred): **PDF/A** output (needs a validator; veraPDF needs Java, which the server
+  does not have, and the PDF/A label is not used without validation), Word equations (OMML), and
+  checkbox detection beyond glyphs. No WCAG, PDF/UA or PDF/A compliance is claimed.
+- Document comparison: at most 20,000 lines per document and 3,000 listed changes (marked
+  *shortened* beyond that); lines are compared ignoring case and spacing. Timings on synthetic
+  documents are in docs/PERFORMANCE.md.
 - **Technical details** (raw JSON) on the review page and **Advanced settings** on the upload page are
   shown only when expert mode is on (development by default); `EXPERT_MODE=false` hides both from
   clients.
@@ -527,4 +572,4 @@ ocr-platform/
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how the pieces fit together and why
 - [docs/API_INTEGRATION.md](docs/API_INTEGRATION.md): the OCR service contract, the platform API, and how to go live
 - [docs/DEVELOPMENT_LOG.md](docs/DEVELOPMENT_LOG.md): daily progress, decisions and test results
-- [docs/PERFORMANCE.md](docs/PERFORMANCE.md): batch and queue measurements (stand-in OCR, not the real service)
+- [docs/PERFORMANCE.md](docs/PERFORMANCE.md): batch and queue measurements (stand-in OCR, not the real service) and document-comparison timings

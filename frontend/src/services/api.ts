@@ -13,6 +13,7 @@ import type {
   BatchDetail,
   BatchExportFormat,
   BatchSummary,
+  Comparison,
   CurrentUser,
   ErrorDetails,
   ExpertOverrides,
@@ -23,6 +24,7 @@ import type {
   FieldRequest,
   HealthResponse,
   OcrCapabilities,
+  PictureOptions,
   ProcessDocumentResponse,
   ProcessingJobResponse,
   ReviewedFields,
@@ -126,6 +128,8 @@ export interface ProcessDocumentRequest {
   expert?: ExpertOverrides
   /** key_information goal only: the document type and the user's own fields. */
   fields?: FieldRequest
+  /** "Additional options": only the ticked ones are sent (they can only turn options on). */
+  pictures?: PictureOptions
   /**
    * The password of a password-protected PDF, used once by the server to unlock it. Sent only
    * with a PDF; never stored here.
@@ -143,6 +147,24 @@ function appendFieldRequest(form: FormData, goal: ExtractionGoal, fields?: Field
   if (goal !== 'key_information' || !fields) return
   form.append('field_category', fields.category)
   for (const label of fields.custom_fields) form.append('custom_field', label)
+}
+
+/**
+ * Adds the ticked picture options. An Advanced setting for the same option (expert mode) wins, so
+ * the server never receives the field twice.
+ */
+function appendPictureOptions(form: FormData, pictures?: PictureOptions, expert?: ExpertOverrides) {
+  if (pictures?.extract_pictures) form.append('extract_pictures', 'true')
+  if (pictures?.describe_pictures && expert?.describe_pictures === undefined)
+    form.append('describe_pictures', 'true')
+}
+
+/** The ticked picture options as batch body fields (nothing when none is ticked). */
+export function pictureBody(pictures?: PictureOptions): Partial<PictureOptions> {
+  return {
+    ...(pictures?.extract_pictures ? { extract_pictures: true } : {}),
+    ...(pictures?.describe_pictures ? { describe_pictures: true } : {}),
+  }
 }
 
 // ── Sign-in and usage ─────────────────────────────────────────────────────
@@ -256,7 +278,7 @@ export function isProcessDocumentResponse(body: unknown): body is ProcessDocumen
 
 export async function processDocument(
   file: File,
-  { goal, expert, fields, pdfPassword }: ProcessDocumentRequest,
+  { goal, expert, fields, pictures, pdfPassword }: ProcessDocumentRequest,
   {
     signal,
     timeoutMs,
@@ -269,6 +291,7 @@ export async function processDocument(
   form.append('document', file)
   form.append('goal', goal)
   appendFieldRequest(form, goal, fields)
+  appendPictureOptions(form, pictures, expert)
   appendPdfPassword(form, file, pdfPassword)
   for (const [key, value] of Object.entries(expert ?? {})) {
     if (value !== undefined) form.append(key, String(value))
@@ -391,12 +414,15 @@ const batchPath = (batchId: string) => `/ocr/batches/${encodeURIComponent(batchI
 
 export function createBatch({
   fields,
+  pictures,
   ...body
 }: {
   goal: ExtractionGoal
   planned_documents: number
   /** key_information goal only: every document of the batch uses it. */
   fields?: FieldRequest
+  /** "Additional options" for every document of the batch. */
+  pictures?: PictureOptions
 }): Promise<BatchSummary> {
   const fieldBody =
     body.goal === 'key_information' && fields
@@ -405,7 +431,7 @@ export function createBatch({
   return request<BatchSummary>('/ocr/batches', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ...body, ...fieldBody }),
+    body: JSON.stringify({ ...body, ...fieldBody, ...pictureBody(pictures) }),
   })
 }
 
@@ -502,6 +528,26 @@ export function saveFieldCorrections(
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ corrections }),
+  })
+}
+
+// ── Comparing two documents ───────────────────────────────────────────────
+
+/**
+ * Compares two of the user's finished documents (their reviewed text, corrections applied).
+ * Computed by the server on each request and never stored. Rejects with e.g. same_document,
+ * job_not_found or job_not_done.
+ */
+export function compareDocuments(
+  first: string,
+  second: string,
+  signal?: AbortSignal,
+): Promise<Comparison> {
+  return request<Comparison>('/ocr/compare', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ first, second }),
+    signal,
   })
 }
 

@@ -21,6 +21,8 @@ import {
   type FieldRequest,
   type FieldSource,
   type FieldValue,
+  type FormCheckbox,
+  type FormField,
   type LineItemRow,
   type ReviewedField,
   type ReviewedFields,
@@ -28,6 +30,7 @@ import {
 import { formatDateTime } from '../../utils/format'
 import {
   acceptFieldSuggestion,
+  checkboxGroups,
   cleanLineItemRows,
   correctionsOf,
   editedValues,
@@ -37,6 +40,7 @@ import {
   sameValueTexts,
   sourceKey,
   withFieldValues,
+  withCheckbox,
   withLineItems,
   withoutCorrection,
 } from '../../utils/fields'
@@ -160,6 +164,22 @@ export function KeyInformationView({
           saving={saving === 'line_items'}
           onSave={(rows) => save('line_items', withLineItems(current(), cleanLineItemRows(rows)))}
           onReset={() => void save('line_items', withoutCorrection(current(), 'line_items'))}
+          onLocate={onLocate}
+        />
+      )}
+
+      {fields.form_fields && fields.form_fields.length > 0 && (
+        <FormFieldsTable formFields={fields.form_fields} onLocate={onLocate} />
+      )}
+
+      {fields.checkboxes && fields.checkboxes.length > 0 && (
+        <CheckboxList
+          boxes={fields.checkboxes}
+          busy={saving !== null}
+          saving={saving}
+          onToggle={(box, checked) =>
+            void save(`checkbox:${box.id}`, withCheckbox(fields, box, checked))
+          }
           onLocate={onLocate}
         />
       )}
@@ -615,6 +635,166 @@ function LineItemsEditor({
           </button>
         )}
       </div>
+    </section>
+  )
+}
+
+/**
+ * Every labelled line of the form ("Label: value"), read-only: a wrong one is fixed by correcting
+ * the text on the Text tab and extracting again.
+ */
+function FormFieldsTable({
+  formFields,
+  onLocate,
+}: {
+  formFields: FormField[]
+  onLocate: LocateFn
+}) {
+  const { t } = useTranslation()
+  return (
+    <section
+      className="card min-w-0 space-y-3 p-4"
+      aria-labelledby="form-fields-heading"
+      data-testid="form-fields"
+    >
+      <h3 id="form-fields-heading" className="text-sm font-bold text-stone-800">
+        {t('keyInfo.formFields.title')}
+      </h3>
+      <p className="text-xs text-stone-600">{t('keyInfo.formFields.hint')}</p>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[32rem] text-left text-sm">
+          <caption className="sr-only">{t('keyInfo.formFields.title')}</caption>
+          <thead className="text-xs text-stone-600">
+            <tr>
+              <th scope="col" className="px-1.5 py-1.5">
+                {t('keyInfo.formFields.label')}
+              </th>
+              <th scope="col" className="px-1.5 py-1.5">
+                {t('keyInfo.formFields.value')}
+              </th>
+              <th scope="col" className="px-1.5 py-1.5">
+                {t('keyInfo.formFields.page')}
+              </th>
+              <th scope="col" className="px-1.5 py-1.5">
+                {t('keyInfo.formFields.evidence')}
+              </th>
+            </tr>
+          </thead>
+          <tbody className="align-top">
+            {formFields.map((field) => (
+              <tr key={field.id} className="border-t border-stone-100" data-testid="form-field">
+                <th scope="row" className="px-1.5 py-1.5 font-semibold break-words text-stone-800">
+                  {field.label}
+                </th>
+                <td className="px-1.5 py-1.5 break-words text-stone-900">{field.value}</td>
+                <td className="px-1.5 py-1.5 whitespace-nowrap">
+                  <PageLink page={field.page} element={field.element} onLocate={onLocate} />
+                </td>
+                <td className="px-1.5 py-1.5 text-xs break-words text-stone-600">
+                  <q className="whitespace-pre-wrap">{field.evidence}</q>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  )
+}
+
+/**
+ * The tick boxes found in the text, grouped by their question. Each is a real checkbox showing
+ * what was read; changing it saves a correction (the other corrections are kept). The state is
+ * also written out ("Ticked" / "Not ticked"), and the note says that a tick the OCR could not read
+ * may be missing.
+ */
+function CheckboxList({
+  boxes,
+  busy,
+  saving,
+  onToggle,
+  onLocate,
+}: {
+  boxes: FormCheckbox[]
+  busy: boolean
+  saving: string | null
+  onToggle: (box: FormCheckbox, checked: boolean) => void
+  onLocate: LocateFn
+}) {
+  const { t } = useTranslation()
+  const id = useId()
+  return (
+    <section
+      className="card min-w-0 space-y-3 p-4"
+      aria-labelledby="checkboxes-heading"
+      data-testid="checkboxes"
+    >
+      <h3 id="checkboxes-heading" className="text-sm font-bold text-stone-800">
+        {t('keyInfo.checkboxes.title')}
+      </h3>
+      <p className="text-xs text-stone-600">{t('keyInfo.checkboxes.note')}</p>
+      <p className="text-xs text-stone-500">{t('keyInfo.checkboxes.hint')}</p>
+      {checkboxGroups(boxes).map(({ group, boxes: groupBoxes }, groupIndex) => (
+        <fieldset key={group ?? `none-${groupIndex}`} className="min-w-0 space-y-1.5">
+          <legend className="mb-1 text-xs font-bold text-stone-700">
+            {group ?? t('keyInfo.checkboxes.noGroup')}
+          </legend>
+          <ul className="space-y-1.5">
+            {groupBoxes.map((box) => {
+              const inputId = `${id}-${box.id}`
+              const stateId = `${inputId}-state`
+              const busyHere = saving === `checkbox:${box.id}`
+              return (
+                <li
+                  key={box.id}
+                  className="flex flex-wrap items-center gap-x-2 gap-y-1"
+                  data-testid="checkbox-item"
+                  data-checkbox={box.id}
+                >
+                  <input
+                    id={inputId}
+                    type="checkbox"
+                    checked={box.checked}
+                    disabled={busy}
+                    aria-describedby={stateId}
+                    onChange={(event) => onToggle(box, event.target.checked)}
+                    className="accent-brand-600 size-4 shrink-0 cursor-pointer disabled:cursor-wait"
+                  />
+                  <label
+                    htmlFor={inputId}
+                    className="min-w-0 cursor-pointer text-sm break-words text-stone-900"
+                  >
+                    {box.label}
+                  </label>
+                  <span id={stateId} className="text-xs text-stone-600">
+                    (
+                    {box.checked
+                      ? t('keyInfo.checkboxes.ticked')
+                      : t('keyInfo.checkboxes.notTicked')}
+                    {box.corrected &&
+                      box.original_checked !== undefined &&
+                      ` · ${t('keyInfo.checkboxes.originally', {
+                        state: box.original_checked
+                          ? t('keyInfo.checkboxes.ticked')
+                          : t('keyInfo.checkboxes.notTicked'),
+                      })}`}
+                    )
+                  </span>
+                  {box.corrected && (
+                    <span className="bg-brand-100 text-brand-800 rounded-full px-2 py-0.5 text-[11px] font-semibold">
+                      {t('keyInfo.corrected')}
+                    </span>
+                  )}
+                  <PageLink page={box.page} element={box.element} onLocate={onLocate} />
+                  {busyHere && (
+                    <LoaderCircle className="size-3.5 animate-spin text-stone-500" aria-hidden />
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+        </fieldset>
+      ))}
     </section>
   )
 }

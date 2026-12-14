@@ -106,6 +106,7 @@ on it), and the NUL character (U+0000) cannot be stored, so it is removed from s
   "goal": "text_only",
   "options": { "mode": null, "engine": null, "describe_pictures": false, "include_crops": false },
   "expert_overrides_used": false,
+  "picture_options": { "extract_pictures": true, "describe_pictures": false },  // only when the user ticked one (Priority 2)
   "file": {
     "name": "invoice.pdf", "content_type": "application/pdf",
     "size_bytes": 10240, "detected_format": "pdf",
@@ -118,8 +119,10 @@ on it), and the NUL character (U+0000) cannot be stored, so it is removed from s
   // Key information (key_information goal, or after "Find key information"); described after this block:
   "field_request": { "category": "invoice", "custom_fields": ["Student ID"] },
   "fields": { "version": 1, "category": "invoice", "custom_fields": ["Student ID"], "extracted_at": "…",
-              "method": "rules", "items": [ … ], "line_items": { … } | null },  // rule output, never edited
-  "field_corrections": { "invoice_number": { "values": [ … ] }, "line_items": { "rows": [ … ] } },
+              "method": "rules", "items": [ … ], "line_items": { … } | null,
+              "form_fields": [ … ] | null, "checkboxes": [ … ] | null },  // rule output, never edited
+  "field_corrections": { "invoice_number": { "values": [ … ] }, "line_items": { "rows": [ … ] },
+                         "checkboxes": { "c2": { "checked": true } } },
   "error": null                        // or { "code": "ocr_service_timeout", "detail": "…", "status": 504 }
 }
 ```
@@ -132,6 +135,17 @@ user's edits and accepted AI suggestions (sources `user`, `ai`, `ai_inferred`), 
 by `PUT …/fields/corrections`. The API and exports combine them (`reviewed_fields`). None of the three
 is in the My documents listing (`field_request` is kept for the job poller).
 
+Priority 2 added, without a migration (older jobs simply lack the keys, which read as `null`):
+- `fields.form_fields`: `[{id "f<n>", label (≤ 120), value (≤ 500), page, element, evidence (≤ 300)}]`
+  or `null` (only the `application_form`, `government_form` and `general` categories fill it);
+- `fields.checkboxes`: `[{id "c<n>", label (≤ 200), group (≤ 120) | null, checked, page, element,
+  evidence (≤ 300)}]` or `null`; `checked` is the state read from the text;
+- `field_corrections.checkboxes`: `{"<id>": {"checked": bool}}`, the user's ticks. The API adds
+  `original_checked` and `corrected` when it combines them; they are not stored. "Extract again"
+  keeps a tick only for the same box (same id, label, group, page and element);
+- `picture_options` on the job (and on a batch, which passes it to every document added to it): the
+  user's two upload choices, already applied to `options`. Stored only when one of them is true.
+
 **Password-protected PDFs:** the file under `stored_as` is the unlocked copy (same path); `size_bytes`
 and `sha256` describe that copy. The password is never stored.
 
@@ -142,7 +156,8 @@ and `sha256` describe that copy. The password is never stored.
   "v": 1, "id": "c41f…", "owner": "user:5b2e…", "user_id": "5b2e…",
   "goal": "editable_copy", "planned_documents": 10, "uploads_finished": true,
   "created_at": "…", "expires_at": "…",   // moved forward with each upload, like its documents
-  "field_request": { "category": "invoice", "custom_fields": [] }   // key_information batches only
+  "field_request": { "category": "invoice", "custom_fields": [] },  // key_information batches only
+  "picture_options": { "extract_pictures": true, "describe_pictures": true }  // only when one was ticked
 }
 ```
 
@@ -179,11 +194,11 @@ file name is ever used on disk. Listings and progress reads leave out `job_ids`.
 ```json
 {
   "v": 1, "id": "3d9b…", "job_id": "8a1c…", "owner": "user:5b2e…", "user_id": "5b2e…",
-  "tool": "question",                        // summary | translation | question | find | review | fields
+  "tool": "question",                        // summary | translation | question | find | review | fields | compare
   "status": "done",                          // queued → running → done | failed
   "language": "ms", "params": { "question": "…" },
   "created_at": "…", "updated_at": "…", "started_at": "…", "finished_at": "…",
-  "expires_at": "…",                         // the job's expires_at
+  "expires_at": "…",                         // the job's expires_at (compare: the earlier of the two documents')
   "progress": { "done": 1, "total": 1 },     // model requests done / planned
   "result": { "answer": "…", "found": true, "citations": [ … ] },   // validated; shape per tool
   "error_code": null, "model": "gemma4:e4b", "pages_used": [0, 2]
@@ -193,6 +208,12 @@ file name is ever used on disk. Listings and progress reads leave out `job_ids`.
 A task never holds a copy of the document: it reads the job's reviewed text when it runs. Its
 result (the model's validated reply, e.g. a summary or a translation) is stored here, not in the job.
 The question or find request is stored in `params`.
+
+A `compare` task (Priority 2) has `params: {"other": "<job id>"}`, the second document (its own
+`job_id` is the first). It reads both documents when it runs and its result describes both, so it is
+deleted with **either**: `delete_for_jobs` (job and batch DELETE) also matches
+`body->'params'->>'other'`, and `take_expired` also removes a compare task whose other document no
+longer exists. No new column or index: the match is on the JSON body.
 
 ## Rules the store enforces
 
@@ -208,7 +229,7 @@ The question or find request is stored in `params`.
 | At most `EXPORT_MAX_ACTIVE_PER_USER` exports waiting or running per user | `create_export` counts and inserts in one transaction under a per-owner advisory lock; over the cap → `429 export_limit`. |
 | An export is built once | `claim_next_export` moves the oldest `queued` export to `running` under the `exports-worker` lock; progress updates only change a row that is still `running`, so a deleted or expired export stops at its next document. |
 | Key information is stored with its result | For a `key_information` job the rules run before the result is saved, and `complete_job` writes the result and `fields` in one statement. `save_fields` / `save_field_corrections` change only those keys, only on the owner's finished, unexpired job. The OCR result and the text corrections are never touched. |
-| AI tasks never outlive their document | A task's `expires_at` is its job's; job and batch DELETE call `delete_for_jobs`, and the sweeper's `take_expired` also removes tasks whose job no longer exists. |
+| AI tasks never outlive their document | A task's `expires_at` is its job's; job and batch DELETE call `delete_for_jobs`, and the sweeper's `take_expired` also removes tasks whose job no longer exists. A `compare` task expires with the earlier of its two documents and is deleted with either (`params.other` is matched too). |
 | At most `AI_MAX_ACTIVE_PER_USER` AI tasks waiting or running per user | `AiTaskStore.create` counts and inserts in one transaction under a per-owner advisory lock; over the cap → `429 ai_limit`. |
 | Partial updates are atomic | `UPDATE … SET body = body \|\| {changed fields}` in one statement. PostgreSQL re-checks the `WHERE` condition after waiting for a concurrent writer of the same row. |
 | Check-then-write limits are atomic | The transaction first takes an advisory lock (`pg_advisory_xact_lock`) on what it checks: the owner (quota, queue, batch totals), the rate-limit key, or the dispatcher. Unrelated users never wait for each other. Race tests send requests at once from threads. |
@@ -284,7 +305,8 @@ field values, prompts or model replies.
 | `GET /api/ocr/jobs/{id}` | The result with saved corrections and `expires_at` (200), or progress (202). |
 | `GET /api/ocr/jobs/{id}/file` | The original file (`inline`, `no-store`, `nosniff`). |
 | `PUT /api/ocr/jobs/{id}/corrections` | Replace corrections (keys `page:element`, ≤ 20,000 chars each). 204. |
-| `DELETE /api/ocr/jobs/{id}` | Delete the row (result, corrections, key information) and the file now, every ZIP export that contains it, and its AI tasks. Nothing is kept for recovery. |
+| `DELETE /api/ocr/jobs/{id}` | Delete the row (result, corrections, key information) and the file now, every ZIP export that contains it, its AI tasks and any `compare` task that names it as the other document. Nothing is kept for recovery. |
+| `POST /api/ocr/compare` | Compare two of the user's finished documents; read-only, nothing stored. |
 | `POST /api/ocr/jobs/{id}/fields/extract`, `PUT …/fields/corrections` | Key information: run the rules again / replace the field corrections. |
 | `POST/GET /api/ocr/jobs/{id}/ai`, `GET/DELETE …/ai/{task_id}`, `POST …/suggestions/{id}` | AI document tools (see API_INTEGRATION.md). |
 | `GET /api/ocr/jobs/{id}/export` | Generate one export now from the stored result and corrections; the scratch file is deleted once sent. |
@@ -317,6 +339,8 @@ settings (`EXPORT_MAX_DOCUMENTS`, `EXPORT_CONCURRENCY`, `EXPORT_MAX_ACTIVE_PER_U
 - **PDF passwords:** used once in memory to unlock the upload; never stored, logged or sent on.
 - The chat assistant's conversation (it lives in the page only). AI document-tool results *are*
   stored, in `ai_tasks`, until their document expires or is deleted.
+- Document comparisons (`POST /api/ocr/compare`): computed on each request and returned, never
+  stored. Only an AI explanation of one is stored, as a `compare` task (above).
 - Nothing in the browser except the language choice (`localStorage`).
 
 ## Verified (audit, 9 December 2026)

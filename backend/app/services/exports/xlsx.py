@@ -15,6 +15,8 @@
   Normalised, Source, Page, Evidence; one row per value, a missing field as one row with an empty
   value and source "Not found") and a "Line items" sheet when line items were found. Values stay
   text exactly as in the document; the normalised column is a number or date cell when unambiguous.
+  Then, when present, "Form fields" (Label, Value, Page, Evidence) and "Checkboxes" (Group, Label,
+  Ticked Yes/No, Page, Corrected Yes/No) sheets.
 - Sheet names, the Summary sheet and notes are English or Malay ("Table 1 (p1)" / "Jadual 1 (h1)").
 - Tables keep the review page's numbering (every Table element in reading order). A table that
   cannot be read as a grid gets a sheet with a note and its source text; an empty table gets none.
@@ -209,7 +211,50 @@ def _write_fields(wb, fields: Mapping[str, Any], t: Labels) -> tuple[str, ...]:
                 if row[c] is not None:
                     items.cell(r, c + 1).value = row[c]
         names.append(items.title)
+    names += _write_forms(wb, fields, t)
     return tuple(names)
+
+
+def _write_forms(wb, fields: Mapping[str, Any], t: Labels) -> list[str]:
+    """The "Form fields" and "Checkboxes" sheets (each only when present). Returns their names."""
+    from .fields_export import (
+        checkbox_headers,
+        checkbox_rows,
+        form_headers,
+        form_label,
+        form_rows,
+        has_checkboxes,
+        has_form_fields,
+        yes_no,
+    )
+
+    names: list[str] = []
+    if has_form_fields(fields):
+        ws = wb.create_sheet(form_label(t, "form_fields")[:31])
+        _header(ws, form_headers(t), (30, 40, 8, 60))
+        for r, row in enumerate(form_rows(fields), start=2):
+            set_text(ws.cell(r, 1), row.label)
+            set_text(ws.cell(r, 2), row.value)
+            if row.page is not None:
+                ws.cell(r, 3).value = row.page
+            set_text(ws.cell(r, 4), row.evidence)
+        names.append(ws.title)
+    if has_checkboxes(fields):
+        ws = wb.create_sheet(form_label(t, "checkboxes")[:31])
+        _header(ws, checkbox_headers(t), (28, 40, 10, 8, 12))
+        rows = checkbox_rows(fields)
+        for r, row in enumerate(rows, start=2):
+            set_text(ws.cell(r, 1), row.group)
+            set_text(ws.cell(r, 2), row.label)
+            set_text(ws.cell(r, 3), yes_no(row.checked, t))
+            if row.page is not None:
+                ws.cell(r, 4).value = row.page
+            set_text(ws.cell(r, 5), yes_no(row.corrected, t))
+        note = ws.cell(len(rows) + 3, 1)  # below the list, after an empty row
+        set_text(note, form_label(t, "checkbox_note"))
+        note.font = Font(italic=True)
+        names.append(ws.title)
+    return names
 
 
 def write_xlsx(

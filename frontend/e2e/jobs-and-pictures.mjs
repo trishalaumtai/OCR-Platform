@@ -21,6 +21,7 @@ await page.goto(`${BASE}/upload`, { waitUntil: 'networkidle0' })
 await page.evaluate(() => localStorage.clear())
 await page.reload({ waitUntil: 'networkidle0' })
 await upload(longDocument)
+await s.waitProcessEnabled()
 await clickByText('button', 'Process document')
 check('job: queued message', await waitText('Waiting for its turn', 4000))
 await shot('job-queued.png')
@@ -59,6 +60,7 @@ await shot('job-done.png')
 // ── Cancel stops polling and keeps the user on the upload page ─────────────
 await page.goto(`${BASE}/upload`, { waitUntil: 'networkidle0' })
 await upload(longDocument)
+await s.waitProcessEnabled()
 await clickByText('button', 'Process document')
 await waitText('processed in the background', 4000)
 await clickByText('button', 'Cancel')
@@ -78,6 +80,7 @@ check(
 // Process again with the same file and settings picks that job up instead of paying twice.
 const usage = async () => (await (await apiFetch('/account/usage')).json()).pages_used
 const usedAfterCancel = await usage()
+await s.waitProcessEnabled()
 await clickByText('button', 'Process document')
 const reattached = await page
   .waitForFunction(() => location.pathname.startsWith('/review/'), { timeout: 15000 })

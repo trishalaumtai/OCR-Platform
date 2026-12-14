@@ -6,6 +6,7 @@ import type {
   FieldRequest,
   GoalInfo,
   OcrCapabilities,
+  PictureOptions,
   ProcessDocumentResponse,
   ReviewedFields,
 } from '../types/ocr'
@@ -30,6 +31,8 @@ export interface ProcessingSettings {
   expert: ExpertOverrides
   /** key_information goal: the document type and the user's own fields. */
   fields: FieldRequest
+  /** "Additional options" (picture extraction and descriptions); sent only when the goal offers them. */
+  pictures: PictureOptions
 }
 
 export interface ProcessingError {

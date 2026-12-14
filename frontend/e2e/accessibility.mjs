@@ -270,7 +270,23 @@ f = await focused()
 check('ArrowDown moves to the next format', f.text.startsWith('Searchable PDF'))
 await page.keyboard.press('End')
 f = await focused()
-check('End moves to the last format', f.text.startsWith('HTML'), f.text)
+check('End moves to "More formats", collapsed', f.text.startsWith('More formats'), f.text)
+check(
+  '"More formats" says it is collapsed',
+  (await page.evaluate(() => document.activeElement?.getAttribute('aria-expanded'))) === 'false',
+)
+await page.keyboard.press('Enter')
+await wait(100)
+check(
+  'Enter opens "More formats", focus stays on it',
+  (await page.evaluate(() => document.activeElement?.getAttribute('aria-expanded'))) === 'true',
+)
+await page.keyboard.press('ArrowDown')
+f = await focused()
+check('ArrowDown reaches the extra formats', f.text.startsWith('LaTeX'), f.text)
+await page.keyboard.press('End')
+f = await focused()
+check('End moves to the last format', f.text.startsWith('Pictures'), f.text)
 await page.keyboard.press('ArrowDown')
 f = await focused()
 check('arrows wrap around', f.text.startsWith('Word'))

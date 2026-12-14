@@ -1428,3 +1428,99 @@ Audit first, then only the gaps. Full description: [PRIVACY_AND_SECURITY.md](PRI
   "Pengaki halaman" / "Nota kaki" (page header / footer / footnote).
 - **Docs:** README, ARCHITECTURE (§3, §5.3, §5.6, §5.7, new §5.15–5.17, §6–8), API_INTEGRATION,
   DATABASE, PRIVACY_AND_SECURITY and TECHNICAL_ADVICE updated.
+
+## Priority 2: pictures, formulas, forms and checkboxes, comparison, LaTeX, knowledge base (14 December 2026)
+
+Status: implemented in the working tree, **not committed and not deployed**. Everything below was
+tested locally against the test fakes only.
+
+- **Picture options at upload** (`services/processing_policy.py` `PictureOptions`, `routes/ocr.py`):
+  - New upload form fields and batch body fields `extract_pictures` (turns `include_crops` on) and
+    `describe_pictures` (turns `describe_pictures` on).
+  - They are applied after the goal and any Advanced settings, can only turn options on, and are
+    ignored by `searchable_pdf`.
+  - They are not expert overrides, so they work with `EXPERT_MODE=false`. `describe_pictures=false`
+    is still an Advanced setting.
+  - Stored as `picture_options` on the job and on the batch (a batch's documents use the batch's
+    choice).
+  - `GoalInfo.picture_options` tells the UI when to offer them.
+  - Frontend: `PictureOptionsPanel` ("Additional options", collapsed, both unticked) on the upload
+    page and in the batch builder.
+- **Form fields and checkboxes** (`services/fields/forms.py`, `fields/rules.py`, `fields/model.py`,
+  `routes/fields.py`):
+  - `fields.form_fields`: labelled lines and two-cell table rows. Filled for application, government
+    and general forms; read-only.
+  - `fields.checkboxes`: glyph boxes with label and group (English and Malay group labels). Ticks
+    can be corrected through `field_corrections.checkboxes`, and reviewed boxes carry `corrected`
+    and `original_checked`. Unknown ids give `422 invalid_request`.
+  - "Extract again" keeps a tick only for the same box.
+  - `selected_answers` now uses the same detector (the old single-glyph pattern in `rules.py` was
+    removed).
+  - New fake scenario `checkbox_form`.
+  - Exports: JSON, Excel sheets, CSV files in the key-information ZIP, and sections in Markdown,
+    HTML, Word and LaTeX. The state is written in words, with the note that a tick may be missing.
+  - Frontend: the Key information view has a read-only Form fields table and a Checkboxes list with
+    native checkboxes, saved with the existing corrections.
+- **Live model evidence** (synthetic form, 14 December 2026):
+  - The live OCR model returns checkbox glyphs inside Text elements: `☐ Female`, `☐ Yes`, `☒ No`,
+    `☑ I agree to the terms`, `[x] Email [ ] Phone`.
+  - One ticked box came back as a `Picture` element with its label (`Male`) alone, so a tick can be
+    missed.
+  - The checkbox feature reads glyphs only, and the UI and exports say so.
+- **Live table markup:** the live model marks table header cells with `\thead{...}`.
+  - Before the fix, the markup leaked into translations and stopped invoice line items from being
+    found.
+  - Fixed in both table readers (backend `services/exports/common.py`, frontend
+    `utils/latexTable.ts`). `\makebox`, `\textnormal`, `\textup` and `\textsc` are also unwrapped.
+  - **A live re-check after deploy is still pending.**
+- **Document comparison** (`services/compare.py`, `routes/compare.py`, `POST /api/ocr/compare`):
+  - Deterministic and computed on each request, never stored, from both documents' reviewed text.
+  - Gives a line diff with word segments, changed numbers and dates, structure and key information.
+  - Errors: `422 same_document`, `404 job_not_found`, `409 job_not_done`. It shares the export rate
+    limit.
+  - Capped at 20,000 lines per side and 3,000 changes (`truncated`).
+  - A guard stops very frequent repeated lines from anchoring the diff. Timings on synthetic
+    documents are in PERFORMANCE.md: 2×10,000 lines with 5% edits took 0.34 s. The repeated-lines
+    case took 7.8 s before the guard, and 0.23 s / 1.0 s at 10k / 20k lines after it.
+  - Frontend: `/compare` (`ComparePage`, `components/compare/`), *Compare documents* in the sidebar
+    and *Compare with…* in My documents. Text changes use "Added"/"Removed" labels and
+    `<ins>`/`<del>`, never colour alone.
+- **AI tool `compare`** (`services/ai_tools/*`, `schemas/ai_tools.py`):
+  - Called with params `{"other": job_id}`. The other document must be the user's and finished.
+  - The model reads the comparison compacted to `AI_CHUNK_CHARS`, not the documents.
+  - Result: `{overview, differences[≤ 15]}`, with pages checked against each document.
+  - Consent covers both documents, and the dialog says so.
+  - `storage/ai_tasks.py`: compare tasks are deleted when **either** document is deleted (job DELETE,
+    batch DELETE, expiry sweep). Their `expires_at` is the earlier of the two documents' expiry
+    times.
+  - The fake Ollama answers `TOOL: compare`.
+- **New export formats** (`tex`, `jsonl`, `images` as a single download; `BATCH_FORMATS = FORMATS`):
+  - LaTeX (`exports/latex.py`): OCR formula and table LaTeX is passed through only via a
+    token-level allow-list, so `\input`, `\write` and similar never come from a document.
+  - Knowledge base (`exports/knowledge_base.py`, schema `ocr-platform.knowledge-base/1`).
+  - The Export menu shows the three under a *More formats* disclosure.
+- **MathML in the HTML export** (`exports/mathml.py`, new dependency `latex2mathml>=3.77,<4`, MIT):
+  - The output is rebuilt from an allow-list of elements and attributes.
+  - It falls back to the readable-text rendering on any problem or above 50 kB.
+- **No new settings** (`config.py` and `.env.example` unchanged) and no new tables.
+- **Not verified / deferred:**
+  - **LaTeX:** pdflatex compilation is unverified. No TeX is installed on the development machine or
+    the server, and the compile test exists but is skipped without pdflatex. The structure,
+    escaping, allow-list and injection tests pass.
+  - **PDF/A:** deferred. It needs a validator; veraPDF needs Java, which is not on the server, and
+    the spec forbids the PDF/A label without validation.
+  - **OMML** (Word equations): deferred.
+  - **Checkbox detection beyond glyphs:** deferred. The OCR contract has no checkbox element.
+  - No WCAG, PDF/UA or PDF/A compliance is claimed. No accuracy figures were measured.
+- **Tests** (local, against the test fakes):
+  - **Backend:** 1111 passed, 1 skipped (the pdflatex compile test). New files: `test_compare.py`,
+    `test_fields_forms.py`, `test_picture_options.py`, `test_exports_latex.py`,
+    `test_exports_knowledge_base.py` and `test_exports_mathml.py`.
+  - **Frontend:** vitest all pass (new `utils/compare.test.tsx`, `utils/formsAndPictures.test.tsx`);
+    `tsc`, `prettier` and `oxlint` clean (one pre-existing oxlint warning).
+  - **e2e:** workflow 59/59, language-assistant 50/50, jobs-and-pictures 20/20, export-files 20/20,
+    documents 38/38, batches 35/35, accessibility 56/56, key-info-ai 43/43 and the new
+    `compare-and-formats` 45/45 (registered in `e2e/run.mjs`; scenario `checkbox_form` added to
+    `e2e/lib.mjs`).
+- **Docs:** README, ARCHITECTURE (§3, §5.7, §5.14–5.16, new §5.18, §6–8), API_INTEGRATION,
+  PRIVACY_AND_SECURITY, DATABASE and PERFORMANCE updated.

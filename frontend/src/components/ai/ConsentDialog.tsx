@@ -37,14 +37,16 @@ export function ConsentDialog({
 
   const scope = sentScope(flow.draft, pageCount)
   const what =
-    scope.kind === 'relevant'
-      ? t('aiTools.consent.sendRelevant')
-      : scope.kind === 'pages'
-        ? t('aiTools.consent.sendPages', {
-            count: scope.pages.length,
-            pages: scope.pages.map((p) => p + 1).join(', '),
-          })
-        : t('aiTools.consent.sendAll', { count: scope.pages })
+    scope.kind === 'compare'
+      ? t('aiTools.consent.sendCompare')
+      : scope.kind === 'relevant'
+        ? t('aiTools.consent.sendRelevant')
+        : scope.kind === 'pages'
+          ? t('aiTools.consent.sendPages', {
+              count: scope.pages.length,
+              pages: scope.pages.map((p) => p + 1).join(', '),
+            })
+          : t('aiTools.consent.sendAll', { count: scope.pages })
   const location = typeof status === 'object' ? status.model_location : null
 
   return (

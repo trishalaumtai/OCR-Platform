@@ -1,6 +1,7 @@
-import { Check, ChevronDown, CircleAlert, Download, LoaderCircle } from 'lucide-react'
+import { Check, ChevronDown, ChevronRight, CircleAlert, Download, LoaderCircle } from 'lucide-react'
 import {
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -11,7 +12,7 @@ import { useOcrSession } from '../../context/ocrSessionContext'
 import { downloadExport } from '../../services/api'
 import type { ExportFormat, ProcessDocumentResponse } from '../../types/ocr'
 import type { ElementEdits } from '../../utils/edits'
-import { exportErrorText, exportOptions } from '../../utils/exportOptions'
+import { exportErrorText, exportOptions, type ExportOption } from '../../utils/exportOptions'
 import { SECONDARY_BUTTON } from '../common/buttonStyles'
 
 interface ExportMenuProps {
@@ -24,12 +25,16 @@ interface ExportMenuProps {
 /**
  * "Export" button with a menu of every format. The server makes each file from the stored result
  * and the saved corrections, so pending corrections are saved first; formats the server cannot make
- * for this document stay in the menu, disabled, with the reason.
+ * for this document stay in the menu, disabled, with the reason. The eight everyday formats come
+ * first; LaTeX, the AI knowledge base and the pictures ZIP sit under "More formats", collapsed
+ * until opened (it is a menu item too, so the arrow keys reach it).
  */
 export function ExportMenu({ response, edits, goalFormats }: ExportMenuProps) {
   const { t, i18n } = useTranslation()
   const { flushCorrections } = useOcrSession()
   const [open, setOpen] = useState(false)
+  const [moreOpen, setMoreOpen] = useState(false)
+  const moreId = useId()
   const [lastFile, setLastFile] = useState<string | null>(null)
   const [busy, setBusy] = useState<ExportFormat | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
@@ -42,6 +47,14 @@ export function ExportMenu({ response, edits, goalFormats }: ExportMenuProps) {
     () => exportOptions(response.exports, goalFormats),
     [response.exports, goalFormats],
   )
+  const mainOptions = options.filter((o) => !o.more)
+  const moreOptions = options.filter((o) => o.more)
+
+  // "More formats" starts collapsed each time the menu opens.
+  function toggleMenu() {
+    setMoreOpen(false)
+    setOpen((v) => !v)
+  }
 
   // Close on a click outside or Escape, like any menu.
   useEffect(() => {
@@ -120,7 +133,7 @@ export function ExportMenu({ response, edits, goalFormats }: ExportMenuProps) {
       <button
         ref={triggerRef}
         type="button"
-        onClick={() => setOpen((v) => !v)}
+        onClick={toggleMenu}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-busy={busy !== null}
@@ -166,32 +179,84 @@ export function ExportMenu({ response, edits, goalFormats }: ExportMenuProps) {
           <p className="px-4 pt-1 pb-2 text-xs text-stone-500">
             {editCount > 0 ? t('export.includes', { count: editCount }) : t('export.asShown')}
           </p>
-          {options.map(({ format, unavailable, recommended }) => (
-            <button
-              key={format}
-              type="button"
-              role="menuitem"
-              tabIndex={-1}
-              // Unavailable formats stay focusable so screen readers can say why (ARIA menu pattern).
-              aria-disabled={unavailable !== null}
-              onClick={() => void exportAs(format)}
-              className="hover:bg-brand-50 focus-visible:bg-brand-50 flex w-full flex-col items-start px-4 py-2 text-left outline-none aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-disabled:hover:bg-transparent"
-            >
-              <span className="flex items-center gap-2 text-sm font-semibold text-stone-800">
-                {t(`export.formats.${format}.label`)}
-                {recommended && (
-                  <span className="bg-brand-100 text-brand-900 rounded-full px-1.5 py-0.5 text-[10px] font-bold tracking-wide uppercase">
-                    {t('common.recommended')}
-                  </span>
-                )}
-              </span>
-              <span className="text-xs text-stone-500">
-                {t(unavailable ?? `export.formats.${format}.hint`)}
-              </span>
-            </button>
+          {mainOptions.map((option) => (
+            <FormatItem key={option.format} option={option} onChoose={exportAs} />
           ))}
+          {moreOptions.length > 0 && (
+            <>
+              <div role="separator" className="mx-4 my-1 border-t border-stone-100" />
+              <button
+                type="button"
+                role="menuitem"
+                tabIndex={-1}
+                aria-expanded={moreOpen}
+                aria-controls={moreOpen ? moreId : undefined}
+                onClick={() => setMoreOpen((v) => !v)}
+                onKeyDown={(event) => {
+                  if (event.key === 'ArrowRight' && !moreOpen) setMoreOpen(true)
+                  else if (event.key === 'ArrowLeft' && moreOpen) setMoreOpen(false)
+                }}
+                className="hover:bg-brand-50 focus-visible:bg-brand-50 flex w-full items-start gap-2 px-4 py-2 text-left outline-none"
+                data-testid="more-formats"
+              >
+                <ChevronRight
+                  className={`mt-0.5 size-4 shrink-0 text-stone-500 transition-transform ${moreOpen ? 'rotate-90' : ''}`}
+                  aria-hidden
+                />
+                <span className="flex flex-col">
+                  <span className="text-sm font-semibold text-stone-800">
+                    {t('export.more.label')}
+                  </span>
+                  <span className="text-xs text-stone-500">{t('export.more.hint')}</span>
+                </span>
+              </button>
+              {moreOpen && (
+                <div role="group" id={moreId} aria-label={t('export.more.label')}>
+                  {moreOptions.map((option) => (
+                    <FormatItem key={option.format} option={option} onChoose={exportAs} indented />
+                  ))}
+                </div>
+              )}
+            </>
+          )}
         </div>
       )}
     </div>
+  )
+}
+
+/** One format of the menu: its name, "Recommended", and its hint or why it is not available. */
+function FormatItem({
+  option: { format, unavailable, recommended },
+  onChoose,
+  indented = false,
+}: {
+  option: ExportOption
+  onChoose: (format: ExportFormat) => Promise<void>
+  indented?: boolean
+}) {
+  const { t } = useTranslation()
+  return (
+    <button
+      type="button"
+      role="menuitem"
+      tabIndex={-1}
+      // Unavailable formats stay focusable so screen readers can say why (ARIA menu pattern).
+      aria-disabled={unavailable !== null}
+      onClick={() => void onChoose(format)}
+      className={`hover:bg-brand-50 focus-visible:bg-brand-50 flex w-full flex-col items-start py-2 pr-4 text-left outline-none aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-disabled:hover:bg-transparent ${indented ? 'pl-10' : 'pl-4'}`}
+    >
+      <span className="flex items-center gap-2 text-sm font-semibold text-stone-800">
+        {t(`export.formats.${format}.label`)}
+        {recommended && (
+          <span className="bg-brand-100 text-brand-900 rounded-full px-1.5 py-0.5 text-[10px] font-bold tracking-wide uppercase">
+            {t('common.recommended')}
+          </span>
+        )}
+      </span>
+      <span className="text-xs text-stone-500">
+        {t(unavailable ?? `export.formats.${format}.hint`)}
+      </span>
+    </button>
   )
 }

@@ -321,9 +321,10 @@ def test_html_accessibility_structure():
     assert "<figcaption>" in figure and "Rajah 1: sebelum gambar" in figure
     assert "Image description (generated):" in figure and 'class="generated"' in figure
     assert '<p class="caption">Rajah 1' in figure
-    # Formula: role="math" with an aria-label; the LaTeX in <details>.
+    # Formula: MathML (role="math", the readable text as alttext); the LaTeX in <details>.
     maths = [a for t, a in tags if a.get("role") == "math"]
-    assert maths == [{"role": "math", "aria-label": "x²"}]
+    assert maths == [{"xmlns": "http://www.w3.org/1998/Math/MathML", "display": "block", "role": "math",
+                      "alttext": "x²"}]
     assert "<details>" in html
     # Tables: caption and header scope.
     assert "<caption" in html and 'scope="col"' in html

@@ -4,7 +4,8 @@
  */
 import type { Language } from '../i18n/i18n'
 
-export type AiToolName = 'summary' | 'translation' | 'question' | 'find' | 'review' | 'fields'
+export type AiToolName =
+  'summary' | 'translation' | 'question' | 'find' | 'review' | 'fields' | 'compare'
 export type AiTaskStatus = 'queued' | 'running' | 'done' | 'failed'
 
 export interface SummaryParams {
@@ -25,6 +26,10 @@ export interface ReviewParams {
   pages: number[] | null
 }
 export type FieldsParams = Record<string, never>
+/** Posted on the first document; `other` is the second (the user's own, finished). */
+export interface CompareParams {
+  other: string
+}
 
 export interface AiToolParams {
   summary: SummaryParams
@@ -33,6 +38,7 @@ export interface AiToolParams {
   find: FindParams
   review: ReviewParams
   fields: FieldsParams
+  compare: CompareParams
 }
 
 /** POST /api/ocr/jobs/{job_id}/ai. `consent` must be literally true (checked by the server too). */
@@ -121,6 +127,20 @@ export interface FieldsResult {
   suggestions: FieldSuggestion[]
 }
 
+export interface CompareDifference {
+  text: string
+  /** Zero-based pages of each document. */
+  first_pages: number[]
+  second_pages: number[]
+  importance: 'high' | 'medium' | 'low'
+}
+
+/** "Explain the differences": an overview and at most 15 differences, with pages. */
+export interface CompareResult {
+  overview: string
+  differences: CompareDifference[]
+}
+
 export interface AiToolResults {
   summary: SummaryResult
   translation: TranslationResult
@@ -128,6 +148,7 @@ export interface AiToolResults {
   find: FindResult
   review: ReviewResult
   fields: FieldsResult
+  compare: CompareResult
 }
 
 interface AiTaskBase<T extends AiToolName> {

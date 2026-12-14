@@ -107,7 +107,10 @@ export function AiToolsPanel({
     })
   }
 
-  const tasks = (aiTasks.tasks ?? []).filter((task) => task.tool !== 'fields')
+  // "fields" lives in the Key information view and "compare" on the Compare page.
+  const tasks = (aiTasks.tasks ?? []).filter(
+    (task) => task.tool !== 'fields' && task.tool !== 'compare',
+  )
   const unavailable = status !== 'checking' && !ready
   const disabledText =
     typeof status === 'object' && !status.enabled

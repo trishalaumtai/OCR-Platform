@@ -7,9 +7,11 @@ A task's ``body`` (``new_task``): owner, the job it reads, the tool and its para
 result, an error code, the model name and the pages that were sent. The task never holds a copy of
 the document; it reads the job's reviewed text when it runs.
 
-A task expires with its job (``expires_at`` is the job's) and is deleted with it: job and batch
-DELETE call ``delete_for_jobs``; the retention sweeper calls ``take_expired`` (which also removes
-tasks whose job is gone). At startup ``requeue_running`` puts tasks the previous run was working on
+A task expires with its job (``expires_at`` is the job's; a ``compare`` task's is the earlier of
+its two documents') and is deleted with it: job and batch DELETE call ``delete_for_jobs``; the
+retention sweeper calls ``take_expired`` (which also removes tasks whose job is gone). A compare
+task is deleted with either document (``params.other`` too), so it never keeps text from a
+deleted document. At startup ``requeue_running`` puts tasks the previous run was working on
 back in the queue (they start again from the beginning).
 """
 
@@ -38,6 +40,8 @@ CREATE INDEX IF NOT EXISTS ai_tasks_by_status ON ai_tasks ((body->>'status'), (b
 """
 
 ACTIVE = "body->>'status' IN ('queued', 'running')"
+# A compare task also reads its other document (params.other): it goes with either of them.
+OTHER = "(body->>'tool' = 'compare' AND body->'params'->>'other' = ANY(%s))"
 
 
 class AiTaskStore:
@@ -215,22 +219,26 @@ class AiTaskStore:
         return bool(rows)
 
     async def delete_for_jobs(self, job_ids: list[str], *, owner: str | None = None) -> int:
-        """Delete every task of these jobs (the job was deleted). Returns how many."""
+        """Delete every task of these jobs (the job was deleted), and every compare task whose other
+        document is one of them. Returns how many."""
         if not job_ids:
             return 0
-        query = "DELETE FROM ai_tasks WHERE body->>'job_id' = ANY(%s)"
-        params: tuple = (list(job_ids),)
+        query = f"DELETE FROM ai_tasks WHERE (body->>'job_id' = ANY(%s) OR {OTHER})"
+        params: tuple = (list(job_ids), list(job_ids))
         if owner is not None:
             query += " AND body->>'owner' = %s"
             params += (owner,)
         return len(await self._run(self._read, query + " RETURNING id", params))
 
     async def take_expired(self) -> int:
-        """Delete expired tasks and tasks whose job no longer exists. Returns how many."""
+        """Delete expired tasks and tasks whose job (or, for compare, other document) no longer
+        exists. Returns how many."""
         rows = await self._run(
             self._read,
             "DELETE FROM ai_tasks t WHERE t.body->>'expires_at' <= %s "
-            "OR NOT EXISTS (SELECT 1 FROM documents d WHERE d.id = t.body->>'job_id') RETURNING t.id",
+            "OR NOT EXISTS (SELECT 1 FROM documents d WHERE d.id = t.body->>'job_id') "
+            "OR (t.body->>'tool' = 'compare' AND NOT EXISTS "
+            "(SELECT 1 FROM documents d WHERE d.id = t.body->'params'->>'other')) RETURNING t.id",
             (self._stamp(),),
         )
         return len(rows)

@@ -152,8 +152,8 @@ CROPS = {PIC_URL: png((240, 120))}
 
 
 def test_formats_and_contract_shape():
-    assert FORMATS == ("docx", "pdf", "xlsx", "txt", "md", "csv", "json", "html")
-    assert BATCH_FORMATS == FORMATS + ("images",)
+    assert FORMATS == ("docx", "pdf", "xlsx", "txt", "md", "csv", "json", "html", "tex", "jsonl", "images")
+    assert BATCH_FORMATS == FORMATS
     job = rich_job()
     assert set(availability(job, original_available=True)) == set(BATCH_FORMATS)
     assert table_count(job) == 2
@@ -183,6 +183,8 @@ def test_filenames():
     assert export_filename(job_of([], name="../../evil<>.png"), "txt") == "_evil_-ocr.txt"
     assert export_filename(job_of([], name=".pdf"), "md") == "document-ocr.md"
     assert export_filename(job, "images") == "Laporan Jualan-ocr-images.zip"
+    assert export_filename(job, "tex") == "Laporan Jualan-ocr.tex"
+    assert export_filename(job, "jsonl") == "Laporan Jualan-ocr-knowledge-base.jsonl"
     with pytest.raises(ValueError):
         export_filename(job, "exe")
 
@@ -238,6 +240,8 @@ def test_availability_reasons():
     empty = job_of([page(0, [])])
     reasons = availability(empty, original_available=True)
     assert reasons["txt"] == reasons["md"] == reasons["docx"] == reasons["html"] == "no_text"
+    assert reasons["tex"] == reasons["jsonl"] == "no_text"
+    assert reasons["images"] == "no_images"
     assert reasons["pdf"] == "no_text"
     assert reasons["json"] is None
 
@@ -409,8 +413,11 @@ def test_html():
     assert all(a.get("scope") in ("col", "colgroup") for a in ths)
     assert {"scope": "col", "rowspan": "2"} in ths and {"scope": "colgroup", "colspan": "2"} in ths
     assert "=SUM(A1)" in text
-    # Formula: readable text and the LaTeX in <details>.
-    assert "x = (−b ± √(b² − 4ac)) / (2a)" in text and "details" in names
+    # Formula: MathML with the readable text as alttext, and the LaTeX in <details>.
+    maths = [a for t, a in tags if t == "math"]
+    assert maths == [{"xmlns": "http://www.w3.org/1998/Math/MathML", "display": "block", "role": "math",
+                      "alttext": "x = (−b ± √(b² − 4ac)) / (2a)"}]
+    assert "mfrac" in names and "msqrt" in names and "details" in names
     # Pictures: embedded PNG with the description as alt; generated description labelled.
     imgs = [a for t, a in tags if t == "img"]
     assert len(imgs) == 1

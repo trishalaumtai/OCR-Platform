@@ -73,7 +73,8 @@ async def extract(
     if job.get("status") != "done" or not job.get("result"):
         raise PlatformError(409, "job_not_done", NOT_DONE)
     fields = await run_rules(job, wanted["category"], wanted["custom_fields"])
-    kept = kept_corrections(job.get("field_corrections"), fields)
+    previous = job.get("fields") if isinstance(job.get("fields"), dict) else None
+    kept = kept_corrections(job.get("field_corrections"), fields, previous)
     changes = {"fields": fields, "field_request": wanted, "field_corrections": kept}
     if not await store.save_fields(job_id, owner=owner, changes=changes):
         raise _job_gone()
@@ -97,8 +98,9 @@ async def save_corrections(
     user: dict = Depends(get_user),
 ) -> ReviewedFields:
     """Replaces the whole map of field corrections (``{key: {"values": [...]}}``, plus
-    ``line_items: {"rows": [...]}``). ``values: []`` means "not in the document". The rule output is
-    kept unchanged beside it, so any field can be reset to what was found."""
+    ``line_items: {"rows": [...]}`` and ``checkboxes: {"c1": {"checked": bool}}``). ``values: []``
+    means "not in the document". The rule output is kept unchanged beside it, so any field can be
+    reset to what was found. Form fields are read-only (fix the text, then extract again)."""
     owner = owner_of(user)
     job = await store.get_job(job_id, owner=owner)
     if job is None:
@@ -109,6 +111,14 @@ async def save_corrections(
     items = {item.get("key"): item for item in fields.get("items") or [] if isinstance(item, dict)}
     corrections: dict = {}
     for key, correction in body.corrections.items():
+        if key == "checkboxes":
+            boxes = fields.get("checkboxes")
+            ids = {box.get("id") for box in boxes if isinstance(box, dict)} if isinstance(boxes, list) else set()
+            if not isinstance(correction, dict) or not set(correction) <= ids:
+                raise _invalid("A correction names a checkbox this document does not have.")
+            if correction:
+                corrections[key] = {box_id: {"checked": tick.checked} for box_id, tick in correction.items()}
+            continue
         if key == "line_items":
             if fields.get("line_items") is None or not isinstance(correction, LineItemsCorrection):
                 raise _invalid("These line items cannot be corrected.")

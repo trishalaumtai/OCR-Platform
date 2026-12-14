@@ -12,11 +12,14 @@
   headers/footers/footnotes -> small text with a visible "Page header:"/"Page footer:"/"Footnote:"
   label, so they are not mistaken for body text.
 - Key information (when extracted): a section before the pages with a table (caption, column
-  headers with ``scope="col"``, the field name as a row header) and the line items.
+  headers with ``scope="col"``, the field name as a row header) and the line items, form fields and
+  checkboxes (state as words, "Ticked"/"Not ticked", with a note that ticks can be missing).
 - Tables -> ``<table>`` with a ``<caption>`` (the Caption right before it, else "Table N"), the first
   row as the header (``<th scope="col">``) and merged cells as colspan/rowspan. A table that cannot
   be read as a grid is shown as its source in ``<pre>``.
-- Formulas -> readable text with ``role="math"`` and an ``aria-label``, the LaTeX in a ``<details>``.
+- Formulas -> MathML (``<math display="block" alttext="readable text">``, made by latex2mathml and
+  rebuilt from an allow-list: see mathml.py); when that fails, readable text with ``role="math"``
+  and an ``aria-label``. The LaTeX is always in a ``<details>``.
 - Pictures -> ``<figure>`` with the crop embedded as a PNG ``data:`` URL (alt = the description, else a
   neutral label) and a ``<figcaption>`` holding the document's caption (the Caption directly after
   the picture, or directly before it). Generated descriptions are labelled "(generated)", styled
@@ -198,8 +201,64 @@ class _Builder:
                 f'<table>\n<caption id="line-items-caption"{self.lang}>{_e(t("line_items"))}</caption>\n'
                 f"<thead><tr>{head}</tr></thead>\n<tbody>\n{body}\n</tbody>\n</table>\n</div>"
             )
+        parts += self.form_sections(fields)
         parts.append("</section>")
         return "\n".join(parts)
+
+    def form_sections(self, fields: Mapping[str, Any]) -> list[str]:
+        """"Form fields" and "Checkboxes" (each only when present). A box's state is written as words
+        ("Ticked" / "Not ticked"), the glyph only beside them, so it is never shown by a symbol alone."""
+        from .fields_export import (
+            CHECKED_GLYPH,
+            UNCHECKED_GLYPH,
+            checkbox_headers,
+            checkbox_rows,
+            form_headers,
+            form_label,
+            form_rows,
+            has_checkboxes,
+            has_form_fields,
+            tick_state,
+            yes_no,
+        )
+
+        t = self.t
+        parts: list[str] = []
+
+        def table(caption_id: str, caption: str, headers: list[str], rows: list[str]) -> str:
+            head = "".join(f'<th scope="col"{self.lang}>{_e(h)}</th>' for h in headers)
+            return (
+                f'<div class="table-wrap" role="region" tabindex="0" aria-labelledby="{caption_id}">\n'
+                f'<table>\n<caption id="{caption_id}"{self.lang}>{_e(caption)}</caption>\n'
+                f"<thead><tr>{head}</tr></thead>\n<tbody>\n" + "\n".join(rows) + "\n</tbody>\n</table>\n</div>"
+            )
+
+        def page(value: int | None) -> str:
+            return "" if value is None else str(value)
+
+        if has_form_fields(fields):
+            title = form_label(t, "form_fields")
+            parts.append(self.heading(3, title, generated=True))
+            rows = [
+                f'<tr><th scope="row">{_e(r.label)}</th><td>{_e(r.value)}</td><td>{page(r.page)}</td>'
+                f"<td>{_e(r.evidence)}</td></tr>"
+                for r in form_rows(fields)
+            ]
+            parts.append(table("form-fields-caption", title, form_headers(t), rows))
+        if has_checkboxes(fields):
+            title = form_label(t, "checkboxes")
+            parts.append(self.heading(3, title, generated=True))
+            rows = []
+            for r in checkbox_rows(fields):
+                glyph = CHECKED_GLYPH if r.checked else UNCHECKED_GLYPH
+                state = f'<span aria-hidden="true">{glyph}</span> <span{self.lang}>{_e(tick_state(r.checked, t))}</span>'
+                rows.append(
+                    f"<tr><td>{_e(r.group)}</td><th scope=\"row\">{_e(r.label)}</th><td>{state}</td>"
+                    f"<td>{page(r.page)}</td><td{self.lang}>{_e(yes_no(r.corrected, t))}</td></tr>"
+                )
+            parts.append(table("checkboxes-caption", title, checkbox_headers(t, state=True), rows))
+            parts.append(f'<p class="note"{self.lang}>{_e(form_label(t, "checkbox_note"))}</p>')
+        return parts
 
     def page(self, page: Mapping[str, Any], total: int) -> str:
         number = page_label(page)
@@ -264,10 +323,17 @@ class _Builder:
         if kind == "Caption":
             return f'<p class="caption">{_lines(text)}</p>'
         if kind == "Formula":
+            from .mathml import formula_mathml
+
             readable = formula_to_readable(text)
+            # MathML when the formula converts safely (alttext = the readable text); otherwise the
+            # readable text with role="math" and an aria-label (an aria-label on <math> would hide the
+            # MathML from screen readers that can read it, so it is only used on the fallback).
+            maths = formula_mathml(text, readable)
+            shown = maths or f'<p role="math" aria-label="{_e(readable)}">{_e(readable)}</p>'
             return (
                 '<div class="formula">\n'
-                f'<p role="math" aria-label="{_e(readable)}">{_e(readable)}</p>\n'
+                f"{shown}\n"
                 f"<details><summary{self.lang}>{_e(self.t('latex_source'))}</summary><pre><code>{_e(text)}</code></pre></details>\n"
                 "</div>"
             )

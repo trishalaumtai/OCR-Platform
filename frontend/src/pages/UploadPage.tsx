@@ -15,6 +15,7 @@ import { ExpertOptionsPanel } from '../components/upload/ExpertOptionsPanel'
 import { FileDropzone } from '../components/upload/FileDropzone'
 import { GoalPicker } from '../components/upload/GoalPicker'
 import { PdfPasswordField } from '../components/upload/PdfPasswordField'
+import { PictureOptionsPanel } from '../components/upload/PictureOptionsPanel'
 import { PrivacyNotice } from '../components/upload/PrivacyNotice'
 import { ProcessingStatus } from '../components/upload/ProcessingStatus'
 import { SelectedFileCard } from '../components/upload/SelectedFileCard'
@@ -161,6 +162,7 @@ export function UploadPage() {
       const batchId = await startBatchUpload(batch, {
         goal: goal.id,
         fields: goal.id === 'key_information' ? settings.fields : undefined,
+        pictures: goal.picture_options ? settings.pictures : undefined,
         concurrency: capabilities.max_concurrent_uploads,
       })
       setBatch(null)
@@ -235,6 +237,7 @@ export function UploadPage() {
                 files={batch}
                 capabilities={capabilities}
                 fieldRequest={goal.id === 'key_information' ? settings.fields : undefined}
+                pictures={goal.picture_options ? settings.pictures : undefined}
                 onAdd={(files) => startOrAddToBatch(files, capabilities)}
                 onRemove={(id) => setBatch((list) => list?.filter((f) => f.id !== id) ?? null)}
                 onClear={() => setBatch(null)}
@@ -317,6 +320,15 @@ export function UploadPage() {
                   fieldRequest={settings.fields}
                   onFieldRequestChange={(fields) => updateSettings({ fields })}
                 />
+                {goal.picture_options && (
+                  <div className="mt-4">
+                    <PictureOptionsPanel
+                      value={settings.pictures}
+                      onChange={(pictures) => updateSettings({ pictures })}
+                      disabled={isProcessing || startingBatch}
+                    />
+                  </div>
+                )}
               </div>
               <div className="space-y-3 border-t border-stone-100 p-5">
                 {batch !== null ? (

@@ -89,9 +89,10 @@ export type ResultView = 'document' | 'text' | 'tables' | 'fields'
  * export is generated on the server from the result plus the saved corrections. A goal lists its
  * preferred formats best first; the review page marks the first available one as "Recommended".
  */
-export type ExportFormat = 'docx' | 'pdf' | 'xlsx' | 'txt' | 'md' | 'csv' | 'json' | 'html'
-/** Every export format, in the order the server lists them. */
-export const EXPORT_FORMATS: readonly ExportFormat[] = [
+export type ExportFormat =
+  'docx' | 'pdf' | 'xlsx' | 'txt' | 'md' | 'csv' | 'json' | 'html' | 'tex' | 'jsonl' | 'images'
+/** The eight everyday formats, shown first in the Export menu. */
+export const MAIN_EXPORT_FORMATS: readonly ExportFormat[] = [
   'docx',
   'pdf',
   'xlsx',
@@ -101,8 +102,15 @@ export const EXPORT_FORMATS: readonly ExportFormat[] = [
   'json',
   'html',
 ]
-/** Formats of a multi-document ZIP: every export format, plus the picture crops ("images"). */
-export type BatchExportFormat = ExportFormat | 'images'
+/** Formats for special uses, under "More formats" in the Export menu. */
+export const MORE_EXPORT_FORMATS: readonly ExportFormat[] = ['tex', 'jsonl', 'images']
+/** Every export format, in the order the server lists them. */
+export const EXPORT_FORMATS: readonly ExportFormat[] = [
+  ...MAIN_EXPORT_FORMATS,
+  ...MORE_EXPORT_FORMATS,
+]
+/** Formats of a multi-document ZIP: the same as for one document. */
+export type BatchExportFormat = ExportFormat
 
 /** Why the server cannot make a format for a document. A newer server may add codes. */
 export type ExportUnavailableReason =
@@ -135,6 +143,20 @@ export interface GoalInfo {
   available: boolean
   /** Why it cannot be chosen, e.g. "planned". */
   unavailable_reason: string | null
+  /**
+   * The upload offers "Extract pictures" and "Describe pictures" for this goal (every goal except
+   * a searchable PDF). Missing from an older backend: not offered.
+   */
+  picture_options?: boolean
+}
+
+/**
+ * The "Additional options" at upload. They can only turn picture handling on, on top of the
+ * goal's own settings (sent as `extract_pictures` / `describe_pictures`).
+ */
+export interface PictureOptions {
+  extract_pictures: boolean
+  describe_pictures: boolean
 }
 
 /** Options actually sent to the OCR service. null = not sent (the service decides). */
@@ -176,7 +198,7 @@ export interface ProcessDocumentResponse {
   /** When the platform deletes the document and its result automatically (ISO 8601, UTC). */
   expires_at: string | null
   /**
-   * Which formats the server can export for this document (all eight, in EXPORT_FORMATS order).
+   * Which formats the server can export for this document (in EXPORT_FORMATS order).
    * Missing from an older backend.
    */
   exports?: ExportAvailability[]
@@ -275,6 +297,36 @@ export interface ReviewedLineItems {
   corrected: boolean
 }
 
+/** A labelled line of a form ("Label: value") or a two-cell table row. Read-only. */
+export interface FormField {
+  id: string
+  label: string
+  value: string
+  /** Zero-based page and element. */
+  page: number
+  element: number
+  evidence: string
+}
+
+/**
+ * A tick box read from the recognised text (a glyph such as ☐ or ☒, or [ ] / [x]). The user can
+ * correct `checked`; a tick the OCR could not read may be missing altogether.
+ */
+export interface FormCheckbox {
+  id: string
+  label: string
+  /** The question it answers, e.g. "Gender:", or null. */
+  group: string | null
+  /** The reviewed state (the user's correction applied). */
+  checked: boolean
+  page: number
+  element: number
+  evidence: string
+  /** Missing from an older backend. */
+  corrected?: boolean
+  original_checked?: boolean
+}
+
 export interface ReviewedFields {
   category: FieldCategory
   custom_fields: string[]
@@ -282,13 +334,23 @@ export interface ReviewedFields {
   method: string
   items: ReviewedField[]
   line_items: ReviewedLineItems | null
+  /** Application, government and general forms; null for other types (missing: older backend). */
+  form_fields?: FormField[] | null
+  /** Null when none were found (missing: older backend). */
+  checkboxes?: FormCheckbox[] | null
 }
+
+export type CheckboxCorrections = Record<string, { checked: boolean }>
 
 /**
  * The user's field edits as sent to PUT /fields/corrections (it replaces the whole map):
- * `{"<field key>": {"values": [...]}, "line_items": {"rows": [...]}}`.
+ * `{"<field key>": {"values": [...]}, "line_items": {"rows": [...]},
+ * "checkboxes": {"<id>": {"checked": true}}}`.
  */
-export type FieldCorrections = Record<string, { values: FieldValue[] } | { rows: LineItemRow[] }>
+export type FieldCorrections = Record<
+  string,
+  { values: FieldValue[] } | { rows: LineItemRow[] } | CheckboxCorrections
+>
 
 /** One entry of GET /api/ocr/jobs ("My documents"). Mirrors StoredDocument in the backend. */
 export interface StoredDocument {
@@ -450,4 +512,91 @@ export interface AccountUsage {
   active_job_limit: number
   /** Documents waiting for a processing slot. */
   queued_jobs?: number
+}
+
+// ── Comparing two documents (POST /api/ocr/compare) ─────────────────────────
+
+export interface ComparedDocument {
+  job_id: string
+  name: string
+  pages: number
+  goal: string
+  completed_at: string | null
+}
+
+/** A line of one document; `page` is zero-based. */
+export interface ComparedLine {
+  page: number
+  text: string
+}
+
+/** Part of a changed line, for word-level highlighting. */
+export interface DiffSegment {
+  op: 'equal' | 'insert' | 'delete'
+  text: string
+}
+
+export type TextChange =
+  | { op: 'equal'; count: number }
+  | { op: 'added'; second: ComparedLine }
+  | { op: 'removed'; first: ComparedLine }
+  | { op: 'changed'; first: ComparedLine; second: ComparedLine; segments: DiffSegment[] }
+
+/** A number that differs at the same place in a changed line. Pages are zero-based. */
+export interface NumberChange {
+  first: string
+  second: string
+  first_page: number
+  second_page: number
+  context: string
+}
+
+export interface DateChange extends NumberChange {
+  first_normalized: string | null
+  second_normalized: string | null
+}
+
+export type StructureKind =
+  'pages' | 'headings' | 'tables' | 'pictures' | 'formulas' | 'table_shape'
+
+/** `first`/`second` are counts, heading lists or shapes such as "3×4", depending on `kind`. */
+export interface StructureChange {
+  kind: StructureKind | string
+  first: unknown
+  second: unknown
+  detail: string | null
+}
+
+export interface FieldChange {
+  key: string
+  label: string | { en: string; ms: string }
+  first: string[]
+  second: string[]
+}
+
+export interface ComparisonSummary {
+  added: number
+  removed: number
+  changed: number
+  unchanged: number
+  numbers: number
+  dates: number
+  structure: number
+}
+
+/** Computed on demand by the server from both reviewed results; never stored. */
+export interface Comparison {
+  v: number
+  first: ComparedDocument
+  second: ComparedDocument
+  identical: boolean
+  summary: ComparisonSummary
+  changes: TextChange[]
+  numbers: NumberChange[]
+  dates: DateChange[]
+  structure: StructureChange[]
+  /** Only when both documents have key information; only the fields that differ. */
+  fields: FieldChange[] | null
+  /** The documents were too long to compare completely, or the change list was cut short. */
+  truncated: boolean
 }

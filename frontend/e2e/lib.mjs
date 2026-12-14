@@ -206,6 +206,7 @@ export const SCENARIO_KEYWORDS = {
   invoice: 'invoice',
   receipt: 'receipt',
   application_form: 'application_form',
+  checkbox_form: 'checkbox_form',
   injection: 'injection',
 }
 
@@ -333,6 +334,16 @@ export async function start(suite) {
         .waitForFunction((s) => document.body.innerText.includes(s), { timeout }, value)
         .then(() => true)
         .catch(() => false),
+    /** Waits (up to 10 s) until Process is enabled: it stays disabled while a PDF preview is
+     * still being checked for a password. */
+    waitProcessEnabled: () =>
+      page
+        .waitForFunction(
+          () =>
+            document.querySelector('button.w-full[class*="from-brand-300"]')?.disabled === false,
+          { timeout: 10000 },
+        )
+        .catch(() => null),
     /** Clicks the first enabled element matching `selector` whose text starts with `label`. */
     clickByText: (selector, label) =>
       page.evaluate(
@@ -381,6 +392,7 @@ export async function start(suite) {
         await page.waitForSelector('canvas, img[alt]', { timeout: 8000 }).catch(() => null)
       }
       if (goal) await helpers.clickByText('label', goal)
+      await helpers.waitProcessEnabled()
       await page.evaluate(() =>
         document.querySelector('button.w-full[class*="from-brand-300"]')?.click(),
       )
@@ -401,7 +413,12 @@ export async function start(suite) {
       const before = stamp()
       await page.click('button[aria-haspopup=menu]')
       await page.waitForSelector('[role=menu]')
-      await helpers.clickByText('[role=menuitem]', label)
+      if (!(await helpers.clickByText('[role=menuitem]:not([aria-expanded])', label))) {
+        // LaTeX, the knowledge base and the pictures ZIP are under "More formats".
+        await page.click('[role=menu] [data-testid=more-formats]').catch(() => null)
+        await wait(100)
+        await helpers.clickByText('[role=menuitem]:not([aria-expanded])', label)
+      }
       for (let i = 0; i < 150; i++) {
         await wait(100)
         const changed = [...stamp()].find(
@@ -415,12 +432,17 @@ export async function start(suite) {
       }
       return null
     },
-    /** Labels of the Export menu items and whether each is disabled. */
+    /**
+     * Labels of the Export menu's formats (the main ones, then those under "More formats", which
+     * is opened for this) and whether each is disabled.
+     */
     async menuItems() {
       await page.click('button[aria-haspopup=menu]')
       await page.waitForSelector('[role=menu]')
+      await page.click('[role=menu] [data-testid=more-formats]').catch(() => null)
+      await wait(100)
       const items = await page.evaluate(() =>
-        [...document.querySelectorAll('[role=menuitem]')].map((b) => ({
+        [...document.querySelectorAll('[role=menuitem]:not([aria-expanded])')].map((b) => ({
           label: b.innerText.split('\n')[0],
           disabled: b.disabled || b.getAttribute('aria-disabled') === 'true',
         })),

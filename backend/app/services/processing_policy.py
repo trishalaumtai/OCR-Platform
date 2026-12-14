@@ -14,6 +14,11 @@ The goal only changes the two options that cost time or affect exports:
 - ``describe_pictures``: a written description of each picture (~2 s per picture);
 - ``include_crops``: picture images saved so exports can include them.
 Everything else (text, headings, tables, formulas) is always extracted in one pass.
+
+On top of the goal, the upload form offers two plain picture options (``PictureOptions``; not
+expert overrides, so they work with EXPERT_MODE=false): "extract pictures" turns ``include_crops``
+on and "describe pictures" turns ``describe_pictures`` on. They only ever turn options on, and the
+searchable PDF goal (which never shows pictures) ignores them.
 """
 
 from __future__ import annotations
@@ -41,6 +46,34 @@ class GoalPolicy:
     export_formats: tuple[ExportFormat, ...]  # recommended first
     available: bool = True
     unavailable_reason: str | None = None
+    # Whether the upload form offers the picture options (extract / describe) for this goal.
+    picture_options: bool = True
+
+
+@dataclass(frozen=True)
+class PictureOptions:
+    """The user's picture choices at upload (``extract_pictures`` / ``describe_pictures`` form or
+    batch fields). ``True`` turns the option on; ``False``/unset leaves the goal's choice."""
+
+    extract_pictures: bool = False
+    describe_pictures: bool = False
+
+    @classmethod
+    def from_values(cls, extract_pictures: bool | None, describe_pictures: bool | None) -> "PictureOptions":
+        return cls(extract_pictures=extract_pictures is True, describe_pictures=describe_pictures is True)
+
+    @classmethod
+    def from_stored(cls, stored: object) -> "PictureOptions":
+        """From a batch's (or job's) stored ``picture_options`` dict; anything malformed counts as unset."""
+        if not isinstance(stored, dict):
+            return cls()
+        return cls.from_values(stored.get("extract_pictures"), stored.get("describe_pictures"))
+
+    def is_empty(self) -> bool:
+        return not (self.extract_pictures or self.describe_pictures)
+
+    def stored(self) -> dict[str, bool]:
+        return {"extract_pictures": self.extract_pictures, "describe_pictures": self.describe_pictures}
 
 
 # In the order the upload page lists them. Ids are kept forever: stored jobs refer to them.
@@ -68,6 +101,8 @@ GOAL_POLICIES: dict[ExtractionGoal, GoalPolicy] = {
         include_crops=False,
         result_view="document",
         export_formats=("pdf",),
+        # The original pages are kept as they are: pictures are never extracted or described.
+        picture_options=False,
     ),
     ExtractionGoal.tables: GoalPolicy(
         label="Tables to a spreadsheet",
@@ -99,12 +134,25 @@ GOAL_POLICIES: dict[ExtractionGoal, GoalPolicy] = {
 DEFAULT_GOAL = ExtractionGoal.editable_copy
 
 
-def resolve_options(goal: ExtractionGoal, overrides: ExpertOverrides | None = None) -> ServiceOptions:
-    """Options for the OCR service: the goal's policy, then any expert overrides on top."""
+def resolve_options(
+    goal: ExtractionGoal,
+    overrides: ExpertOverrides | None = None,
+    pictures: PictureOptions | None = None,
+) -> ServiceOptions:
+    """Options for the OCR service: the goal's policy, then any expert overrides on top, then the
+    user's picture options (which can only turn options on, and are ignored where the goal does not
+    offer them)."""
     policy = GOAL_POLICIES[goal]
     options = ServiceOptions(describe_pictures=policy.describe_pictures, include_crops=policy.include_crops)
     if overrides:
         options = options.model_copy(update=overrides.model_dump(exclude_none=True))
+    if pictures and policy.picture_options:
+        update = {}
+        if pictures.extract_pictures:
+            update["include_crops"] = True
+        if pictures.describe_pictures:
+            update["describe_pictures"] = True
+        options = options.model_copy(update=update)
     return options
 
 
@@ -130,6 +178,7 @@ def goal_catalogue() -> list[GoalInfo]:
             export_formats=list(policy.export_formats),
             describe_pictures=policy.describe_pictures,
             include_crops=policy.include_crops,
+            picture_options=policy.picture_options,
             available=policy.available,
             unavailable_reason=policy.unavailable_reason,
         )

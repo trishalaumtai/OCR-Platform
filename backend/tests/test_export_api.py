@@ -7,6 +7,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+import zipfile
 from urllib.parse import quote
 
 import pytest
@@ -17,7 +18,9 @@ from app.services.export_support import content_disposition
 
 from .conftest import SAMPLE_BYTES, UserClient, follow, make_settings
 
-FORMATS = ["docx", "pdf", "xlsx", "txt", "md", "csv", "json", "html"]
+FORMATS = ["docx", "pdf", "xlsx", "txt", "md", "csv", "json", "html", "tex", "jsonl", "images"]
+# Formats a document with text and a table (no pictures) can be downloaded in.
+DOCUMENT_FORMATS = [f for f in FORMATS if f != "images"]
 
 
 def upload(client, name="scan-table.pdf", goal="editable_copy", **form):
@@ -66,7 +69,7 @@ def test_formats_without_tables_are_unavailable_with_a_reason(client):
 # ── a real file for each format ───────────────────────────────────────────────
 
 
-@pytest.mark.parametrize("fmt", FORMATS)
+@pytest.mark.parametrize("fmt", DOCUMENT_FORMATS)
 def test_each_format_downloads_a_real_file(client, fmt):
     job = done(client, "scan-table.pdf")
     response = export(client, job["job_id"], fmt)
@@ -97,6 +100,11 @@ def test_each_format_downloads_a_real_file(client, fmt):
         assert "Notebook" in reader.pages[0].extract_text()
     elif fmt == "json":
         assert json.loads(content)
+    elif fmt == "jsonl":
+        assert response.headers["content-type"].startswith("application/x-ndjson")
+        records = [json.loads(line) for line in content.decode("utf-8").splitlines()]
+        assert records[0]["record"] == "document" and records[0]["document"]["job_id"] == job["job_id"]
+        assert any(r.get("kind") == "table" and "Notebook" in r["text"] for r in records[1:])
     elif fmt == "csv":
         rows = list(csv.reader(io.StringIO(content.decode("utf-8-sig"))))
         assert ["Notebook", "12", "2.50"] in rows
@@ -105,6 +113,28 @@ def test_each_format_downloads_a_real_file(client, fmt):
         assert "Classroom Supplies Order" in text
         if fmt == "html":
             assert "<html" in text.lower()
+        if fmt == "tex":
+            assert response.headers["content-type"].startswith("application/x-tex")
+            assert "\\documentclass" in text and text.rstrip().endswith("\\end{document}")
+
+
+def test_images_download_for_one_document(client, fake_ocr):
+    job = done(client, "scan-pictures.png")
+    assert {e["format"]: e for e in job["exports"]}["images"] == {"format": "images", "available": True, "reason": None}
+    response = export(client, job["job_id"], "images")
+    assert response.status_code == 200, response.text
+    assert response.headers["content-type"] == "application/zip"
+    assert "-ocr-images.zip" in response.headers["content-disposition"]
+    with zipfile.ZipFile(io.BytesIO(response.content)) as archive:
+        names = archive.namelist()
+    assert "descriptions.txt" in names and any(n.endswith(".png") for n in names)
+    assert fake_ocr.media_requests
+    # Without pictures: 422 with the reason.
+    plain = done(client, "plain.pdf")
+    assert {e["format"]: e for e in plain["exports"]}["images"]["reason"] == "no_images"
+    missing = export(client, plain["job_id"], "images")
+    assert error_of(missing) == (422, "export_unavailable")
+    assert missing.json()["error"]["details"] == {"format": "images", "reason": "no_images"}
 
 
 def test_one_table_as_csv(client):
@@ -169,7 +199,7 @@ def test_unavailable_format_is_422_with_reason(client):
     assert response.json()["error"]["details"] == {"format": "xlsx", "reason": "no_tables"}
 
 
-@pytest.mark.parametrize("fmt", ["exe", "images", "DOCX", ""])
+@pytest.mark.parametrize("fmt", ["exe", "IMAGES", "DOCX", "", "latex", "ndjson"])
 def test_invalid_format(client, fmt):
     job = done(client, "plain.pdf")
     assert error_of(export(client, job["job_id"], fmt)) == (422, "invalid_export_format")

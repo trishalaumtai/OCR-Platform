@@ -59,7 +59,8 @@
       "settings": "Settings",
       "soon": "Soon",
       "planned": "Planned for a later milestone",
-      "privacy": "Privacy"
+      "privacy": "Privacy",
+      "compare": "Compare documents"
     },
     "tip": {
       "title": "Tip for best results",
@@ -163,6 +164,20 @@
         "nemotron-parse": "Layout, text, tables and formulas.",
         "nemoretriever-ocr": "Text with confidence scores."
       }
+    },
+    "pictures": {
+      "title": "Additional options",
+      "chosen_one": "{{count}} chosen",
+      "chosen_other": "{{count}} chosen",
+      "extractPictures": {
+        "label": "Extract pictures and figures",
+        "hint": "Save each picture so you can download them"
+      },
+      "describePictures": {
+        "label": "Describe pictures in words",
+        "hint": "Adds a written description of each picture. Slower (about 2 seconds per picture)."
+      },
+      "batchLine": "Every document: {{options}}"
     }
   },
   "fileProblems": {
@@ -327,7 +342,9 @@
     "batchesTitle": "Batches",
     "batchName": "Batch of {{date}}",
     "batchMeta": "{{done}} of {{total}} ready · {{failed}} failed · {{pages}} pages",
-    "openBatch": "Open batch"
+    "openBatch": "Open batch",
+    "compare": "Compare with…",
+    "compareNamed": "Compare {{name}} with another document"
   },
   "usage": {
     "chip": "{{used}} / {{limit}} pages today",
@@ -481,6 +498,18 @@
       "html": {
         "label": "HTML (.html)",
         "hint": "A web page with headings, tables and image descriptions"
+      },
+      "tex": {
+        "label": "LaTeX (.tex)",
+        "hint": "For maths and academic documents"
+      },
+      "jsonl": {
+        "label": "AI knowledge base (.jsonl)",
+        "hint": "Text in sections, ready for search or AI tools"
+      },
+      "images": {
+        "label": "Pictures (.zip)",
+        "hint": "Picture images with their captions and descriptions"
       }
     },
     "short": {
@@ -492,7 +521,9 @@
       "csv": "CSV",
       "json": "JSON",
       "html": "HTML",
-      "images": "Images"
+      "images": "Images",
+      "tex": "LaTeX",
+      "jsonl": "AI knowledge base"
     },
     "reasons": {
       "no_tables": "No tables were found",
@@ -507,7 +538,11 @@
     },
     "preparing": "Preparing…",
     "failed": "The file could not be created. Please try again.",
-    "saveFailed": "Your latest corrections could not be saved, so nothing was downloaded. Please try again."
+    "saveFailed": "Your latest corrections could not be saved, so nothing was downloaded. Please try again.",
+    "more": {
+      "label": "More formats",
+      "hint": "LaTeX, AI knowledge base and pictures"
+    }
   },
   "assistant": {
     "title": "AI Assistant",
@@ -851,6 +886,23 @@
       "application_date": "Application date",
       "relevant_dates": "Other dates",
       "selected_answers": "Selected answers"
+    },
+    "formFields": {
+      "title": "Form fields",
+      "hint": "To fix one, correct the text on the Text tab, then extract again.",
+      "label": "Label",
+      "value": "Value",
+      "page": "Page",
+      "evidence": "Source text"
+    },
+    "checkboxes": {
+      "title": "Checkboxes",
+      "note": "Read from the recognised text. A tick the OCR could not read may be missing.",
+      "hint": "Tick or untick a box to correct it. Your change is saved as a correction.",
+      "noGroup": "Other boxes",
+      "ticked": "Ticked",
+      "notTicked": "Not ticked",
+      "originally": "originally {{state}}"
     }
   },
   "aiTools": {
@@ -887,6 +939,11 @@
         "name": "Fill missing fields",
         "description": "Looks for key information fields that were not found.",
         "run": "Ask AI to fill missing fields"
+      },
+      "compare": {
+        "name": "Explain the differences",
+        "description": "Explains the differences between two documents.",
+        "run": "Explain the differences with AI"
       }
     },
     "summary": {
@@ -971,7 +1028,8 @@
       "noChanges": "Nothing in your document changes unless you accept a suggestion.",
       "mayBeWrong": "AI results can be wrong. Check them against the document.",
       "agree": "I agree to send this text for this run",
-      "confirm": "Send and run"
+      "confirm": "Send and run",
+      "sendCompare": "the recognised text of both documents and the list of differences between them."
     },
     "unavailable": {
       "title": "AI tools are not available",
@@ -1007,5 +1065,101 @@
     "deleteNamed": "Delete AI result: {{name}}",
     "deleteConfirm": "Delete this AI result?",
     "failedTitle": "The AI task failed"
+  },
+  "compare": {
+    "title": "Compare documents",
+    "description": "See what changed between two of your documents: text, numbers, dates, structure and key information. Your corrections are included.",
+    "firstLabel": "First document (earlier version)",
+    "secondLabel": "Second document (later version)",
+    "choose": "Choose a document",
+    "option": "{{name}} ({{date}})",
+    "unknownDocument": "A document that is no longer in your list",
+    "needTwo": "You need at least two finished documents to compare.",
+    "sameChosen": "Choose two different documents.",
+    "run": "Compare",
+    "privacy": "Compared on this platform's server each time. The comparison itself is not kept.",
+    "comparing": "Comparing…",
+    "ready": "Comparison ready.",
+    "loadFailed": "Your documents could not be loaded",
+    "failed": "The documents could not be compared",
+    "resultTitle": "Differences",
+    "names": "First: {{first}} · Second: {{second}}",
+    "summary": {
+      "lines": "Lines: {{added}} added, {{removed}} removed, {{changed}} changed, {{unchanged}} unchanged",
+      "numbers_one": "{{count}} number differs",
+      "numbers_other": "{{count}} numbers differ",
+      "dates_one": "{{count}} date differs",
+      "dates_other": "{{count}} dates differ",
+      "structure_one": "{{count}} structure difference",
+      "structure_other": "{{count}} structure differences"
+    },
+    "identicalTitle": "Identical",
+    "identical": "The recognised text of the two documents is the same.",
+    "truncatedTitle": "Comparison shortened",
+    "truncated": "These documents are very long, so only part of them was compared or not every change is listed.",
+    "tabsLabel": "Kinds of difference",
+    "tabs": {
+      "text": "Text changes ({{count}})",
+      "textLabel": "Text changes",
+      "numbers": "Numbers ({{count}})",
+      "dates": "Dates ({{count}})",
+      "structure": "Structure ({{count}})",
+      "fields": "Key information ({{count}})"
+    },
+    "ops": {
+      "added": "Added",
+      "removed": "Removed",
+      "changed": "Changed"
+    },
+    "srDeleted": "removed text:",
+    "srInserted": "added text:",
+    "srEnd": "(end)",
+    "unchangedLines_one": "{{count}} unchanged line",
+    "unchangedLines_other": "{{count}} unchanged lines",
+    "inFirst": "First document, page {{page}}",
+    "inSecond": "Second document, page {{page}}",
+    "pages": "Page {{first}} → page {{second}}",
+    "before": "Before",
+    "after": "After",
+    "noTextChanges": "No text changes.",
+    "noNumbers": "No numbers differ.",
+    "noDates": "No dates differ.",
+    "noStructure": "The structure is the same.",
+    "noFields": "The key information is the same.",
+    "firstDocument": "First document",
+    "secondDocument": "Second document",
+    "pagesColumn": "Pages",
+    "context": "Context",
+    "field": "Field",
+    "none": "none",
+    "shape": "{{rows}} rows × {{cols}} columns",
+    "structure": {
+      "kinds": {
+        "pages": "Number of pages",
+        "headings": "Headings",
+        "tables": "Number of tables",
+        "pictures": "Number of pictures",
+        "formulas": "Number of formulas",
+        "table_shape": "Table size",
+        "other": "{{kind}}"
+      },
+      "table": "Table {{number}}"
+    },
+    "ai": {
+      "title": "Explain the differences with AI",
+      "description": "Optional. The AI writes a short explanation of the differences found above. It is labelled as AI-generated and can be wrong.",
+      "run": "Explain the differences with AI",
+      "nothingToExplain": "The documents are identical, so there is nothing to explain.",
+      "noDifferences": "The AI did not list any differences.",
+      "importance": {
+        "high": "Important",
+        "medium": "Worth checking",
+        "low": "Minor"
+      },
+      "firstPages": "First document: page {{pages}}",
+      "secondPages": "Second document: page {{pages}}"
+    },
+    "onlyInFirst": "Only in the first document",
+    "onlyInSecond": "Only in the second document"
   }
 }

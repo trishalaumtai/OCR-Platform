@@ -13,7 +13,7 @@
  * never create or charge a second document.
  */
 import { useSyncExternalStore } from 'react'
-import type { ErrorDetails, ExtractionGoal, FieldRequest } from '../types/ocr'
+import type { ErrorDetails, ExtractionGoal, FieldRequest, PictureOptions } from '../types/ocr'
 import type { BatchFile } from '../utils/batchPlan'
 import { isPasswordError } from '../utils/pdfPassword'
 import { ApiError, createBatch, finishBatchUploads, uploadToBatch } from './api'
@@ -107,13 +107,20 @@ export async function startBatchUpload(
   {
     goal,
     fields,
+    pictures,
     concurrency = DEFAULT_CONCURRENCY,
-  }: { goal: ExtractionGoal; fields?: FieldRequest; concurrency?: number },
+  }: {
+    goal: ExtractionGoal
+    fields?: FieldRequest
+    pictures?: PictureOptions
+    concurrency?: number
+  },
 ): Promise<string> {
   const batch = await createBatch({
     goal,
     planned_documents: files.length,
     ...(fields ? { fields } : {}),
+    ...(pictures ? { pictures } : {}),
   })
   const batchId = batch.batch_id
   uploads.set(batchId, {

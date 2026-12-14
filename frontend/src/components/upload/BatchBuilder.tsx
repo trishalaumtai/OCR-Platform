@@ -11,7 +11,7 @@ import { useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useFileDrop } from '../../hooks/useFileDrop'
 import { translate } from '../../i18n/i18n'
-import type { FieldRequest, OcrCapabilities } from '../../types/ocr'
+import type { FieldRequest, OcrCapabilities, PictureOptions } from '../../types/ocr'
 import { batchTotals, limitsOf, type BatchFile } from '../../utils/batchPlan'
 import { describeFileType, previewKind } from '../../utils/fileValidation'
 import { formatBytes } from '../../utils/format'
@@ -23,6 +23,8 @@ interface BatchBuilderProps {
   capabilities: OcrCapabilities
   /** Set when the batch's goal is key information: every document is read with it. */
   fieldRequest?: FieldRequest
+  /** Set when the goal offers the picture options: every document is read with them. */
+  pictures?: PictureOptions
   onAdd: (files: File[]) => void
   onRemove: (id: string) => void
   onClear: () => void
@@ -38,6 +40,7 @@ export function BatchBuilder({
   files,
   capabilities,
   fieldRequest,
+  pictures,
   onAdd,
   onRemove,
   onClear,
@@ -150,6 +153,18 @@ export function BatchBuilder({
             {t('keyInfo.batchLine', {
               category: t(`keyInfo.categories.${fieldRequest.category}`),
               count: fieldRequest.custom_fields.length,
+            })}
+          </p>
+        )}
+        {pictures && (pictures.extract_pictures || pictures.describe_pictures) && (
+          <p data-testid="batch-picture-options">
+            {t('upload.pictures.batchLine', {
+              options: [
+                pictures.extract_pictures && t('upload.pictures.extractPictures.label'),
+                pictures.describe_pictures && t('upload.pictures.describePictures.label'),
+              ]
+                .filter(Boolean)
+                .join(' · '),
             })}
           </p>
         )}

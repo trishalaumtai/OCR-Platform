@@ -32,7 +32,7 @@ from .fields import reviewed_fields
 from .file_service import ValidatedDocument, extension_of
 from .key_information import fields_on_completion
 from .ocr_client import OcrClient, OcrJob
-from .processing_policy import resolve_options
+from .processing_policy import PictureOptions, resolve_options
 
 JOB_POLL_PATH = "/api/ocr/jobs/{job_id}"
 JOB_GONE = "This processing job no longer exists. Please process the document again."
@@ -117,10 +117,11 @@ def build_job(
     batch_id: str | None = None,
     overrides: ExpertOverrides | None = None,
     field_request: dict | None = None,
+    pictures: PictureOptions | None = None,
 ) -> dict:
     """The job document for an accepted upload: everything the dispatcher needs to run it later
     (the OCR options are decided now, from the goal), with status ``queued``."""
-    options = resolve_options(goal, overrides)
+    options = resolve_options(goal, overrides, pictures)
     return store.new_job(
         uuid.uuid4().hex,
         owner=owner,
@@ -132,6 +133,8 @@ def build_job(
         expert_overrides_used=bool(overrides and not overrides.is_empty()),
         # key_information only: what to look for once the result is in (services/key_information.py).
         **({"field_request": field_request} if field_request is not None else {}),
+        # The user's picture choices at upload (already applied to ``options``), kept for reference.
+        **({"picture_options": pictures.stored()} if pictures is not None and not pictures.is_empty() else {}),
         file={
             "name": document.filename,
             "content_type": document.content_type,

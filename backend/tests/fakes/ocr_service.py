@@ -51,6 +51,8 @@ SCENARIOS: dict[str, str] = {
     "invoice": "invoice.json",
     "receipt": "receipt.json",
     "application_form": "application_form.json",
+    # Checkbox glyphs as the live OCR model returns them (one ticked box came back as a Picture).
+    "checkbox_form": "checkbox_form.json",
     "injection": "injection.json",  # normal text plus a line that tries to instruct the AI model
 }
 SUCCESS_SCENARIOS = [name for name in SCENARIOS if name != "failure"]
@@ -68,6 +70,7 @@ KEYWORDS: list[tuple[str, str]] = [
     # After the older keywords, so "invoice-table.pdf" still picks the table result.
     ("injection", "injection"),
     ("receipt", "receipt"),
+    ("checkbox_form", "checkbox_form"),
     ("application_form", "application_form"),
     ("invoice", "invoice"),
 ]

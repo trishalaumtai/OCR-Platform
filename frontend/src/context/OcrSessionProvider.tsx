@@ -107,6 +107,7 @@ export function OcrSessionProvider({ children }: { children: ReactNode }) {
           {
             goal: goal.id,
             fields: settings.fields,
+            pictures: goal.picture_options ? settings.pictures : undefined,
             pdfPassword,
             expert: capabilities.expert_mode && hasExpertValues ? settings.expert : undefined,
           },

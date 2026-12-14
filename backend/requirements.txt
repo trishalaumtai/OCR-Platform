@@ -12,6 +12,7 @@ python-docx>=1.1,<2     # Word export (services/exports/)
 openpyxl>=3.1,<4        # Excel export (services/exports/)
 cryptography>=43,<47    # lets pypdf open AES-encrypted PDFs the user unlocks with a password (services/pdf_unlock.py)
 reportlab>=4.2,<6       # searchable PDF text layer, merged with pypdf (services/exports/)
+latex2mathml>=3.77,<4  # formulas as MathML in the HTML export (services/exports/html.py; MIT, pure Python)
 psycopg[binary]>=3.2,<4 # PostgreSQL driver (storage/; docs/DATABASE.md)
 psycopg-pool>=3.2,<4    # its connection pool
 

@@ -82,9 +82,23 @@ Clients can always switch views or export any other available format, so picking
 costs nothing. *Searchable PDF* asks the service for nothing extra: it is the same extraction, with
 the PDF export recommended.
 
-**Not offered, because the service cannot do it yet:** form fields (key–value pairs), checkboxes,
-signatures and choosing a document language. Invoice, receipt and form fields come from the
-platform's own rules over the recognised text (*Extract key information*, §5.15), not from the service.
+**Picture options (Priority 2).** Below the goals, a collapsed *Additional options* disclosure
+(`components/upload/PictureOptionsPanel.tsx`, also in the batch builder) offers two unticked boxes,
+*Extract pictures and figures* and *Describe pictures in words* (its hint says it is slower, about
+2 seconds per picture), when the goal's `picture_options` is true (every goal except *Searchable PDF*). They are
+sent as `extract_pictures` / `describe_pictures` (batches: body fields, stored on the batch) and
+`resolve_options` applies them after the goal and any Advanced settings as `PictureOptions`: they
+can only turn `include_crops` / `describe_pictures` on, never off. They are not Advanced settings, so
+clients can use them with `EXPERT_MODE=false`. Nothing else is offered there: formulas are always
+read by the service and forms are read by the platform's rules.
+
+**Not offered as service options, because the service cannot do them:** signatures and choosing a
+document language. Form fields and checkboxes are **partly** covered since Priority 2, by the
+platform's own rules over the recognised text (§5.15), not by the service: form fields are labelled
+lines and two-cell table rows, and checkboxes are found only where the OCR model wrote a box as a
+glyph (`☐`, `☒`, `[x]` ...). The service has no checkbox element, so a tick the model returned some
+other way is missed (on 2026-12-14 one ticked box on a synthetic form came back as a picture).
+Invoice, receipt and other fields also come from those rules (*Extract key information*, §5.15).
 
 **Advanced settings.** For testing and benchmarking, a collapsed *Advanced settings* panel (mode,
 engine, picture options) is shown and accepted by the API. Since Day 2 it is on by default when
@@ -409,27 +423,49 @@ corrections to the stored result and writes the file; one module per format:
 | Markdown | `markdown.py` | `#`/`##` headings, list items as `-`, captions in italics, tables as pipe tables (pipes escaped); complex or merged-cell tables as a `latex` code block; formulas as `$$...$$`; pictures as a labelled generated-description blockquote; pages separated by `---`; key information (when extracted) first as pipe tables, then a rule |
 | CSV | `csv_export.py` | One table per file, RFC 4180, UTF-8 with BOM; merged cells keep their text in the first cell; cells starting with `= + - @`, tab or CR get a leading `'` (unless they are plain numbers) so a spreadsheet never runs them. Several tables → a ZIP of one CSV per table; `table=N` → that table only. With key information (and no `table`): the key-information CSV (field, value, normalised, source, page, evidence), or a ZIP of it plus `line-items.csv` |
 | JSON | `json_export.py` | `export_version` (2), a `schema` note, `document`, `goal`, `exported_at`, `corrected`, `corrections` (page, element, type, original, corrected) and `result` (corrections applied). No owner, storage paths, service job id or media URLs (a picture's `image_url` becomes `image`, its name in the images export). With key information: `fields` (the reviewed key information) |
-| HTML | `html.py` | One self-contained page: no scripts or external resources (CSP meta tag), all text escaped. Structure for screen readers: everything in `<main>`; a `<nav>` table of contents when there are 3+ headings; heading levels never skip (file name and Title `<h1>`, page headings and Section-headers `<h2>`); one `<section>` per page; tables with `<caption>` and `scope`; formulas as readable text with `role="math"` and `aria-label`, the LaTeX in `<details>`; pictures as `<figure>` (crop as a `data:` URL) with the document's caption in `<figcaption>` and generated descriptions labelled "(generated)" and styled apart; page headers/footers/footnotes visibly labelled. Key information (when extracted) as a section with a table before the pages |
+| HTML | `html.py`, `mathml.py` | One self-contained page: no scripts or external resources (CSP meta tag), all text escaped. Structure for screen readers: everything in `<main>`; a `<nav>` table of contents when there are 3+ headings; heading levels never skip (file name and Title `<h1>`, page headings and Section-headers `<h2>`); one `<section>` per page; tables with `<caption>` and `scope`; formulas as MathML (`<math display="block" alttext="...">` from `latex2mathml`, parsed and rebuilt from an allow-list of MathML elements and attributes; on any error, anything outside the list, or over 50 kB, the earlier readable text with `role="math"` and `aria-label`), the LaTeX in `<details>`; pictures as `<figure>` (crop as a `data:` URL) with the document's caption in `<figcaption>` and generated descriptions labelled "(generated)" and styled apart; page headers/footers/footnotes visibly labelled. Key information (when extracted) as a section with a table before the pages |
 | Word (.docx) | `docx_export.py` (python-docx) | Title style (outline level 1) and Section-headers as Heading 2 under a Title, else Heading 1 (no skipped levels); Caption style for captions; Word bullets; real Word tables (header row repeated with `w:tblHeader`, bold, merged cells); formulas in readable form; picture crops (≤ 6 in wide) with the generated description as alt text and as a paragraph labelled "(generated)" in its own "Generated description" style; page headers/footers/footnotes small, grey and labelled; core properties title and language; each OCR page starts a new Word page. Key information (when extracted) first, under Heading 1, as a table with a repeating header row |
 | Excel (.xlsx) | `xlsx.py` (openpyxl) | A Summary sheet (document, pages, goal, date, index of tables) plus one sheet per table ("Table 1 (p1)"), header row bold and frozen, merged cells merged. Numbers only when unambiguous (no leading-zero identifiers, long digit runs or text with letters; dates only `YYYY-MM-DD`). No formula cells: text is stored as strings with Excel's quote prefix. With key information: "Key information" (Field, Value, Normalised, Source, Page, Evidence; a missing field as one row with source "Not found") and "Line items" sheets right after Summary; available when there are tables **or** key information |
 | Searchable PDF | `pdf.py` (reportlab + pypdf + Pillow) | PDF uploads keep their original pages (cloned, not re-rendered) and get an invisible text layer (render mode 3) in each block's box, mapped through CropBox and `/Rotate`; pages with `text_layer_available` are skipped. PNG, JPEG, BMP, WebP and TIFF (multi-page TIFF included) become one page per frame, sized from the image DPI (96 if none); JPEGs are embedded unchanged. Font: reportlab's bundled Vera subset with a ToUnicode map (Latin-1, Malay, common symbols, readable maths); CJK, Arabic and Tamil are not supported. Block-level placement only (one box per block); JPEG EXIF orientation is not applied; a password-protected PDF is stored unlocked at upload (§5.17), so its searchable PDF is not password-protected; any other encrypted PDF only if it opens with an empty password |
-| Images (ZIP batches only) | `images.py` | The picture crops as `page-P-picture-N.png` plus `descriptions.txt` (caption, generated description, text in the image) |
+| LaTeX (.tex) | `latex.py` | One standalone file for pdflatex (packages limited to inputenc, fontenc, lmodern, amsmath, amssymb, array, makecell, multirow, graphicx, hyperref). `\title` + `\maketitle`; `\clearpage` and `% Page N` between pages; Title `\section*`, Section-header `\subsection*`, Caption `\textit{}`, lists as `itemize`; tables and formulas from the OCR only when every command is on the allow-list (else rebuilt or escaped, see below); pictures as a framed placeholder with the labelled generated description; key information first. Characters pdflatex cannot set with these packages are dropped (a comment says so). **pdflatex compilation is unverified** (no TeX on the development machine or the server; the compile test is skipped) |
+| AI knowledge base (.jsonl) | `knowledge_base.py` | A document record, then chunks (`kind` text/table/picture/formula/key_information) with 1-based `page`/`pages`, the heading path `section`, 0-based `elements`, `generated` and `corrected`; text packed up to 1,500 characters per heading and page; deterministic bytes; no owner or user ids; page headers and footers left out |
+| Images (.zip) | `images.py` | The picture crops as `page-P-picture-N.png` plus `descriptions.txt` (caption, generated description, text in the image). A single download since Priority 2 (before, batch ZIPs only) |
+
+**Untrusted LaTeX in the LaTeX export.** Formula and table LaTeX comes from the OCR model, and a
+scanned page could carry `\input{/etc/passwd}` or `\write18`. `latex.py` passes it through only
+when every command is on a small allow-list (maths: Greek letters, operators, `frac`, `sqrt`, `sum`,
+`int`, `left`/`right`, accents, `mathrm`/`mathbf`/`text` ...; tables: `hline`, `cline`,
+`multicolumn`, `multirow`, `textbf`, `thead`, `makecell` ...), `\begin`/`\end` name only a few
+maths/table environments, braces balance, and there is no `%`, `#`, `^^` or non-ASCII character.
+Anything else is written as escaped text, so `\input`, `\include`, `\write`, `\read`, `\openout`,
+`\immediate`, `\def`, `\catcode`, `\csname`, `\usepackage` and `\documentclass` never come from
+document content (injection tests in `tests/test_exports_latex.py`). MathML in the HTML export is
+treated the same way: `latex2mathml` copies some input through (`\href` → an `href` attribute), so
+its output is rebuilt from an allow-list with no `href`, event handlers, `<script>` or `<style>`.
 
 Labels the exporter adds ("Page 1", "Table 1", sheet names, image labels) are English or Malay
 (`language=en|ms`; the frontend sends the interface language). Document text is never translated.
 File names: `<upload name>-ocr.<ext>` (`-ocr-tables.zip`, `-ocr-table-N.csv`, `-ocr-images.zip`,
-`-ocr-key-information.csv` / `.zip`). Key-information rows come from `exports/fields_export.py`
+`-ocr-key-information.csv` / `.zip`, `-ocr-knowledge-base.jsonl`, `-ocr.tex`). Form fields and
+checkboxes (§5.15), when present, are added to every key-information part: JSON `fields`, Excel
+sheets "Form fields" and "Checkboxes", `form-fields.csv` / `checkboxes.csv` in the key-information
+CSV ZIP, sections in Markdown, HTML, Word and LaTeX, and lines of the knowledge base's
+`key_information` chunk (`fields_export.form_lines` / `checkbox_lines`). The tick state is written
+in words ("Ticked"/"Not ticked"), not only as a glyph, with the note that a tick the OCR could not
+read may be missing. Key-information rows come from `exports/fields_export.py`
 (reviewed values, pages 1-based, source labels such as "From the document", "Suggested by AI (found
 in document)", "AI-inferred (not found in document text)", "Entered by user", "Not found", in English
 or Malay). No accessibility standard conformance (WCAG, PDF/UA) is claimed for any export.
 
-**Availability.** `ProcessDocumentResponse.exports` lists all eight formats with `available` and a
+**Availability.** `ProcessDocumentResponse.exports` lists all eleven formats with `available` and a
 `reason`: `no_tables`, `no_text`, `no_positions` (PDF: no usable box), `original_missing` (PDF: the
 upload is gone), `unsupported_source` (PDF: the source cannot be rebuilt), and, from the download
-itself, `table_not_found`; `no_images` applies to the ZIP "images" format. `ExportMenu` (via
-`utils/exportOptions.ts`) shows all eight formats in a fixed order (Word, PDF, Excel, TXT, Markdown,
-CSV, JSON, HTML), marks the first available format of the goal's `export_formats` as *Recommended*,
-and disables unavailable ones with a translated reason. The Tables view's **Download CSV** per table
+itself, `table_not_found`; `no_images` applies to the "images" format. `ExportMenu` (via
+`utils/exportOptions.ts`) shows the eight main formats in a fixed order (Word, PDF, Excel, TXT,
+Markdown, CSV, JSON, HTML), then a *More formats* disclosure (collapsed by default, keyboard
+operable) with LaTeX (.tex), AI knowledge base (.jsonl) and Pictures (.zip) (`MORE_EXPORT_FORMATS`
+in `types/ocr.ts`). It marks the first available format of the goal's `export_formats` as
+*Recommended*, and disables unavailable ones with a translated reason. The Tables view's **Download CSV** per table
 uses `&table=N`. On phones the menu opens as a sheet along the bottom of the screen.
 
 **Why server-side.** Word, PDF and Excel need mature libraries (python-docx, openpyxl, reportlab);
@@ -605,7 +641,7 @@ worker: claim_next_export (oldest queued, ≤ EXPORT_CONCURRENCY at once) ─▶
   every export that contains one of its documents (`forget_exports_of` in `routes/ocr.py`).
 - Logs carry export ids, job ids, counts and exception class names only, never file names or content.
 - Frontend: `components/exports/ZipExportPanel.tsx` on the batch page and on My documents: select
-  documents (one, several, all completed), pick a format (the eight plus *Images*), start, show
+  documents (one, several, all completed), pick a format (any of the eleven, LaTeX, knowledge base and *Images* included), start, show
   "N of M documents", download when done. It lists the user's exports (`GET /api/ocr/exports`), so it
   survives a refresh. API calls in `services/api.ts` (`createExport`, `listExports`, `getExport`,
   `downloadExportZip`); format list and progress text in `utils/exportOptions.ts`.
@@ -646,10 +682,32 @@ GET  job / exports ─▶ reviewed_fields(job) = rule output with the correction
   still exist.
 - **Sources** of a value: `document` (rules), `user` (edited), `ai` (an accepted AI suggestion whose
   evidence was found on the page) or `ai_inferred` (accepted but not found in the text).
+- **Form fields and checkboxes (Priority 2,** `services/fields/forms.py`**).** Two more pure,
+  deterministic readers over the same reviewed result, run by `extract_fields`:
+  - `form_fields` (categories `application_form`, `government_form`, `general`; `null` for the
+    others): every `Label: value` line (label ≤ 8 words and 60 characters) and every two-cell table
+    row, in reading order, de-duplicated, at most 300. Read-only: the user corrects the OCR text and
+    extracts again.
+  - `checkboxes` (any category, `null` when none): boxes written as glyphs (`☐ □ ▢ ❏ [ ] ( )`
+    unchecked; `☑ ☒ ✓ ✔ ✗ ✘ ⊠ ■ [x] [X] [✓] (x)` checked), several per line, with a label and a
+    group (`Gender:` before the glyphs on the line, or a short `Label:` line just before, English or
+    Malay). The built-in `selected_answers` field now uses this detector. Ticks can be corrected:
+    `field_corrections.checkboxes = {id: {"checked": bool}}`, and `reviewed_fields` adds
+    `checked` (reviewed), `original_checked` and `corrected`. "Extract again" keeps a tick only for
+    the same box (same id, label, group, page and element).
+  - **Limit, said in the UI and the exports:** the OCR contract has no checkbox element, so only
+    glyphs are read. Live evidence (2026-12-14, synthetic form): the model wrote `☐ Female`,
+    `☐ Yes`, `☒ No`, `☑ I agree to the terms` and `[x] Email [ ] Phone` as text, but returned one
+    ticked box as a `Picture` with its label alone, so that tick is missing. The fake scenario
+    `checkbox_form` reproduces this.
 - **Frontend:** `components/viewer/KeyInformationView.tsx` (document type, own fields, Extract again;
   fields with values, source badge, page link that selects the element on the preview, evidence;
   inline edit, *Not in document*, *Reset to original*; editable line items; *Ask AI to fill missing
-  fields* through the consent dialog, with Accept/Reject per suggestion) and
+  fields* through the consent dialog, with Accept/Reject per suggestion; a read-only *Form fields*
+  table (Label, Value, Page link, Evidence) with the hint to correct the text and extract again; a
+  *Checkboxes* list grouped by group, each a native checkbox the user can toggle to correct it,
+  saved with the existing corrections through `PUT .../fields/corrections`, with a *Corrected* badge
+  and the note that a tick the OCR could not read may be missing) and
   `components/upload/FieldRequestEditor.tsx` on the upload page and batch builder.
 - Logs: only the exception class when the rules fail; never values.
 
@@ -672,8 +730,9 @@ AiWorker (≤ AI_CONCURRENCY): claim ─▶ reviewed text per page ─▶ tools.
   `ai_tasks`). The Ollama adapter sends a JSON schema as `format` (structured output, temperature 0.1).
 - **Tools:** summary (map-reduce over chunks), translation (English ↔ Malay, page by page; source
   detected by stop-word counts), question and find (only the most relevant pages, reported in
-  `pages_used`), review (OCR-error suggestions per element; tables, pictures and formulas excluded)
-  and fields (values for missing and custom key-information fields).
+  `pages_used`), review (OCR-error suggestions per element; tables, pictures and formulas excluded),
+  fields (values for missing and custom key-information fields) and, since Priority 2, compare (an
+  explanation of the deterministic comparison with another document, §5.18).
 - **Never silently truncated:** summary, translation and review refuse documents over
   `AI_MAX_DOCUMENT_CHARS` (`422 document_too_long`); longer texts are split, not cut.
 - **Validation:** every reply must match the tool's schema; an invalid reply is asked for once more,
@@ -690,7 +749,9 @@ AiWorker (≤ AI_CONCURRENCY): claim ─▶ reviewed text per page ─▶ tools.
   decision.
 - **Lifecycle:** tasks expire with their job, are deleted with it (job and batch DELETE, the
   sweeper's `take_expired`, which also removes tasks whose job is gone), and at startup `running`
-  tasks are requeued; a task interrupted twice fails with `interrupted`.
+  tasks are requeued; a task interrupted twice fails with `interrupted`. A `compare` task also
+  belongs to its other document (`params.other`): it expires with the earlier of the two and is
+  deleted with either (`delete_for_jobs` and `take_expired` match `params.other` too).
 - **Frontend:** `components/ai/AiToolsPanel.tsx` (Summarise, Translate with Copy and Download .txt,
   Ask this document, Find information, Review OCR errors; results labelled AI-generated with the
   model name, delete, progress while queued/running polled every 2 s by `hooks/useAiTasks.ts`) and
@@ -723,6 +784,47 @@ browser: PDF.js says "needs a password" ─▶ PdfPasswordField ─▶ PDF.js ch
   each upload, and **Process** stays disabled until the PDF is unlocked. In a batch, a PDF refused for
   its password gets a per-file password field on the batch page and is sent again
   (`services/batchUploads.ts`).
+
+### 5.18 Comparing two documents (Priority 2)
+
+Full API: [API_INTEGRATION.md](API_INTEGRATION.md) §2 "`POST /api/ocr/compare`".
+
+```
+/compare?first=&second= (ComparePage) ─▶ POST /api/ocr/compare {first, second}
+   ─▶ same id? 422 same_document ─▶ export rate limit ─▶ both owned (404) and done (409)
+   ─▶ compare_jobs(first, second) in a worker thread ─▶ 200 Comparison (never stored)
+"Explain the differences with AI" ─▶ ConsentDialog ─▶ POST /api/ocr/jobs/{first}/ai
+   {tool: "compare", params: {other: second}} ─▶ AiWorker: compare_jobs again ─▶ compact_text
+   (≤ AI_CHUNK_CHARS) ─▶ model ─▶ {overview, differences[≤ 15]} with page-checked citations
+```
+
+- **Code:** `services/compare.py` (pure functions, no I/O, nothing logged), `routes/compare.py` (thin
+  route; reuses `admit_export_download`), `services/ai_tools/tools.py` `run_compare`,
+  `prompts.compare_task` / `COMPARE_SCHEMA`, `results.compare_result`.
+- **Text source:** each document's reviewed result (text corrections applied): one line per text
+  line of Title, Section-header, Text and Caption elements, and one line per table row
+  (`cell | cell`), each with its page and kind.
+- **Diff:** `difflib.SequenceMatcher(autojunk=False)` over whitespace- and case-normalised lines.
+  Replace blocks are paired in order with an 8-line look-ahead; pairs below 0.4 word similarity
+  become removed + added. Changed pairs get word-level segments (`<ins>`/`<del>` in the page) and
+  feed the number and date lists (dates through `fields.rules.find_dates`, the key-information
+  detector, so normalisation is the same). Structure (pages, headings, counts of tables, pictures and
+  formulas, table shapes) and differing key-information fields are added.
+- **Bounded work:** 20,000 lines per side, 3,000 change entries, 1,000 numbers/dates, text clipped
+  to 1,000 characters; `truncated` says when something was cut. A guard stops lines that are
+  repeated very often in both documents from anchoring the match once the estimated work passes
+  2,000,000 (`MAX_MATCH_WORK`, `FREQUENT = 50`); before it was added, the repeated-lines timing case
+  took 7.8 s (PERFORMANCE.md, "Document comparison").
+- **AI explanation:** the model gets the comparison, not the documents. Consent covers both
+  documents' recognised text and the list of differences, and the dialog says so. Results are
+  labelled AI-generated; page numbers outside either document are dropped.
+- **Frontend:** `pages/ComparePage.tsx` (two selects of completed documents from `GET
+  /api/ocr/jobs`, *Compare*; linked as *Compare documents* in the sidebar and as *Compare with…* on
+  each completed document in My documents), `components/compare/CompareResults.tsx` (summary line,
+  *Identical* message, tabs for Text changes ("Added"/"Removed"/"Changed" labels and `<ins>`/`<del>`
+  so colour is never the only signal, equal runs collapsed as "N unchanged lines"), Numbers, Dates,
+  Structure and Key information, and a *Comparison shortened* notice when `truncated`) and `CompareExplanation.tsx` (the AI task with the existing
+  polling and display), helpers in `utils/compare.ts`.
 
 
 - **Library**: i18next + react-i18next, set up once in `src/i18n/i18n.ts` (imported by `main.tsx`).
@@ -811,7 +913,9 @@ panel on open and back to the launcher on close.
   bodies and malformed responses into an `ApiError` with a human-readable message.
 - `types/ocr.ts`: TypeScript mirror of the backend schemas.
 - `context/`: the current session and corrections sync (§5.5, §5.11).
-- `pages/DocumentsPage.tsx`: My documents (§5.11).
+- `pages/DocumentsPage.tsx`: My documents (§5.11), with *Compare with…* per completed document.
+- `pages/ComparePage.tsx` and `components/compare/` (`CompareResults`, `CompareExplanation`):
+  comparing two documents (§5.18).
 - `hooks/`: `useBackendHealth` (polls `/api/health` every 15 s), `useOcrCapabilities` (loads
   `/api/ocr/options`, with retry), `useObjectUrl` (creates and revokes `blob:` URLs), `usePdfDocument`
   / `usePdfPage` (PDF.js), `useElementSize` (ResizeObserver), `useFileDrop` (flicker-free drag and drop).
@@ -822,7 +926,8 @@ panel on open and back to the launcher on close.
 - `i18n/`: language set-up and helpers (`i18n.ts`) and the `en`/`ms` dictionaries (§5.8).
 - `components/upload`: `FileDropzone`, `SelectedFileCard` (Replace/Remove), `GoalPicker`,
   `ExpertOptionsPanel` (shown as "Advanced settings", only with expert mode), `FieldRequestEditor`
-  (document type and own fields, §5.15), `PdfPasswordField` (§5.17),
+  (document type and own fields, §5.15), `PdfPasswordField` (§5.17), `PictureOptionsPanel`
+  ("Additional options": extract / describe pictures, §3),
   `ProcessingStatus` (progress, cancel, error with retry, "processed" notice).
 - `components/viewer`: `DocumentPreview`, `PreviewToolbar`, `PdfPageCanvas`, `BoundingBoxOverlay`;
   the result views `PageNavigator`, `PageResult`, `ElementBlock`, `TextView`, `TablesView`, `DataTable`,
@@ -838,7 +943,8 @@ panel on open and back to the launcher on close.
   per-page warnings, pages needing attention), `edits.ts` (correction keys, `applyEdits`, audit list),
   `exportOptions.ts` (which formats can be chosen and why not, the recommended one, goal card order,
   ZIP formats and progress text; it builds no files), `fields.ts` (which result views are offered,
-  key-information helpers), `aiTools.ts` (consent scope and AI result helpers), `pdfPassword.ts`
+  key-information helpers, form fields and checkboxes), `compare.ts` (comparison helpers and the
+  compare URL), `aiTools.ts` (consent scope and AI result helpers), `pdfPassword.ts`
   (password codes and the PDF.js check), formatting helpers.
   Pure modules have Vitest tests next to them (`*.test.ts`); `src/test/fixtures.ts` holds small
   hand-built results for them (the frontend never imports the backend's test fixtures).
@@ -889,6 +995,11 @@ panel on open and back to the launcher on close.
 | AI tools as background tasks with validated JSON and page-checked citations | Long documents need several model requests; schemas plus one retry make bad replies fail clearly (`assistant_invalid_response`) instead of showing invented structure; "verified" tells the user which quotes are really on the page |
 | Explicit consent per AI run, checked by the server | The browser cannot send document text to the model by default or by accident; the checkbox is never pre-ticked |
 | Unlock password-protected PDFs on the platform and keep the unlocked copy | The OCR service has no password option; keeping the unlocked copy means the password is needed once and never stored |
+| Picture options as plain upload fields that can only turn options on (Priority 2) | Clients can ask for picture images or descriptions without Advanced settings; turning options off stays an expert override, so a client can never make a goal produce less than it promises |
+| Checkboxes read from glyphs in the text, with the limit stated everywhere (Priority 2) | The OCR contract has no checkbox element; the live model writes most boxes as glyphs, but not all (one tick came back as a picture), so the UI and every export say a tick may be missing, and users can correct ticks |
+| Comparison computed on demand, deterministic, never stored (Priority 2) | Nothing new to retain or delete; the user's corrections are always included; an AI explanation is optional, behind consent, and reads only the list of differences |
+| A compare AI task belongs to both documents (Priority 2) | It holds text from both, so it expires with the earlier one and is deleted with either |
+| OCR LaTeX passed into the `.tex` and MathML only through allow-lists (Priority 2) | Formula and table LaTeX is untrusted document content; `\input`, `\write18` or a MathML `href` must never reach the file |
 
 ## 8. Designed for later (not built yet)
 
@@ -898,9 +1009,12 @@ panel on open and back to the launcher on close.
 | Bounding boxes on the preview | **Built** (read-only, §5.6). Later: drag-to-edit together with manual correction |
 | Picture crops | **Built (§5.10)**: proxy route, review page images, Word embedding |
 | Batch | **Built (§5.13)** as platform batches of single `/ocr` calls with a queue. Later: the service's `/ocr_batch` if it proves faster; a shared queue (e.g. Postgres or Redis) for several backend processes |
-| Export | **Built on the server (§5.7, §5.14):** Word, searchable PDF (PDF and all image formats, TIFF included), Excel, TXT, Markdown, CSV, JSON, HTML, plus background ZIPs of several documents. Tested against the fake OCR service and unit fixtures only. Later: a font for CJK, Arabic and Tamil in the PDF; word-level boxes for exact PDF selection (needs the service); JPEG EXIF orientation |
+| Export | **Built on the server (§5.7, §5.14):** Word, searchable PDF (PDF and all image formats, TIFF included), Excel, TXT, Markdown, CSV, JSON, HTML (formulas as MathML since Priority 2), LaTeX, the AI knowledge base (.jsonl) and the pictures ZIP, plus background ZIPs of several documents. Tested against the fake OCR service and unit fixtures only. Later: a font for CJK, Arabic and Tamil in the PDF; word-level boxes for exact PDF selection (needs the service); JPEG EXIF orientation |
 | Extract key information | **Built (Priority 1, §5.15)** with deterministic rules and optional AI suggestions; tested against fake OCR results and unit fixtures only. Later: measured accuracy on real documents, more categories and synonyms |
 | AI document tools | **Built (Priority 1, §5.16)**; tested against the fake model server only. Later: measured quality with the deployed model, more target languages |
-| Forms, checkboxes, language selection | Only once the OCR service supports them; then as new goals or options in `processing_policy` |
+| Forms, checkboxes | **Partly built (Priority 2, §5.15)** by platform rules: form fields from labelled lines, checkboxes only from glyphs in the text. Later: detection beyond glyphs once the OCR contract has a checkbox element |
+| Language selection | Only once the OCR service supports it; then as a new goal or option in `processing_policy` |
+| Document comparison | **Built (Priority 2, §5.18)**, with an optional AI explanation; tested against the fakes only |
+| PDF/A, Word equations (OMML) | **Deferred.** PDF/A needs validation before the label may be used, and the validator (veraPDF) needs Java, which is not on the server. OMML formulas in Word are not built |
 | Manual correction | **Text correction built (Day 5, §5.7).** Later: move/resize regions, change an element's type, add or delete elements, add table rows/columns. Corrections are now saved with the document (§5.11) |
 | History | **My documents built (§5.11)**, 24 h, per account (§5.12). Later: shared database and object storage for several backend processes |

@@ -9,7 +9,7 @@ from __future__ import annotations
 from enum import Enum
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StringConstraints
 
 from .ocr_service import Engine, Mode, OcrResult
 
@@ -17,9 +17,9 @@ from .ocr_service import Engine, Mode, OcrResult
 ResultView = Literal["document", "text", "tables", "fields"]
 # Export formats, all generated on the server (services/exports/). The first one listed for a goal
 # is the one it recommends; users may pick any available format.
-ExportFormat = Literal["docx", "pdf", "xlsx", "txt", "md", "csv", "json", "html"]
-# Background ZIP exports also offer the picture crops ("images").
-BatchExportFormat = Literal["docx", "pdf", "xlsx", "txt", "md", "csv", "json", "html", "images"]
+ExportFormat = Literal["docx", "pdf", "xlsx", "txt", "md", "csv", "json", "html", "tex", "jsonl", "images"]
+# Background ZIP exports offer the same formats.
+BatchExportFormat = ExportFormat
 
 
 class ExtractionGoal(str, Enum):
@@ -139,6 +139,33 @@ class ReviewedLineItems(BaseModel):
     corrected: bool = False
 
 
+class FormField(BaseModel):
+    """A labelled line ("Label: value") or a two-cell table row of a form (read-only: users fix it
+    by correcting the OCR text and extracting again). Priority 2 contract §B1."""
+
+    id: str  # "f1", "f2"... in reading order
+    label: str = Field(max_length=120)
+    value: str = Field(max_length=500)
+    page: int = Field(ge=0)  # 0-based
+    element: int = Field(ge=0)  # 0-based index on that page
+    evidence: str = Field(default="", max_length=300)
+
+
+class ReviewedCheckbox(BaseModel):
+    """A checkbox the OCR wrote as a glyph (☐ ☒ [x] ...), with the user's tick applied. Boxes the OCR
+    could not read (e.g. returned as a picture) are missing, so the list can be incomplete."""
+
+    id: str  # "c1", "c2"... in reading order
+    label: str = Field(max_length=200)
+    group: str | None = Field(default=None, max_length=120)  # e.g. "Gender" (from "Gender:")
+    checked: bool  # reviewed: the user's correction when there is one
+    page: int = Field(ge=0)  # 0-based
+    element: int = Field(ge=0)
+    evidence: str = Field(default="", max_length=300)
+    corrected: bool = False
+    original_checked: bool  # as read from the text
+
+
 class ReviewedFields(BaseModel):
     """The document's key information with the user's corrections applied (fields.reviewed_fields)."""
 
@@ -148,6 +175,10 @@ class ReviewedFields(BaseModel):
     method: str = "rules"
     items: list[ReviewedField]
     line_items: ReviewedLineItems | None = None
+    # Priority 2: null for categories without form fields / when no checkbox was found, and for
+    # key information extracted before these existed.
+    form_fields: list[FormField] | None = None
+    checkboxes: list[ReviewedCheckbox] | None = None
 
 
 class FieldExtractRequest(BaseModel):
@@ -169,14 +200,25 @@ class LineItemsCorrection(BaseModel):
     rows: list[LineItemRow] = Field(max_length=500)
 
 
+class CheckboxCorrection(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    checked: StrictBool
+
+
+# ``"checkboxes": {"c1": {"checked": true}, ...}``: the user's ticks, per checkbox id.
+CheckboxCorrections = dict[Annotated[str, StringConstraints(max_length=20)], CheckboxCorrection]
+
+
 class FieldCorrectionsRequest(BaseModel):
     """Body of ``PUT /api/ocr/jobs/{job_id}/fields/corrections``: the whole map, replacing the old one.
-    Keys are field keys of the job's key information, plus ``line_items`` for the line-item rows."""
+    Keys are field keys of the job's key information, plus ``line_items`` for the line-item rows and
+    ``checkboxes`` for the ticks (``{"c1": {"checked": true}}``)."""
 
     model_config = ConfigDict(extra="forbid")
-    corrections: dict[Annotated[str, StringConstraints(max_length=40)], FieldCorrection | LineItemsCorrection] = (
-        Field(default_factory=dict, max_length=200)
-    )
+    corrections: dict[
+        Annotated[str, StringConstraints(max_length=40)],
+        FieldCorrection | LineItemsCorrection | Annotated[CheckboxCorrections, Field(max_length=300)],
+    ] = Field(default_factory=dict, max_length=200)
 
 
 class ProcessDocumentResponse(BaseModel):
@@ -264,6 +306,9 @@ class GoalInfo(BaseModel):
     # The picture options this goal sends, so Advanced settings can show "Goal default (on/off)".
     describe_pictures: bool
     include_crops: bool
+    # Whether the upload form offers "Extract pictures and figures" / "Describe pictures in words"
+    # (the ``extract_pictures`` / ``describe_pictures`` upload and batch fields) for this goal.
+    picture_options: bool = True
     # False for a goal that is listed but cannot be chosen yet (uploads with it answer 422
     # goal_unavailable); ``unavailable_reason`` then says why (e.g. "planned").
     available: bool = True
@@ -305,6 +350,10 @@ class BatchCreateRequest(BaseModel):
     # key_information batches only (ignored for other goals): what every document is searched for.
     field_category: FieldCategory = "general"
     custom_fields: list[CustomFieldName] = Field(default_factory=list, max_length=20)
+    # Picture options for every document of the batch (goals with ``picture_options`` only; they
+    # can only turn options on): save each picture's image / describe each picture in words.
+    extract_pictures: bool | None = None
+    describe_pictures: bool | None = None
 
 
 class BatchCounts(BaseModel):

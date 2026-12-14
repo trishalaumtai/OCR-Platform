@@ -3,8 +3,9 @@ other than reading the stored upload (searchable PDF) and writing to the given s
 ``write_export`` in a worker thread. Corrections are applied here; the job is never mutated. Nothing
 here logs document content or file names.
 
-Formats: docx, pdf, xlsx, txt, md, csv, json, html (+ "images" for batch ZIPs). See each module's
-docstring for what the format contains and its known limits.
+Formats: docx, pdf, xlsx, txt, md, csv, json, html, tex (LaTeX), jsonl (knowledge-base chunks) and
+images (a ZIP of the picture crops). See each module's docstring for what the format contains and
+its known limits.
 """
 
 from __future__ import annotations
@@ -25,8 +26,8 @@ from .common import (
     safe_base,
 )
 
-FORMATS = ("docx", "pdf", "xlsx", "txt", "md", "csv", "json", "html")
-BATCH_FORMATS = FORMATS + ("images",)
+FORMATS = ("docx", "pdf", "xlsx", "txt", "md", "csv", "json", "html", "tex", "jsonl", "images")
+BATCH_FORMATS = FORMATS
 
 MEDIA_TYPES = {
     "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -37,7 +38,10 @@ MEDIA_TYPES = {
     "csv": "text/csv; charset=utf-8",
     "json": "application/json",
     "html": "text/html; charset=utf-8",
+    "tex": "application/x-tex; charset=utf-8",
+    "jsonl": "application/x-ndjson; charset=utf-8",
     "zip": "application/zip",
+    "images": "application/zip",
 }
 
 __all__ = [
@@ -120,13 +124,14 @@ def availability(job: dict, *, original_available: bool) -> dict[str, str | None
             out[fmt] = None if fields is not None or any(t.parsed for t in tables) else "no_tables"
         elif fmt == "txt":
             out[fmt] = None if to_plain_text(result) else "no_text"
-        elif fmt in ("docx", "md", "html"):
+        elif fmt in ("docx", "md", "html", "tex", "jsonl"):
             out[fmt] = None if content else "no_text"
         elif fmt == "pdf":
             out[fmt] = pdf_reason(job, result, original_available)
+        elif fmt == "images":
+            out[fmt] = None if pictures else "no_images"
         else:  # json: the (possibly empty) reviewed result is always exportable
             out[fmt] = None
-    out["images"] = None if pictures else "no_images"
     return out
 
 
@@ -136,15 +141,17 @@ def export_filename(job: dict, fmt: str, *, table: int | None = None) -> str:
     if fmt == "csv":
         if table is not None:
             return f"{base}-ocr-table-{table}.csv"
-        from .fields_export import fields_of, has_line_items
+        from .fields_export import fields_of, key_information_is_zip
 
         fields = fields_of(job)
         if fields is not None:
-            return f"{base}-ocr-key-information.{'zip' if has_line_items(fields) else 'csv'}"
+            return f"{base}-ocr-key-information.{'zip' if key_information_is_zip(fields) else 'csv'}"
         if sum(1 for t in collect_tables(reviewed_result(job)) if t.parsed) > 1:
             return f"{base}-ocr-tables.zip"
     if fmt == "images":
         return f"{base}-ocr-images.zip"
+    if fmt == "jsonl":
+        return f"{base}-ocr-knowledge-base.jsonl"
     return f"{base}-ocr.{fmt}"
 
 
@@ -238,6 +245,18 @@ def write_export(source: ExportSource, fmt: str, out: BinaryIO, *, table: int | 
             raise ExportUnavailable(reason)
         file = job.get("file") if isinstance(job.get("file"), Mapping) else {}
         write_pdf(str(file.get("detected_format") or "").lower(), source.original_path, result, out)
+    elif fmt == "tex":
+        from .latex import write_tex
+
+        if not content:
+            raise ExportUnavailable("no_text")
+        write_tex(job, result, name, out, language, fields)
+    elif fmt == "jsonl":
+        from .knowledge_base import write_jsonl
+
+        if not content:
+            raise ExportUnavailable("no_text")
+        write_jsonl(job, result, out, language, fields)
     elif fmt == "images":
         from .images import write_images
 

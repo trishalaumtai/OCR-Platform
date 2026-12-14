@@ -59,7 +59,8 @@
       "settings": "Tetapan",
       "soon": "Akan datang",
       "planned": "Dirancang untuk fasa seterusnya",
-      "privacy": "Privasi"
+      "privacy": "Privasi",
+      "compare": "Bandingkan dokumen"
     },
     "tip": {
       "title": "Petua untuk hasil terbaik",
@@ -163,6 +164,20 @@
         "nemotron-parse": "Susun atur, teks, jadual dan formula.",
         "nemoretriever-ocr": "Teks dengan skor keyakinan."
       }
+    },
+    "pictures": {
+      "title": "Pilihan tambahan",
+      "chosen_one": "{{count}} dipilih",
+      "chosen_other": "{{count}} dipilih",
+      "extractPictures": {
+        "label": "Ekstrak gambar dan rajah",
+        "hint": "Simpan setiap gambar supaya anda boleh memuat turunnya"
+      },
+      "describePictures": {
+        "label": "Huraikan gambar dengan perkataan",
+        "hint": "Menambah huraian bertulis bagi setiap gambar. Lebih perlahan (kira-kira 2 saat bagi setiap gambar)."
+      },
+      "batchLine": "Setiap dokumen: {{options}}"
     }
   },
   "fileProblems": {
@@ -327,7 +342,9 @@
     "batchesTitle": "Kelompok",
     "batchName": "Kelompok {{date}}",
     "batchMeta": "{{done}} daripada {{total}} sedia · {{failed}} gagal · {{pages}} halaman",
-    "openBatch": "Buka kelompok"
+    "openBatch": "Buka kelompok",
+    "compare": "Bandingkan dengan…",
+    "compareNamed": "Bandingkan {{name}} dengan dokumen lain"
   },
   "usage": {
     "chip": "{{used}} / {{limit}} halaman hari ini",
@@ -481,6 +498,18 @@
       "html": {
         "label": "HTML (.html)",
         "hint": "Halaman web dengan tajuk, jadual dan penerangan imej"
+      },
+      "tex": {
+        "label": "LaTeX (.tex)",
+        "hint": "Untuk matematik dan dokumen akademik"
+      },
+      "jsonl": {
+        "label": "Pangkalan pengetahuan AI (.jsonl)",
+        "hint": "Teks dalam bahagian, sedia untuk carian atau alat AI"
+      },
+      "images": {
+        "label": "Gambar (.zip)",
+        "hint": "Imej gambar bersama kapsyen dan huraiannya"
       }
     },
     "short": {
@@ -492,7 +521,9 @@
       "csv": "CSV",
       "json": "JSON",
       "html": "HTML",
-      "images": "Imej"
+      "images": "Imej",
+      "tex": "LaTeX",
+      "jsonl": "Pangkalan pengetahuan AI"
     },
     "reasons": {
       "no_tables": "Tiada jadual ditemui",
@@ -507,7 +538,11 @@
     },
     "preparing": "Menyediakan…",
     "failed": "Fail tidak dapat dibuat. Sila cuba lagi.",
-    "saveFailed": "Pembetulan terkini anda tidak dapat disimpan, jadi tiada apa-apa dimuat turun. Sila cuba lagi."
+    "saveFailed": "Pembetulan terkini anda tidak dapat disimpan, jadi tiada apa-apa dimuat turun. Sila cuba lagi.",
+    "more": {
+      "label": "Lebih banyak format",
+      "hint": "LaTeX, pangkalan pengetahuan AI dan gambar"
+    }
   },
   "assistant": {
     "title": "Pembantu AI",
@@ -651,7 +686,8 @@
       "fields_not_extracted": "Maklumat penting belum diekstrak untuk dokumen ini.",
       "interrupted": "Tugasan terganggu. Sila jalankan sekali lagi.",
       "pdf_password_required": "PDF ini dilindungi kata laluan. Masukkan kata laluannya untuk memprosesnya.",
-      "pdf_password_incorrect": "Kata laluan itu tidak dapat membuka PDF ini."
+      "pdf_password_incorrect": "Kata laluan itu tidak dapat membuka PDF ini.",
+      "same_document": "Pilih dua dokumen yang berbeza untuk dibandingkan."
     }
   },
   "privacy": {
@@ -951,6 +987,23 @@
       "application_date": "Tarikh permohonan",
       "relevant_dates": "Tarikh lain",
       "selected_answers": "Jawapan yang dipilih"
+    },
+    "formFields": {
+      "title": "Medan borang",
+      "hint": "Untuk membetulkannya, betulkan teks pada tab Teks, kemudian ekstrak semula.",
+      "label": "Label",
+      "value": "Nilai",
+      "page": "Halaman",
+      "evidence": "Teks sumber"
+    },
+    "checkboxes": {
+      "title": "Kotak semak",
+      "note": "Dibaca daripada teks yang dikenal pasti. Tanda yang tidak dapat dibaca oleh OCR mungkin tiada.",
+      "hint": "Tandakan atau nyahtanda kotak untuk membetulkannya. Perubahan anda disimpan sebagai pembetulan.",
+      "noGroup": "Kotak lain",
+      "ticked": "Bertanda",
+      "notTicked": "Tidak bertanda",
+      "originally": "asalnya {{state}}"
     }
   },
   "aiTools": {
@@ -987,6 +1040,11 @@
         "name": "Isi medan yang tiada",
         "description": "Mencari medan maklumat penting yang tidak ditemui.",
         "run": "Minta AI mengisi medan yang tiada"
+      },
+      "compare": {
+        "name": "Terangkan perbezaan",
+        "description": "Menerangkan perbezaan antara dua dokumen.",
+        "run": "Terangkan perbezaan dengan AI"
       }
     },
     "summary": {
@@ -1067,7 +1125,8 @@
       "noChanges": "Tiada apa-apa dalam dokumen anda berubah melainkan anda menerima sesuatu cadangan.",
       "mayBeWrong": "Hasil AI mungkin salah. Semak dengan dokumen.",
       "agree": "Saya bersetuju untuk menghantar teks ini bagi larian ini",
-      "confirm": "Hantar dan jalankan"
+      "confirm": "Hantar dan jalankan",
+      "sendCompare": "teks yang dikenal pasti bagi kedua-dua dokumen dan senarai perbezaan antara keduanya."
     },
     "unavailable": {
       "title": "Alat AI tidak tersedia",
@@ -1102,5 +1161,101 @@
     "deleteNamed": "Padam hasil AI: {{name}}",
     "deleteConfirm": "Padam hasil AI ini?",
     "failedTitle": "Tugasan AI gagal"
+  },
+  "compare": {
+    "title": "Bandingkan dokumen",
+    "description": "Lihat perkara yang berubah antara dua dokumen anda: teks, nombor, tarikh, struktur dan maklumat penting. Pembetulan anda disertakan.",
+    "firstLabel": "Dokumen pertama (versi lebih awal)",
+    "secondLabel": "Dokumen kedua (versi kemudian)",
+    "choose": "Pilih dokumen",
+    "option": "{{name}} ({{date}})",
+    "unknownDocument": "Dokumen yang tiada lagi dalam senarai anda",
+    "needTwo": "Anda memerlukan sekurang-kurangnya dua dokumen yang telah siap untuk dibandingkan.",
+    "sameChosen": "Pilih dua dokumen yang berbeza.",
+    "run": "Bandingkan",
+    "privacy": "Dibandingkan pada pelayan platform ini setiap kali. Perbandingan itu sendiri tidak disimpan.",
+    "comparing": "Membandingkan…",
+    "ready": "Perbandingan sedia.",
+    "loadFailed": "Dokumen anda tidak dapat dimuatkan",
+    "failed": "Dokumen tidak dapat dibandingkan",
+    "resultTitle": "Perbezaan",
+    "names": "Pertama: {{first}} · Kedua: {{second}}",
+    "summary": {
+      "lines": "Baris: {{added}} ditambah, {{removed}} dibuang, {{changed}} diubah, {{unchanged}} tidak berubah",
+      "numbers_one": "{{count}} nombor berbeza",
+      "numbers_other": "{{count}} nombor berbeza",
+      "dates_one": "{{count}} tarikh berbeza",
+      "dates_other": "{{count}} tarikh berbeza",
+      "structure_one": "{{count}} perbezaan struktur",
+      "structure_other": "{{count}} perbezaan struktur"
+    },
+    "identicalTitle": "Sama",
+    "identical": "Teks yang dikenal pasti bagi kedua-dua dokumen adalah sama.",
+    "truncatedTitle": "Perbandingan dipendekkan",
+    "truncated": "Dokumen ini sangat panjang, jadi hanya sebahagian daripadanya dibandingkan atau tidak semua perubahan disenaraikan.",
+    "tabsLabel": "Jenis perbezaan",
+    "tabs": {
+      "text": "Perubahan teks ({{count}})",
+      "textLabel": "Perubahan teks",
+      "numbers": "Nombor ({{count}})",
+      "dates": "Tarikh ({{count}})",
+      "structure": "Struktur ({{count}})",
+      "fields": "Maklumat penting ({{count}})"
+    },
+    "ops": {
+      "added": "Ditambah",
+      "removed": "Dibuang",
+      "changed": "Diubah"
+    },
+    "srDeleted": "teks dibuang:",
+    "srInserted": "teks ditambah:",
+    "srEnd": "(tamat)",
+    "unchangedLines_one": "{{count}} baris tidak berubah",
+    "unchangedLines_other": "{{count}} baris tidak berubah",
+    "inFirst": "Dokumen pertama, halaman {{page}}",
+    "inSecond": "Dokumen kedua, halaman {{page}}",
+    "pages": "Halaman {{first}} → halaman {{second}}",
+    "before": "Sebelum",
+    "after": "Selepas",
+    "noTextChanges": "Tiada perubahan teks.",
+    "noNumbers": "Tiada nombor yang berbeza.",
+    "noDates": "Tiada tarikh yang berbeza.",
+    "noStructure": "Strukturnya sama.",
+    "noFields": "Maklumat penting adalah sama.",
+    "firstDocument": "Dokumen pertama",
+    "secondDocument": "Dokumen kedua",
+    "pagesColumn": "Halaman",
+    "context": "Konteks",
+    "field": "Medan",
+    "none": "tiada",
+    "shape": "{{rows}} baris × {{cols}} lajur",
+    "structure": {
+      "kinds": {
+        "pages": "Bilangan halaman",
+        "headings": "Tajuk",
+        "tables": "Bilangan jadual",
+        "pictures": "Bilangan gambar",
+        "formulas": "Bilangan formula",
+        "table_shape": "Saiz jadual",
+        "other": "{{kind}}"
+      },
+      "table": "Jadual {{number}}"
+    },
+    "ai": {
+      "title": "Terangkan perbezaan dengan AI",
+      "description": "Pilihan. AI menulis penerangan ringkas tentang perbezaan yang ditemui di atas. Ia dilabel sebagai dijana AI dan mungkin salah.",
+      "run": "Terangkan perbezaan dengan AI",
+      "nothingToExplain": "Kedua-dua dokumen adalah sama, jadi tiada apa-apa untuk diterangkan.",
+      "noDifferences": "AI tidak menyenaraikan sebarang perbezaan.",
+      "importance": {
+        "high": "Penting",
+        "medium": "Wajar disemak",
+        "low": "Kecil"
+      },
+      "firstPages": "Dokumen pertama: halaman {{pages}}",
+      "secondPages": "Dokumen kedua: halaman {{pages}}"
+    },
+    "onlyInFirst": "Hanya dalam dokumen pertama",
+    "onlyInSecond": "Hanya dalam dokumen kedua"
   }
 }

@@ -2,6 +2,7 @@ import {
   FilePlus2,
   FileSearch,
   FolderOpen,
+  GitCompareArrows,
   Lightbulb,
   ScanText,
   Settings,
@@ -22,6 +23,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: 'newDocument', icon: FilePlus2, to: '/upload' },
   { label: 'review', icon: FileSearch, to: '/review' },
   { label: 'documents', icon: FolderOpen, to: '/documents' },
+  { label: 'compare', icon: GitCompareArrows, to: '/compare' },
   { label: 'privacy', icon: ShieldCheck, to: '/privacy' },
   { label: 'settings', icon: Settings },
 ]

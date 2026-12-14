@@ -5,7 +5,8 @@
 queued tasks oldest first, at most AI_CONCURRENCY at once, and runs each one:
 
 1. load the job (its owner's only) and its reviewed text (corrections applied); the job itself is
-   never changed;
+   never changed. The ``compare`` tool also loads ``params.other`` (the same owner's, finished); if
+   either document is gone the task is abandoned;
 2. run the tool (services/ai_tools/tools.py); progress (model requests done / planned) is stored
    after every request, and a task that was deleted or expired meanwhile stops there;
 3. store the validated result, the model name and the pages that were sent; or fail the task with
@@ -128,6 +129,14 @@ class AiWorker:
                 raise _Abandoned  # the job was deleted: its tasks go with it
             if job.get("status") != "done" or not job.get("result"):
                 return await self._fail(task, "job_not_done", started)
+            other = None
+            if tool == "compare":
+                other_id = (task.get("params") or {}).get("other")
+                other = await self.store.get_job(other_id, owner=task["owner"]) if other_id else None
+                if other is None:
+                    raise _Abandoned  # the other document was deleted or expired: the task goes with it
+                if other.get("status") != "done" or not other.get("result"):
+                    return await self._fail(task, "job_not_done", started)
             llm = self._llm()
             if llm is None:
                 return await self._fail(task, "assistant_disabled", started)
@@ -138,7 +147,9 @@ class AiWorker:
                 if not await self.tasks.update_running(task_id, {"progress": progress}):
                     raise _Abandoned
 
-            context = RunContext(task=task, job=job, llm=llm, settings=self.settings, pages=pages, report=report)
+            context = RunContext(
+                task=task, job=job, llm=llm, settings=self.settings, pages=pages, report=report, other=other
+            )
             result, pages_used = await RUNNERS[tool](context)
             finished = await self.tasks.update_running(
                 task_id,

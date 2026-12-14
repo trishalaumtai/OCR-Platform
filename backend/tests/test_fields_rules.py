@@ -555,3 +555,20 @@ def test_reviewed_fields_overlay_corrections():
     assert by_key["invoice_number"]["original_values"][0]["value"] == "INV-2024-001"
     assert by_key["due_date"]["status"] == "missing" and by_key["due_date"]["corrected"]
     assert reviewed["line_items"]["rows"] == [] and reviewed["line_items"]["corrected"]
+
+
+def test_line_items_read_headers_marked_with_thead():
+    # The live OCR service marks header cells with \thead{...} (makecell) and puts the totals that
+    # follow the items into the same table, one cell each. Synthetic invoice.
+    table = (
+        "\\begin{tabular}{llll}\n\\thead{Description} & \\thead{Qty} & \\thead{Unit Price} & \\thead{Amount} \\\\\n"
+        "A4 Notebook & 10 & 2.50 & 25.00 \\\\\nBlue Pen & 20 & 1.00 & 20.00 \\\\\n"
+        "Subtotal: RM 45.00 & & & \\\\\nSST 6\\%: RM 2.70 & & & \\\\\n\\textbf{Total: RM 47.70} & & & \\\\\n\\end{tabular}"
+    )
+    assert parse_latex_table(table).rows[0] == ["Description", "Qty", "Unit Price", "Amount"]
+    fields = extract(job_of([("Text", "TAX INVOICE"), ("Table", table)]), "invoice")
+    assert fields["line_items"]["rows"] == [
+        {"description": "A4 Notebook", "quantity": "10", "unit_price": "2.50", "amount": "25.00", "page": 0, "table": 1},
+        {"description": "Blue Pen", "quantity": "20", "unit_price": "1.00", "amount": "20.00", "page": 0, "table": 1},
+    ]
+    assert found(fields)["total_amount"] == ["RM 47.70"]

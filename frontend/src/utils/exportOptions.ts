@@ -15,7 +15,7 @@ import type {
   GoalInfo,
   StoredDocument,
 } from '../types/ocr'
-import { EXPORT_FORMATS } from '../types/ocr'
+import { EXPORT_FORMATS, MORE_EXPORT_FORMATS } from '../types/ocr'
 
 /** Reason codes with their own explanation in the dictionaries (`export.reasons.*`). */
 const KNOWN_REASONS = new Set([
@@ -39,10 +39,12 @@ export interface ExportOption {
   /** null when the format can be downloaded; else the translation key of the reason. */
   unavailable: string | null
   recommended: boolean
+  /** Shown under "More formats" (LaTeX, knowledge base, pictures) rather than in the main list. */
+  more: boolean
 }
 
 /**
- * The Export menu: all eight formats in menu order, each with its availability (from the
+ * The Export menu: every format in menu order (the eight main ones, then "More formats"), each with its availability (from the
  * server's `exports` list) and the goal's recommendation (the first of its formats that is
  * available). Without an `exports` list (an older backend) every format is offered and the server
  * explains a refusal. While the document is still processing nothing can be exported.
@@ -63,6 +65,7 @@ export function exportOptions(
     format,
     unavailable: unavailable(format),
     recommended: false,
+    more: MORE_EXPORT_FORMATS.includes(format),
   }))
   const best = goalFormats.find((format) =>
     options.some((o) => o.format === format && o.unavailable === null),
@@ -133,6 +136,8 @@ export const BATCH_EXPORT_FORMATS: readonly BatchExportFormat[] = [
   'json',
   'html',
   'csv',
+  'tex',
+  'jsonl',
   'images',
 ]
 

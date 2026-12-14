@@ -154,7 +154,40 @@ def _add_key_information(doc, fields: Mapping[str, Any], t: Labels) -> None:
     if has_line_items(fields):
         _add_lines(doc.add_paragraph(style="Heading 2"), t("line_items"))
         _simple_table(doc, line_item_headers(t), line_item_rows(fields))
+    _add_form_sections(doc, fields, t)
     doc.add_page_break()
+
+
+def _add_form_sections(doc, fields: Mapping[str, Any], t: Labels) -> None:
+    """"Form fields" and "Checkboxes" under "Heading 2" (each only when present). A box's state is
+    written as words ("Ticked" / "Not ticked") beside its glyph, never as a glyph alone."""
+    from .fields_export import (
+        CHECKED_GLYPH,
+        UNCHECKED_GLYPH,
+        checkbox_headers,
+        checkbox_rows,
+        form_headers,
+        form_label,
+        form_rows,
+        has_checkboxes,
+        has_form_fields,
+        tick_state,
+        yes_no,
+    )
+
+    if has_form_fields(fields):
+        _add_lines(doc.add_paragraph(style="Heading 2"), form_label(t, "form_fields"))
+        rows = [[r.label, r.value, r.page, r.evidence] for r in form_rows(fields)]
+        _simple_table(doc, form_headers(t), rows, row_headers=True)
+    if has_checkboxes(fields):
+        _add_lines(doc.add_paragraph(style="Heading 2"), form_label(t, "checkboxes"))
+        rows = [
+            [r.group, r.label, f"{CHECKED_GLYPH if r.checked else UNCHECKED_GLYPH} {tick_state(r.checked, t)}", r.page,
+             yes_no(r.corrected, t)]
+            for r in checkbox_rows(fields)
+        ]
+        _simple_table(doc, checkbox_headers(t, state=True), rows)
+        _add_lines(doc.add_paragraph(), form_label(t, "checkbox_note"), italic=True, color=GREY)
 
 
 def _add_picture(doc, element: Mapping[str, Any], crops: Mapping[str, bytes], number: int, page: int, t: Labels) -> None:

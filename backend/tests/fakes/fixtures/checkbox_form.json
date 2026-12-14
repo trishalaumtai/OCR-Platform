@@ -1,0 +1,243 @@
+{
+  "document_name": "sample-checkbox-form.pdf",
+  "page_count": 1,
+  "mode_used": "auto",
+  "job_id": "mock-checkbox-0001",
+  "pages": [
+    {
+      "page_number": 0,
+      "text_layer_available": false,
+      "trimmed": null,
+      "quality": "ok",
+      "elements": [
+        {
+          "type": "Title",
+          "text": "Borang Pendaftaran Acara / Event Registration Form",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.04,
+            "xmax": 0.92,
+            "ymax": 0.07
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "Name: Ali bin Contoh\nIC No: 900101-14-5678\nEmail: ali.contoh@example.com",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.11,
+            "xmax": 0.92,
+            "ymax": 0.14
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "Gender:",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.17,
+            "xmax": 0.92,
+            "ymax": 0.2
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "☐ Female",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.24,
+            "xmax": 0.92,
+            "ymax": 0.27
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Picture",
+          "text": "",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.3,
+            "xmax": 0.11,
+            "ymax": 0.33
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "Male",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.37,
+            "xmax": 0.92,
+            "ymax": 0.4
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "Newsletter:",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.43,
+            "xmax": 0.92,
+            "ymax": 0.46
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "[x] Email [ ] Phone",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.5,
+            "xmax": 0.92,
+            "ymax": 0.53
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "Parking needed:",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.56,
+            "xmax": 0.92,
+            "ymax": 0.59
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "☐ Yes",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.62,
+            "xmax": 0.92,
+            "ymax": 0.66
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "☒ No",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.69,
+            "xmax": 0.92,
+            "ymax": 0.72
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "I declare that the information given in this form is true.",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.75,
+            "xmax": 0.92,
+            "ymax": 0.78
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "☑ I agree to the terms",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.82,
+            "xmax": 0.92,
+            "ymax": 0.85
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        },
+        {
+          "type": "Text",
+          "text": "Tarikh: 14/12/2026",
+          "bbox": {
+            "xmin": 0.08,
+            "ymin": 0.88,
+            "xmax": 0.92,
+            "ymax": 0.91
+          },
+          "description": "",
+          "confidence": null,
+          "image_url": null,
+          "ocr_source": "nemotron-parse",
+          "raw_type": null,
+          "truncated": false
+        }
+      ]
+    }
+  ],
+  "parser": "mtai/member-parse",
+  "parser_version": "mock-fixture@00000000",
+  "warnings": []
+}

@@ -3,7 +3,8 @@
 > **All numbers here were measured with a stand-in for the OCR service** (the former in-process mock
 > mode, 1 s per document). They show how the *platform* behaves (upload checks, queue, dispatcher,
 > database, memory). They say **nothing** about real OCR speed, which depends on the OCR service and
-> its GPU. Real-service measurements are still to be done (see the end).
+> its GPU. Real-service measurements are still to be done (see the end). The document-comparison
+> timings (Priority 2) involve no OCR at all; they are platform CPU time on synthetic documents.
 
 Script: `backend/scripts/perf_batches.py` (`cd backend && .venv/bin/python -m scripts.perf_batches`).
 It starts the test-only fake OCR service (`python -m tests.fakes.serve`, 1 s per document) and its own
@@ -101,6 +102,30 @@ and showed all 6 (4 queued, 2 processing). All 6 finished without the browser do
    be working). During that time those slots reduce the global capacity.
 6. **The 413 for an oversized upload closes the connection**; some clients report this as a network
    error instead of showing the 413. The browser checks size first, so users normally never hit it.
+
+## Document comparison (Priority 2, 14 December 2026)
+
+`POST /api/ocr/compare` is pure CPU work on the backend (`services/compare.py`, run in a worker
+thread). It was timed on the Windows development machine with synthetic generated documents, not
+real ones and not through the OCR service. Seconds per comparison:
+
+| Lines per document | 5% of lines edited | Identical | All lines different |
+|---|---|---|---|
+| 10,000 | 0.34 | 0.15 | 1.2 |
+| 20,000 (the cap per side) | 0.46 | 0.27 | 2.1 |
+
+**Many repeated lines** (the same lines occurring many times in both documents): 0.23 s at 10,000
+lines and 1.0 s at 20,000 lines, after a guard was added (`MAX_MATCH_WORK` / `FREQUENT` in
+`compare.py`: past about 2,000,000 estimated match steps, lines repeated more than 50 times in the
+second document no longer anchor the diff). Before the guard this case took 7.8 s.
+
+What this means:
+- A comparison of two very long, completely different documents is the slowest case (about 2 s at
+  the cap). Requests share the per-user download rate limit (`EXPORT_RATE_LIMIT_PER_MINUTE`), which
+  bounds how often one user can start this work; there is no separate concurrency cap.
+- Above 20,000 lines per side the comparison is cut and marked `truncated`, so the cost does not grow
+  further.
+- Measured on the development machine only; the deployment server has not been measured.
 
 ## Still to measure (real OCR)
 

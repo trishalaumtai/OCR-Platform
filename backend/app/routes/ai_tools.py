@@ -10,6 +10,10 @@ Document text goes to the model only after an explicit ``consent: true`` in the 
 here, before anything else), only for the signed-in owner's document, and only through the
 configured model server. Results are stored with the task, never in the job: the OCR result and
 the user's corrections are not changed. Logs carry ids, the tool and codes, never text.
+
+The ``compare`` tool (params ``{"other": job_id}``) explains the differences between this document
+and another finished document of the same user; consent covers both documents' text. Its task
+expires with the earlier of the two documents and is deleted when either is deleted.
 """
 
 from __future__ import annotations
@@ -25,6 +29,7 @@ from ..config import Settings
 from ..dependencies import get_accounts, get_ai_tasks, get_settings, get_store, get_user
 from ..errors import PlatformError
 from ..schemas.ai_tools import PARAMS, AiTask, AiTaskRequest, DeletedAiTask, SuggestionStatusRequest
+from .compare import finished_job, same_document
 from ..services.ai_tools.text import document_pages
 from ..services.ai_tools.tools import DocumentTooLong, check_length, source_language, text_length
 from ..services.document_processing import JOB_GONE
@@ -60,10 +65,10 @@ async def _own_job(job_id: str, store: DocumentStore, owner: str) -> dict:
     status_code=202,
     response_model=AiTask,
     responses={
-        404: {"description": "job_not_found (unknown, expired, deleted or not this user's)"},
-        409: {"description": "job_not_done, or fields_not_extracted (fields tool)"},
-        422: {"description": "consent_required, invalid_request (params, same source and target, no text) or "
-                             "document_too_long"},
+        404: {"description": "job_not_found (unknown, expired, deleted or not this user's; compare: either document)"},
+        409: {"description": "job_not_done (compare: either document), or fields_not_extracted (fields tool)"},
+        422: {"description": "consent_required, invalid_request (params, same source and target, no text), "
+                             "document_too_long, or same_document (compare with itself)"},
         429: {"description": "assistant_rate_limited, or ai_limit (AI_MAX_ACTIVE_PER_USER), with Retry-After"},
         503: {"description": "assistant_disabled"},
     },
@@ -96,6 +101,8 @@ async def start_task(
         raise PlatformError(422, "invalid_request", f"params: {problems}") from None
     if body.tool == "translation" and params["source"] == params["target"]:
         raise PlatformError(422, "invalid_request", "The source and target languages are the same.")
+    if body.tool == "compare" and params["other"] == job_id:
+        raise same_document()
     await admit_assistant(user, accounts, settings)
 
     owner = owner_of(user)
@@ -104,7 +111,10 @@ async def start_task(
         raise PlatformError(409, "job_not_done", "This document has not finished processing yet.")
     if body.tool == "fields" and not job.get("fields"):
         raise PlatformError(409, "fields_not_extracted", "Key information has not been extracted for this document.")
+    other = await finished_job(store, params["other"], owner) if body.tool == "compare" else None
     pages = await asyncio.to_thread(document_pages, job)
+    if not pages and other is not None:
+        pages = await asyncio.to_thread(document_pages, other)  # compare: some text in either document
     if not pages:
         raise PlatformError(422, "invalid_request", "This document has no recognised text to work with.")
     try:
@@ -134,7 +144,8 @@ async def start_task(
         tool=body.tool,
         language=body.language,
         params=params,
-        expires_at=job["expires_at"],  # never kept longer than its document
+        # Never kept longer than its document (compare: than the earlier of its two documents).
+        expires_at=min(job["expires_at"], other["expires_at"]) if other is not None else job["expires_at"],
     )
     active = await ai_tasks.create(task, max_active=settings.ai_max_active_per_user)
     if active is not None:

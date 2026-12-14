@@ -7,9 +7,10 @@ cannot be read as a grid has no CSV (``table=N`` for it -> ExportUnavailable("no
 ZIP of all tables contains only the readable ones, keeping their numbers (table-1, table-3, ...).
 
 When the job has key information, the csv export (without ``table``) is the key information instead:
-one CSV (``<base>-ocr-key-information.csv``), or with line items a ZIP
-(``<base>-ocr-key-information.zip``) of ``key-information.csv`` and ``line-items.csv``. Single tables
-stay available with ``table=N``."""
+one CSV (``<base>-ocr-key-information.csv``), or with line items, form fields or checkboxes a ZIP
+(``<base>-ocr-key-information.zip``) of ``key-information.csv`` plus ``line-items.csv``,
+``form-fields.csv`` and ``checkboxes.csv`` (each only when present). Single tables stay available
+with ``table=N``."""
 
 from __future__ import annotations
 
@@ -57,6 +58,8 @@ def write_tables_zip(tables: list[FoundTable], base: str, out) -> None:
 
 KEY_INFORMATION_CSV = "key-information.csv"
 LINE_ITEMS_CSV = "line-items.csv"
+FORM_FIELDS_CSV = "form-fields.csv"
+CHECKBOXES_CSV = "checkboxes.csv"
 
 
 def _bytes(rows: list[list[str]]) -> bytes:
@@ -64,10 +67,24 @@ def _bytes(rows: list[list[str]]) -> bytes:
 
 
 def key_information_files(fields, t) -> list[tuple[str, bytes]]:  # noqa: ANN001
-    """[("key-information.csv", ...), ("line-items.csv", ...)?]: one row per value (pages one-based,
-    a field with no value -> one row with an empty value and source "Not found"); the header row
-    and the field/source labels are in the export's language."""
-    from .fields_export import has_line_items, key_headers, key_rows, line_item_headers, line_item_rows
+    """[("key-information.csv", ...), ("line-items.csv", ...)?, ("form-fields.csv", ...)?,
+    ("checkboxes.csv", ...)?]: one row per value (pages one-based, a field with no value -> one row
+    with an empty value and source "Not found"); the header row and the field/source labels are in
+    the export's language. Checkboxes: Group, Label, Ticked (Yes/No), Page, Corrected (Yes/No)."""
+    from .fields_export import (
+        checkbox_headers,
+        checkbox_rows,
+        form_headers,
+        form_rows,
+        has_checkboxes,
+        has_form_fields,
+        has_line_items,
+        key_headers,
+        key_rows,
+        line_item_headers,
+        line_item_rows,
+        yes_no,
+    )
 
     def text(value) -> str:  # noqa: ANN001
         return "" if value is None else str(value)
@@ -79,4 +96,13 @@ def key_information_files(fields, t) -> list[tuple[str, bytes]]:  # noqa: ANN001
     if has_line_items(fields):
         items = [line_item_headers(t)] + [[text(c) for c in row] for row in line_item_rows(fields)]
         files.append((LINE_ITEMS_CSV, _bytes(items)))
+    if has_form_fields(fields):
+        forms = [form_headers(t)] + [[r.label, r.value, text(r.page), r.evidence] for r in form_rows(fields)]
+        files.append((FORM_FIELDS_CSV, _bytes(forms)))
+    if has_checkboxes(fields):
+        boxes = [checkbox_headers(t)] + [
+            [r.group, r.label, yes_no(r.checked, t), text(r.page), yes_no(r.corrected, t)]
+            for r in checkbox_rows(fields)
+        ]
+        files.append((CHECKBOXES_CSV, _bytes(boxes)))
     return files

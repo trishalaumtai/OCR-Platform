@@ -11,7 +11,8 @@
   was read inside the image. The image itself is not embedded. Labels are English or Malay.
 - Pages are separated by a horizontal rule (``---``).
 - When key information was extracted, a "Key information" section (pipe table: field, value,
-  normalised, source, page, evidence; then the line items) comes first, followed by a rule.
+  normalised, source, page, evidence; then the line items, form fields and checkboxes) comes first,
+  followed by a rule. Checkboxes are written as "☒ Ticked" / "☐ Not ticked" (glyph and words).
 """
 
 from __future__ import annotations
@@ -86,7 +87,41 @@ def key_information_markdown(fields: Mapping[str, Any], t: Labels) -> str:
     if has_line_items(fields):
         parts.append(f"### {t('line_items')}")
         parts.append(_pipe_table([line_item_headers(t)] + [[_cell(c) for c in row] for row in line_item_rows(fields)]))
+    parts += form_markdown(fields, t)
     return "\n\n".join(parts)
+
+
+def form_markdown(fields: Mapping[str, Any], t: Labels) -> list[str]:
+    """The "Form fields" and "Checkboxes" sections (each only when present)."""
+    from .fields_export import (
+        CHECKED_GLYPH,
+        UNCHECKED_GLYPH,
+        checkbox_headers,
+        checkbox_rows,
+        form_headers,
+        form_label,
+        form_rows,
+        has_checkboxes,
+        has_form_fields,
+        tick_state,
+        yes_no,
+    )
+
+    parts: list[str] = []
+    if has_form_fields(fields):
+        parts.append(f"### {form_label(t, 'form_fields')}")
+        rows = [[r.label, r.value, r.page, r.evidence] for r in form_rows(fields)]
+        parts.append(_pipe_table([form_headers(t)] + [[_cell(c) for c in row] for row in rows]))
+    if has_checkboxes(fields):
+        parts.append(f"### {form_label(t, 'checkboxes')}")
+        rows = [
+            [r.group, r.label, f"{CHECKED_GLYPH if r.checked else UNCHECKED_GLYPH} {tick_state(r.checked, t)}", r.page,
+             yes_no(r.corrected, t)]
+            for r in checkbox_rows(fields)
+        ]
+        parts.append(_pipe_table([checkbox_headers(t, state=True)] + [[_cell(c) for c in row] for row in rows]))
+        parts.append(f"*{form_label(t, 'checkbox_note')}*")
+    return parts
 
 
 def to_markdown(result: Mapping[str, Any], language: str = "en", fields: Mapping[str, Any] | None = None) -> str:

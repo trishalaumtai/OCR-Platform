@@ -12,7 +12,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-Tool = Literal["summary", "translation", "question", "find", "review", "fields"]
+Tool = Literal["summary", "translation", "question", "find", "review", "fields", "compare"]
 Language = Literal["en", "ms"]
 TaskStatus = Literal["queued", "running", "done", "failed"]
 
@@ -83,6 +83,11 @@ class FieldsParams(_Strict):
     pass
 
 
+class CompareParams(_Strict):
+    # The other document (the task's own job is the first one). Must be the user's and finished.
+    other: str = Field(pattern=r"^[A-Za-z0-9_-]{1,100}$")
+
+
 PARAMS: dict[str, type[BaseModel]] = {
     "summary": SummaryParams,
     "translation": TranslationParams,
@@ -90,6 +95,7 @@ PARAMS: dict[str, type[BaseModel]] = {
     "find": FindParams,
     "review": ReviewParams,
     "fields": FieldsParams,
+    "compare": CompareParams,
 }
 
 

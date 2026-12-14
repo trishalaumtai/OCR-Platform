@@ -153,14 +153,14 @@ header: `{"error": {"code", "message", "details"?}}`.
 | 429 | `assistant_rate_limited` | `POST /api/assistant/chat` | Too many assistant messages in the last minute |
 | 422 | `page_count_unknown` | `POST /api/ocr/process` | The server could not count the pages (damaged/encrypted PDF, TIFF without images, over 10,000 pages) |
 | 422 | `goal_unavailable` | `POST /api/ocr/process`, `POST /api/ocr/batches` | A goal that is listed but not available yet (none at the moment); `details`: `goal`, `reason` |
-| 429 | `rate_limited` | `GET /api/ocr/jobs/{id}/export` | More than `EXPORT_RATE_LIMIT_PER_MINUTE` single downloads in the last minute (`details`: `limit`, `window_seconds`) |
+| 429 | `rate_limited` | `GET /api/ocr/jobs/{id}/export` (also `POST /api/ocr/compare`, which shares the budget) | More than `EXPORT_RATE_LIMIT_PER_MINUTE` single downloads in the last minute (`details`: `limit`, `window_seconds`) |
 | 429 | `export_limit` | `POST /api/ocr/exports` | `EXPORT_MAX_ACTIVE_PER_USER` ZIP exports already queued or running (`details`: `limit`, `active`); `Retry-After: 10` |
 | 422 | `export_unavailable` | `GET /api/ocr/jobs/{id}/export` | This document cannot be exported in this format; `details`: `format`, `reason` (see "Exports" below) |
 | 422 | `invalid_export_format` | export routes | Unknown format (`details.allowed`) |
 | 422 | `export_too_many_documents` / `export_empty` | `POST /api/ocr/exports` | More than `EXPORT_MAX_DOCUMENTS` documents (`details`: `limit`, `requested`) / no documents (e.g. an empty batch) |
 | 404 | `export_not_found` | `/api/ocr/exports/{id}...` | Unknown, expired, deleted or someone else's export (or its file is gone) |
 | 409 | `export_not_ready` | `GET /api/ocr/exports/{id}/download` | Still queued or running, or it failed (`details.status`) |
-| 409 | `job_not_done` | `POST /api/ocr/jobs/{id}/fields/extract` (and exports) | The document has not finished processing |
+| 409 | `job_not_done` | `POST /api/ocr/jobs/{id}/fields/extract` (and exports, `POST /api/ocr/compare`, the `compare` AI tool) | The document (for a comparison: either document) has not finished processing |
 | 409 | `fields_not_extracted` | `PUT /api/ocr/jobs/{id}/fields/corrections` | No key information was extracted from this document yet (run `fields/extract` first) |
 | 429 | `rate_limited` | `POST /api/ocr/jobs/{id}/fields/extract` | Shares the `EXPORT_RATE_LIMIT_PER_MINUTE` budget with single downloads |
 | 422 | `pdf_password_required` | `POST /api/ocr/process` | The PDF needs a password to open and none was sent (`pdf_password`) |
@@ -171,6 +171,7 @@ header: `{"error": {"code", "message", "details"?}}`.
 | 409 | `fields_not_extracted` | `POST /api/ocr/jobs/{id}/ai` (`fields` tool) | No key information to complete |
 | 404 | `ai_task_not_found` | `/api/ocr/jobs/{id}/ai/{task_id}...` | Unknown, deleted or expired AI task, someone else's, or an unknown suggestion id |
 | 503 | `assistant_disabled` | `POST /api/ocr/jobs/{id}/ai` | `LLM_ENABLED=false` |
+| 422 | `same_document` | `POST /api/ocr/compare`, `POST /api/ocr/jobs/{id}/ai` (`compare` tool) | The same document was given twice (`first` = `second`, or `params.other` = the job itself) |
 
 Every `429` has `details.retry_after_seconds` equal to `Retry-After`. CORS exposes `Retry-After` and
 `Content-Disposition` to the allowed origins, so the page can read them (export file names).
@@ -203,7 +204,8 @@ unavailable** for `degraded`) whenever it is not `ready`.
 
 Supported extensions, `max_upload_mb`, the `goals` in upload-page order (id, label, description,
 `result_view`, `export_formats` (recommended first), the goal's `describe_pictures`/`include_crops`,
-`available` and `unavailable_reason`) and `default_goal`, `expert_mode`,
+`picture_options` (whether the upload form offers *Extract pictures and figures* / *Describe pictures
+in words*: true for every goal except `searchable_pdf`), `available` and `unavailable_reason`) and `default_goal`, `expert_mode`,
 the allowed `modes` and `engines` (empty unless Advanced settings are enabled), `processing_timeout_seconds` (the backend's
 `OCR_REQUEST_TIMEOUT`; the browser waits this plus 30 s) and `retention_hours` (`RETENTION_HOURS`,
 shown in the privacy notice), and the limits `max_pages_per_document`, `max_image_megapixels`,
@@ -224,7 +226,9 @@ Every `/api` answer carries `Cache-Control: no-store` (the original file and pic
 | `batch_id` | — | Adds the document to a batch made with `POST /api/ocr/batches`. The batch's goal is used; the batch limits are checked in the same transaction |
 | `field_category`, `custom_field` (repeated) | `general`, none | `key_information` only: see "Key information" below |
 | `pdf_password` | — | Only for a PDF that needs a password to open (≤ 1024 characters). The backend unlocks it in memory (`services/pdf_unlock.py`), then stores and sends the **unlocked copy**; the password is never stored, logged or sent to the OCR service or the model. Ignored for files that are not encrypted or are protected only against editing (they open with an empty password). Missing → `422 pdf_password_required`; wrong → `422 pdf_password_incorrect` (the password is never echoed). The OCR service has no password parameter |
-| `mode`, `engine`, `describe_pictures`, `include_crops` | — | **Advanced settings.** Accepted when enabled (`APP_ENV=development` by default, or `EXPERT_MODE=true`); otherwise `422 expert_options_disabled`. Override the goal's choice. Values exactly as the service's: `mode` ∈ `auto`, `force_ocr`, `text_layer`; `engine` ∈ `auto`, `nemotron-parse`, `nemoretriever-ocr` |
+| `extract_pictures` | — | Picture option (Priority 2). `true` turns `include_crops` on, so each picture's image is saved for the exports. Not an Advanced setting: accepted with `EXPERT_MODE=false`. Can only turn the option on (`false` or unset leaves the goal's choice). Ignored by `searchable_pdf` and, with `batch_id`, replaced by the batch's choice |
+| `describe_pictures` | — | `true`: picture option, turns `describe_pictures` on (a written description of each picture, about 2 s per picture); same rules as `extract_pictures`. `false` is still an **Advanced setting** (it turns the goal's descriptions off) |
+| `mode`, `engine`, `include_crops`, `describe_pictures=false` | — | **Advanced settings.** Accepted when enabled (`APP_ENV=development` by default, or `EXPERT_MODE=true`); otherwise `422 expert_options_disabled`. Override the goal's choice (the picture options above are applied after them). Values exactly as the service's: `mode` ∈ `auto`, `force_ocr`, `text_layer`; `engine` ∈ `auto`, `nemotron-parse`, `nemoretriever-ocr` |
 
 Optional header `Idempotency-Key` (8–100 of `A–Z a–z 0–9 _ -`): a repeat from the same user with
 the same key returns the existing job (still processing or done) without charging again.
@@ -275,6 +279,13 @@ How a goal becomes service options (`backend/app/services/processing_policy.py`)
 
 No goal adds a new OCR service parameter: the service has none for searchable PDFs or key information.
 
+The picture options (`extract_pictures`, `describe_pictures`; `PictureOptions` in
+`processing_policy.py`) are applied on top of the table and any Advanced settings: they set
+`include_crops` / `describe_pictures` to `true` for every goal except `searchable_pdf`, and never turn
+anything off. The job stores the choice as `picture_options` and the resolved `options` in the
+response show the result. Formulas and forms need no option: the service always reads formulas, and
+form fields and checkboxes come from the platform's rules (see "Key information").
+
 **Always `202`** (since the batch work): the job is stored as `queued` before any processing, and
 the answer is `ProcessingJobResponse`
 `{"status": "queued", "job_id", "poll_url": "/api/ocr/jobs/{job_id}", "batch_id"}`.
@@ -304,7 +315,7 @@ the failed job and returned by `GET /api/ocr/jobs/{id}` with their original stat
 | 422 | `file_content_mismatch` | File content does not match its extension |
 | 422 | `file_damaged` | Header or structure missing (truncated or fake file) |
 | 422 | `invalid_request` | Missing file or invalid option value (e.g. unknown goal) |
-| 422 | `expert_options_disabled` | `mode`/`engine`/picture options sent while Advanced settings are disabled |
+| 422 | `expert_options_disabled` | `mode`/`engine`/`include_crops` or `describe_pictures=false` sent while Advanced settings are disabled (`extract_pictures=true` and `describe_pictures=true` are always accepted) |
 | 422 | `ocr_service_rejected_document` | The service returned 422 (e.g. undecodable) |
 | 502 | `ocr_service_failed` | Service 5xx |
 | 502 | `ocr_service_auth_failed` | Service returned 401/403: the platform's key is wrong |
@@ -323,8 +334,8 @@ service job.
 
 Every result (`200` or finished job) now also has `job_id` (the platform's id for the stored
 document), `corrections` (saved corrections, `{}` at first), `expires_at` (ISO 8601, UTC) and
-`exports`: all eight formats in the order docx, pdf, xlsx, txt, md, csv, json, html, each
-`{"format", "available", "reason"}` (see "Exports" below), and `fields`: the key information with the
+`exports`: all eleven formats in the order docx, pdf, xlsx, txt, md, csv, json, html, tex, jsonl,
+images, each `{"format", "available", "reason"}` (see "Exports" below), and `fields`: the key information with the
 user's field corrections applied, or `null` when none was extracted (see "Key information" below).
 
 ### `GET /api/ocr/jobs`
@@ -372,19 +383,57 @@ user's corrections applied (`null` when never extracted).
   rules again (on the corrected text) -> `200 ReviewedFields`; keeps field corrections whose key still
   exists. `404 job_not_found`, `409 job_not_done`, `422 invalid_request`, `429 rate_limited`.
 - `PUT /api/ocr/jobs/{job_id}/fields/corrections` body `{"corrections": {"<key>": {"values": [...]},
-  "line_items": {"rows": [...]}}}` replaces the whole map -> `200 ReviewedFields`. `values: []` = "not
-  in the document". Value `source` is `user`, `ai` or `ai_inferred`. `422 invalid_request` for unknown
-  keys or invalid values, `409 fields_not_extracted`, `404 job_not_found`.
+  "line_items": {"rows": [...]}, "checkboxes": {"c1": {"checked": true}}}}` replaces the whole map ->
+  `200 ReviewedFields`. `values: []` = "not in the document". Value `source` is `user`, `ai` or
+  `ai_inferred`. `checkboxes` holds the user's ticks per checkbox id (`checked` must be a JSON
+  boolean; at most 300). `422 invalid_request` for unknown keys, unknown checkbox ids or invalid
+  values, `409 fields_not_extracted`, `404 job_not_found`. The browser sends the whole map, so a tick
+  is saved together with the existing field and line-item corrections.
 
 Values are document text with `page`/`element` (0-based) and `evidence`; `normalized` is an ISO date,
 a plain decimal or a cleaned reference only when certain (an ambiguous date such as 03/04/2024 stays
 `null`). Missing fields have `status: "missing"` and no values. Stored in the job (`field_request`,
 `fields`, `field_corrections`) and deleted with it.
 
+**Form fields and checkboxes (Priority 2, `services/fields/forms.py`).** `ReviewedFields` has two
+more lists, both `null` when not found or for key information extracted before they existed:
+
+```
+"form_fields": [{"id": "f1", "label": "IC No", "value": "900101-14-5678", "page": 0, "element": 1,
+                 "evidence": "IC No: 900101-14-5678"}] | null
+"checkboxes":  [{"id": "c1", "label": "Female", "group": "Gender", "checked": false, "page": 0,
+                 "element": 3, "evidence": "☐ Female", "corrected": false, "original_checked": false}] | null
+```
+
+- `form_fields` is filled for the `application_form`, `government_form` and `general` categories
+  (`null` for the others): every labelled line (`Label: value`, the label at most 8 words and 60
+  characters, the value not empty) and every table row with exactly two filled cells, in reading
+  order. Headings, captions, page headers/footers and lines holding checkboxes are left out;
+  duplicates (same label and value) are dropped; at most 300. **Read-only:** to fix one, correct the
+  OCR text and run `fields/extract` again.
+- `checkboxes` is filled for every category when any box is found. A box is a **glyph in the
+  recognised text**: unchecked `☐ □ ▢ ❏ [ ] ( )`, checked `☑ ☒ ✓ ✔ ✗ ✘ ⊠ ■ [x] [X] [✓] (x)`. One
+  line can hold several (`[x] Email [ ] Phone` gives two). The label is the text after the glyph up
+  to the next one (`Label ☐` is accepted too). The group is the text before the first glyph on the
+  line when it ends in `:` (`Gender: ☐ Male ☒ Female`), otherwise a short `Label:` line (at most 6
+  words) at most 4 elements before it on the same page with nothing else in between (English or
+  Malay, e.g. `Jantina:`). Table cells are scanned too; at most 300.
+- `checked` is the reviewed state (the user's tick when there is one), `original_checked` the state
+  read from the text, `corrected` whether the user changed it. "Extract again" keeps a tick only when
+  the new extraction has a box with the same id **and** the same label, group, page and element (ids
+  are numbered in reading order, so after a text correction an id can name another box).
+- The built-in field `selected_answers` (application forms) now lists the labels of
+  the ticked boxes found by the same detector.
+- **Limits, stated in the UI and in the exports:** the OCR service has no checkbox element, so a box
+  is found only when the OCR wrote it as a glyph. A tick the model returned some other way (live
+  evidence, 2026-12-14: one ticked box came back as a `Picture` element, with its label alone) is
+  missing.
+
 ### `DELETE /api/ocr/jobs/{job_id}`
 
 Deletes the job document (result, corrections and key information), the stored file, every ZIP
-export that contains it and its AI tool tasks, at once: `200 {"status": "deleted", "job_id"}`. `404 job_not_found` if it does not
+export that contains it and its AI tool tasks (including `compare` tasks of other documents whose
+`params.other` is this one), at once: `200 {"status": "deleted", "job_id"}`. `404 job_not_found` if it does not
 exist or is not yours.
 
 ### `POST /api/ocr/jobs/{job_id}/retry`
@@ -404,7 +453,7 @@ retry, delete) with a `batch_id`.
 
 | Method and path | Answer |
 |---|---|
-| `POST /api/ocr/batches` | Body `{"goal", "planned_documents", "field_category"?, "custom_fields"?}` (the last two for `key_information` only) → `201 BatchSummary`. More than `MAX_FILES_PER_BATCH` planned → `422 batch_limit_exceeded` |
+| `POST /api/ocr/batches` | Body `{"goal", "planned_documents", "field_category"?, "custom_fields"?, "extract_pictures"?, "describe_pictures"?}` (`field_category`/`custom_fields` for `key_information` only; the picture options as for `POST /api/ocr/process`, stored on the batch as `picture_options` and used for every document added to it) → `201 BatchSummary`. More than `MAX_FILES_PER_BATCH` planned → `422 batch_limit_exceeded` |
 | `POST /api/ocr/process` with form field `batch_id` | Adds one document (as above). Limits are checked against what the batch already holds |
 | `POST /api/ocr/batches/{id}/uploads-finished` | The browser has sent everything it will send (some files may have been refused) → `BatchSummary` |
 | `GET /api/ocr/batches` | My batches, newest first → `[BatchSummary]` |
@@ -427,12 +476,14 @@ and see only the caller's documents and exports (anything else is `404`).
 
 | Parameter | Notes |
 |---|---|
-| `format` | `docx`, `pdf`, `xlsx`, `txt`, `md`, `csv`, `json` or `html` (otherwise `422 invalid_export_format`) |
-| `table` | CSV only (1-based, numbered like the review page): just that table. Without it, a document **with key information** gets the key-information CSV (`<name>-ocr-key-information.csv`: field, value, normalised, source, page (1-based), evidence), or with line items a ZIP of `key-information.csv` and `line-items.csv` (`<name>-ocr-key-information.zip`); otherwise a document with several readable tables gets a ZIP of one CSV per table (`<name>-ocr-tables.zip`). `table` with another format → `422 invalid_request` |
+| `format` | `docx`, `pdf`, `xlsx`, `txt`, `md`, `csv`, `json`, `html`, `tex` (LaTeX), `jsonl` (AI knowledge base) or `images` (ZIP of the picture images) (otherwise `422 invalid_export_format`) |
+| `table` | CSV only (1-based, numbered like the review page): just that table. Without it, a document **with key information** gets the key-information CSV (`<name>-ocr-key-information.csv`: field, value, normalised, source, page (1-based), evidence), or with line items, form fields or checkboxes a ZIP of `key-information.csv` plus `line-items.csv`, `form-fields.csv` (Label, Value, Page, Evidence) and `checkboxes.csv` (Group, Label, Ticked Yes/No, Page, Corrected), each only when present (`<name>-ocr-key-information.zip`); otherwise a document with several readable tables gets a ZIP of one CSV per table (`<name>-ocr-tables.zip`). `table` with another format → `422 invalid_request` |
 | `language` | `en` (default) or `ms`: the language of the labels written inside the file ("Page 1", "Table 1", sheet names, image labels). The frontend sends the interface language. Document text is never translated |
 
 `200` with the file as an attachment (`Content-Disposition` with an RFC 5987 `filename*`, e.g.
-`invoice-ocr.xlsx`; `Cache-Control: no-store`). Errors: `404 job_not_found`, `409 job_not_done`,
+`invoice-ocr.xlsx`, `invoice-ocr.tex`, `invoice-ocr-knowledge-base.jsonl`, `invoice-ocr-images.zip`;
+`Cache-Control: no-store`). Media types of the new formats: `tex` `application/x-tex; charset=utf-8`,
+`jsonl` `application/x-ndjson; charset=utf-8`, `images` `application/zip`. Errors: `404 job_not_found`, `409 job_not_done`,
 `422 export_unavailable` (`details`: `format`, `reason`), `422 invalid_export_format`,
 `429 rate_limited`. At most `EXPORT_SINGLE_CONCURRENCY` files are generated at once; other requests wait.
 
@@ -441,19 +492,64 @@ When key information was extracted it is included, with the field corrections ap
 a missing field as one row with source "Not found") and "Line items" sheets right after Summary;
 HTML, Word and Markdown a "Key information" section before the content. Source labels are
 translated (`language`). HTML and Word also carry a screen-reader-oriented structure (see
-ARCHITECTURE.md §5.7); no accessibility standard conformance is claimed.
+ARCHITECTURE.md §5.7); no accessibility standard conformance is claimed. Form fields and checkboxes
+(Priority 2), when present: JSON `fields.form_fields` / `fields.checkboxes`; Excel sheets "Form
+fields"/"Medan borang" (Label, Value, Page, Evidence) and "Checkboxes"/"Kotak semak" (Group, Label,
+Ticked Yes/No or Ya/Tidak, Page, Corrected); the CSV files above; "Form fields" and "Checkboxes"
+sections in Markdown, HTML and Word, where the state is written in words ("Ticked"/"Not ticked"),
+not only as a glyph, followed by the note "Read from the recognised text. A tick the OCR could not
+read may be missing."
+
+**The three Priority 2 formats** (the frontend lists them under *More formats*):
+
+- **`tex`** (`services/exports/latex.py`): one standalone LaTeX file meant for pdflatex. Packages
+  only `inputenc`, `fontenc`, `lmodern`, `amsmath`, `amssymb`, `array`, `makecell`, `multirow`,
+  `graphicx` (never used to include a file) and `hyperref`. `\title` is the document name, then
+  `\maketitle` (no date); `\clearpage` and a `% Page N` comment between OCR pages. Title →
+  `\section*`, Section-header → `\subsection*`, Text → escaped paragraph, Caption → `\textit{}`,
+  Table → the OCR `tabular` only if it passes the safety allow-list (else rebuilt from the parsed
+  cells, else escaped text), Formula → `\[ ... \]` only if it passes the allow-list (else an escaped
+  `\texttt{}` paragraph), Picture → a framed placeholder with "Picture", the generated description
+  labelled "(generated)" and any text inside it (no image embedded). Key information, when extracted,
+  comes first (fields, line items, form fields, checkboxes as `$\square$` / `$\boxtimes$`). Text
+  escapes `\ { } $ & # ^ _ % ~`; characters pdflatex cannot typeset with these packages (emoji, most
+  non-Latin scripts) are left out, with a comment at the top of the file saying so. **Compiling the
+  file with pdflatex has not been verified** (no TeX installation on the development machine or the
+  server); the compile test is skipped there.
+- **`jsonl`** (`services/exports/knowledge_base.py`): one JSON object per line (UTF-8, not
+  ASCII-escaped, deterministic). Line 1:
+  `{"record": "document", "schema": "ocr-platform.knowledge-base/1", "document": {"job_id", "name",
+  "pages", "goal", "created_at", "completed_at"}, "notes": [...]}`. Every other line is a chunk:
+  `{"record": "chunk", "id": "<job_id>:<n>", "page", "pages", "section", "kind", "text", "chars",
+  "elements", "generated", "corrected"}`, where `page`/`pages` are 1-based, `elements` are 0-based
+  `[page, element]` pairs, `section` is the Title/Section-header path so far and `kind` is `text`,
+  `table`, `picture`, `formula` or `key_information`. Text chunks pack consecutive Text, Caption and
+  list elements under one heading on one page up to 1,500 characters (a longer element is split at a
+  sentence end or space); one chunk per table (Markdown pipe rows when it reads as a grid); pictures
+  only when they have a description or text (`generated: true` when the generated description is
+  used); formulas as their LaTeX; one `key_information` chunk first when extracted. `corrected` is
+  true when any of the chunk's elements was corrected. Page headers and footers are left out; no
+  owner or user ids appear.
+- **`images`**: the picture images as a ZIP (`page-P-picture-N.png` plus `descriptions.txt`), now
+  also as a single download (it was batch-ZIP only).
+
+The HTML export now writes formulas as **MathML** (`<math display="block" alttext="...">`, made by
+the `latex2mathml` library and then rebuilt from an allow-list of MathML element and attribute
+names; see `services/exports/mathml.py`). On any conversion problem, output over 50 kB or anything
+outside the allow-list, the formula keeps the earlier readable-text rendering (`role="math"`,
+`aria-label`); the LaTeX source stays in a `<details>` either way.
 
 **Availability reasons** (in `ProcessDocumentResponse.exports` and in `export_unavailable`):
 
 | `reason` | Meaning |
 |---|---|
 | `no_tables` | xlsx/csv: the document has no table and no key information (csv: no table that reads as a grid; also for `table=N` that is not a grid) |
-| `no_text` | Nothing recognised to export in this format |
+| `no_text` | Nothing recognised to export in this format (docx, md, html, tex, jsonl: no content and no key information) |
 | `no_positions` | pdf: no element has a usable box |
 | `original_missing` | pdf: the original upload is no longer stored |
 | `unsupported_source` | pdf: the source cannot be rebuilt (unreadable file, or an encrypted PDF that does not open with an empty password; PDFs unlocked with `pdf_password` are stored unlocked, so this applies only to files stored before that) |
 | `table_not_found` | csv: `table` is beyond the document's tables |
-| `no_images` | ZIP `images` format: the document has no picture crops |
+| `no_images` | `images` format (single download or ZIP): the document has no picture crops (upload with `extract_pictures=true`, or a goal that saves crops) |
 
 Searchable PDF sources: PDF, PNG, JPEG, BMP, WebP and TIFF (multi-page TIFF included). Text is placed
 per block (the service gives one box per block, not per word); the font covers Latin-1, Malay,
@@ -463,7 +559,7 @@ common symbols and readable maths, not CJK, Arabic or Tamil; JPEG EXIF orientati
 
 | Method and path | Answer |
 |---|---|
-| `POST /api/ocr/exports` | Body `{"format", "job_ids"?: [...], "batch_id"?, "language"?: "en"\|"ms"}`, exactly one of `job_ids` (1..`EXPORT_MAX_DOCUMENTS`) and `batch_id` (all its documents). `format`: the eight above or `images` (picture crops + `descriptions.txt`) → `202 ExportJob`. Errors: `422 invalid_export_format`, `422 invalid_request` (both or neither of job_ids/batch_id), `422 export_empty`, `422 export_too_many_documents`, `404 job_not_found` / `batch_not_found` (never says which document), `429 export_limit` |
+| `POST /api/ocr/exports` | Body `{"format", "job_ids"?: [...], "batch_id"?, "language"?: "en"\|"ms"}`, exactly one of `job_ids` (1..`EXPORT_MAX_DOCUMENTS`) and `batch_id` (all its documents). `format`: any of the eleven above (`images`: picture crops + `descriptions.txt`) → `202 ExportJob`. Errors: `422 invalid_export_format`, `422 invalid_request` (both or neither of job_ids/batch_id), `422 export_empty`, `422 export_too_many_documents`, `404 job_not_found` / `batch_not_found` (never says which document), `429 export_limit` |
 | `GET /api/ocr/exports[?batch_id=...]` | My live exports, newest first → `[ExportJob]` |
 | `GET /api/ocr/exports/{id}` | One `ExportJob` (poll for progress) |
 | `GET /api/ocr/exports/{id}/download` | The ZIP (`OCR_Batch_Results.zip`) once `status` is `done`; otherwise `409 export_not_ready` |
@@ -475,13 +571,68 @@ of documents handled so far, never a guessed percentage. Selected documents that
 batch make the export belong to that batch, so the batch page finds it again.
 
 ZIP layout: `OCR_Batch_Results/<unique safe name>.<ext>` per exported document (CSV:
-`<name>-key-information.csv` and `<name>-line-items.csv` when key information was extracted, then
+`<name>-key-information.csv` and, when present, `<name>-line-items.csv`, `<name>-form-fields.csv` and
+`<name>-checkboxes.csv` when key information was extracted, then
 `<name>-table-N.csv` per readable table; images: `<name>-images/...`) and `OCR_Batch_Results/batch_summary.json`
 `{export_id, batch_id, format, submitted, exported, failed, skipped, items: [{job_id, file|null,
 status: exported|failed|skipped, reason|null}]}`. Only finished documents are exported; others are
 `skipped` (`not_found`, `not_done`, `export_unavailable:<reason>`); one failure (`export_failed`)
 never stops the rest. An export's `expires_at` is the earliest `expires_at` of its documents, and
 deleting any of its documents deletes it.
+
+### `POST /api/ocr/compare` (`backend/app/routes/compare.py`, `backend/app/services/compare.py`)
+
+Compares two of the caller's finished documents. Body `{"first": job_id, "second": job_id}`
+(unknown fields rejected) → `200 Comparison`. The comparison is computed on each request, in a
+worker thread, from both documents' **reviewed** text (the user's corrections applied), and is
+**never stored**. No model is involved.
+
+| Status | `code` | Cause |
+|---|---|---|
+| 422 | `same_document` | `first` equals `second` (checked first) |
+| 422 | `invalid_request` | Missing or malformed ids, unknown fields |
+| 429 | `rate_limited` | Shares the per-user `EXPORT_RATE_LIMIT_PER_MINUTE` budget with single downloads |
+| 404 | `job_not_found` | Either document is unknown, expired, deleted or someone else's (never says which) |
+| 409 | `job_not_done` | Either document has not finished processing |
+
+```
+Comparison = {"v": 1,
+ "first":  {"job_id", "name", "pages", "goal", "completed_at"}, "second": {...},
+ "identical": bool,
+ "summary": {"added", "removed", "changed", "unchanged", "numbers", "dates", "structure"},
+ "changes": [ {"op": "equal", "count": n}
+            | {"op": "added",   "second": {"page", "text"}}
+            | {"op": "removed", "first":  {"page", "text"}}
+            | {"op": "changed", "first": {...}, "second": {...},
+               "segments": [{"op": "equal" | "insert" | "delete", "text"}]} ],
+ "numbers": [{"first", "second", "first_page", "second_page", "context"}],
+ "dates":   [{"first", "second", "first_normalized", "second_normalized", "first_page", "second_page", "context"}],
+ "structure": [{"kind": "pages" | "headings" | "tables" | "pictures" | "formulas" | "table_shape",
+                "first", "second", "detail"}],
+ "fields": [{"key", "label": {"en", "ms"} | str, "first": [str], "second": [str]}] | null,
+ "truncated": bool}
+```
+
+- **Lines.** One line per text line of every Title, Section-header, Text and Caption element, plus
+  one line per table row (cells joined by ` | `), each with its page (0-based). Lines are compared
+  with whitespace and case normalised (`difflib.SequenceMatcher`, `autojunk=False`). In a block of
+  replaced lines, lines are paired in order (a line may look up to 8 lines ahead for its partner);
+  a pair whose word similarity is below 0.4 is shown as removed + added instead of changed. A
+  changed pair carries word-level `segments` for highlighting; runs of equal lines are collapsed.
+- **Numbers and dates** come from changed pairs only: amounts, percentages and plain numbers (not
+  parts of codes such as `INV-2024-001`), and dates found by the key-information date detector
+  (`fields.rules.find_dates`, with the same normalisation: an ambiguous date keeps
+  `*_normalized: null`), listed when they differ at the same position in the pair.
+- **Structure:** page count, headings only in one document (`first` = removed, `second` = added),
+  number of tables, pictures and formulas, and `table_shape` (rows×columns; `detail` is the table
+  number) for tables with the same number.
+- **Fields:** only when both documents have key information; only fields whose reviewed values differ.
+- **Limits:** at most 20,000 lines per side, 3,000 `changes` entries and 1,000 numbers or dates;
+  text is clipped to 1,000 characters (context to 200). `truncated: true` whenever a limit cut
+  something. When many lines are repeated in both documents (e.g. thousands of identical "Total"
+  lines) the most repeated ones stop anchoring the diff, which keeps it fast
+  ([PERFORMANCE.md](PERFORMANCE.md)).
+- Nothing from the documents is logged.
 
 ### AI document tools (`backend/app/routes/ai_tools.py`, `backend/app/services/ai_tools/`)
 
@@ -505,6 +656,7 @@ and see only the caller's documents (`404 job_not_found` / `ai_task_not_found` o
 | `find` | `{"request"}` (1–500 chars) | `{items: [{label, value, page, excerpt, verified}], found}` |
 | `review` | `{"pages": [0-based] \| null}` | `{suggestions: [{id, page, element, original, suggestion, reason, status}]}` (OCR mistakes: spelling, character, broken_word, spacing, paragraph, inconsistency; tables, pictures and formulas are not reviewed) |
 | `fields` | `{}` (needs extracted key information, else `409 fields_not_extracted`) | `{suggestions: [{id, key, value, page, evidence, verified, status}]}` for missing and custom fields |
+| `compare` | `{"other": job_id}`: the second document (this job is the first). Must be the caller's and finished (`404 job_not_found` / `409 job_not_done`); the job itself → `422 same_document` | `{overview, differences: [{text, first_pages, second_pages, importance: high\|medium\|low}]}`, at most 15 differences, possibly none. The model reads the deterministic comparison above, compacted to at most `AI_CHUNK_CHARS` (the changes with their page numbers, structure and key-information differences), not the two full documents. Page numbers that do not exist in the document concerned are dropped |
 
 `AiTask`: `{id, job_id, tool, status: queued|running|done|failed, language, params, created_at,
 updated_at, started_at, finished_at, expires_at, progress: {done, total}, result|null,
@@ -529,6 +681,12 @@ error_code|null, model|null, pages_used: [0-based]}` (no owner). Pages are 0-bas
   (copies inside the document are neutralised), with the task instruction last.
 - Tasks expire with their document, are deleted with it (job or batch DELETE, expiry sweep) and are
   requeued after a restart.
+- **`compare` tasks** store `params.other`. Consent covers **both documents' text** (the consent
+  dialog says so). The task's `expires_at` is the earlier of the two documents' expiry times, and
+  deleting **either** document (job DELETE, batch DELETE, or the expiry sweep finding it gone)
+  deletes the task, so it never keeps text from a deleted document. If the other document is gone
+  when the worker picks the task up, the task is dropped. `pages_used` lists pages of the first
+  document only.
 
 ### `GET /api/ocr/media/{job_id}/{filename}`
 
@@ -619,6 +777,7 @@ file name (lower-cased, `-` and spaces read as `_`, first match wins):
 | `table` | `table.json` | Caption + LaTeX `tabular` |
 | `injection` | `injection.json` | Normal text plus a line that tries to instruct the AI model (prompt-injection test) |
 | `receipt` | `receipt.json` | A receipt for key information |
+| `checkbox_form` | `checkbox_form.json` | A synthetic registration form with checkbox glyphs exactly as the live model returned them on 2026-12-14 (`☐ Female`, `☐ Yes`, `☒ No`, `☑ I agree to the terms`, `[x] Email [ ] Phone`, group lines such as `Gender:`), including one ticked box returned as a `Picture` with its label `Male` alone (matched before `application_form`) |
 | `application_form` | `application_form.json` | An application form for key information |
 | `invoice` | `invoice.json` | An invoice with line items (matched after `table`, so `invoice-table.pdf` still picks the table) |
 | `empty` | `empty.json` | `empty` page and a fragmented text-layer page |
@@ -634,7 +793,8 @@ file name (lower-cased, `-` and spaces read as `_`, first match wins):
 - `--ocr-delay` (default 0.8 s) makes the loading state visible.
 - The fake Ollama answers structured requests (the AI document tools, `format` = JSON schema) with
   deterministic, schema-valid JSON chosen by the `TOOL: <name>` line of the system prompt, quoting
-  real lines of the document so citations and evidence verify (`tests/fakes/fake_tools.py`). Tests can
+  real lines of the document so citations and evidence verify (`tests/fakes/fake_tools.py`; for
+  `compare`, one difference per ADDED / REMOVED / CHANGED line of the list it is given). Tests can
   queue raw (e.g. invalid) replies. It is not a model: it says nothing about real answer quality.
 - None of this is reachable from the application code: `app/` has no fixtures and no fallback.
 
@@ -696,7 +856,15 @@ generated by the backend (`services/exports/`), all from the `OcrResult` the ser
 - `Table.text` as a LaTeX `tabular`: simple tables become editable grids, CSV and Excel sheets; merged
   cells (`\multicolumn`/`\multirow`) are merged in Word, Excel and HTML, kept in the first cell in
   CSV, and written as LaTeX source in Markdown. Tables that cannot be read as a grid stay as source.
-- `Formula.text` as LaTeX (corrected as source; exported as `$$...$$` in Markdown, readable text elsewhere).
+  The live model marks header cells with `\thead{...}`; both table readers (backend
+  `services/exports/common.py`, frontend `utils/latexTable.ts`) now keep the text and drop the
+  command (also `\makebox`, `\textnormal`, `\textup`, `\textsc`). Before this fix the markup leaked
+  into translations and stopped invoice line items from being found. **A live re-check after deploy
+  is still pending.**
+- `Formula.text` as LaTeX (corrected as source; exported as `$$...$$` in Markdown, MathML in HTML,
+  `\[ ... \]` in LaTeX when it passes the allow-list, readable text elsewhere).
+- Checkbox glyphs inside Text elements (`☐`, `☒`, `☑`, `[x]`, `[ ]` ...): read by the platform's
+  form rules (see "Key information"). The contract has no checkbox element.
 - `bbox` per element (block level): the searchable PDF places each block's text in its box. The
   service has no word or line geometry, page size or rotation, so selection is approximate.
 - `image_url` crops: fetched by the backend with the service key for Word, HTML and the ZIP `images`
@@ -752,6 +920,34 @@ Do not expose Ollama's port to browsers.
   fixtures; there is **no recorded check against the live OCR service or the live model yet**, and
   the quality of the rules and the AI tools on real documents has not been measured.
 
+### Priority 2 changes that affect going live
+
+**Nothing is deployed yet for Priority 2.** When it is:
+
+- **Still no new OCR service parameters.** The picture options only set the existing
+  `include_crops` / `describe_pictures`; form fields, checkboxes, the comparison, LaTeX, the
+  knowledge base and MathML are all built by the platform from the result the service already returns.
+- New dependency `latex2mathml` (MIT, pure Python; HTML formulas): `pip install -r requirements.txt`
+  again. No new settings and no new tables (`ai_tasks` gains the `compare` tool; `params.other` sits
+  in the existing JSON body).
+- `describe_pictures=true` and `extract_pictures=true` are now accepted with `EXPERT_MODE=false`.
+  Describing pictures costs about 2 s per picture on the service, so a user who ticks it on a long,
+  picture-heavy document makes the job slower (check against `OCR_REQUEST_TIMEOUT`).
+- **Live evidence (synthetic form, 2026-12-14):** the live model returned checkbox glyphs inside
+  Text elements: `☐ Female`, `☐ Yes`, `☒ No`, `☑ I agree to the terms`, `[x] Email [ ] Phone`. One
+  ticked box came back as a `Picture` with its label alone, so a tick can be missed. The checkbox
+  feature reads glyphs only.
+- **Live table markup:** the `\thead{...}` fix above needs a live re-check after deploy (a
+  translation and an invoice with line items).
+- LaTeX: compiling the `.tex` file with pdflatex is **unverified**: no TeX is installed on the
+  development machine or the server, and the compile test is skipped without pdflatex. Structure,
+  escaping, allow-list and injection tests pass.
+- **Deferred:** PDF/A (needs a validator; veraPDF needs Java, which is not on the server, and the
+  PDF/A label must not be used without validation), OMML (Word equation) formulas, and checkbox
+  detection beyond glyphs (the OCR contract has no checkbox element).
+- Everything here was tested against the fake OCR service, the fake model server and unit fixtures
+  only (DEVELOPMENT_LOG.md, 14 December 2026).
+
 ### Live client status
 
 | Function | Status |
@@ -791,7 +987,9 @@ Do not expose Ollama's port to browsers.
   better on its textbooks; the supervisor should confirm the value for the platform's documents.
 - Real-world latency for `describe_pictures=true` on multi-page documents vs the 120 s platform timeout.
 - `webhook_url` is not used; the platform would need a reachable callback URL.
-- Whether the service will gain form fields, checkboxes or a language option; the goals would then be extended.
+- Whether the service will gain a checkbox element, form fields or a language option. Since Priority 2
+  the platform reads form fields and checkbox **glyphs** from the recognised text itself; a real
+  checkbox element would let it also find ticks the model does not write as glyphs.
 - Review page assumptions about the result (checked against `ocr-service-main/app/schemas.py` and the
   service's `pipeline.py`, and covered by fixture tests):
   - `bbox` values are 0..1 fractions of the page image, origin top-left. Boxes outside that (beyond a
