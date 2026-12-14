@@ -6,6 +6,8 @@
  * \multicolumn / \multirow, nested tables) returns null, and the caller shows the
  * original text instead of a possibly wrong table. Full table support is a Week 2 task.
  */
+import { stripInlineMarkup } from './inlineMarkup'
+
 const UNSUPPORTED = /\\(multicolumn|multirow|begin\{(?!tabular))/
 
 export function parseLatexTable(latex: string): string[][] | null {
@@ -39,7 +41,7 @@ const TEXT_COMMANDS =
   /\\(?:textbf|textit|emph|underline|textrm|textsf|texttt|mbox|makecell|thead|makebox|shortstack|text|textsuperscript|textsubscript|textnormal|textup|textsc)\s*(?:\[[^\]]*\])?\{((?:[^{}]|\{[^{}]*\})*)\}/g
 
 function unescapeCell(cell: string): string {
-  let text = cell.trim()
+  let text = stripInlineMarkup(cell.trim())
   for (let i = 0; i < 3; i++)
     text = text.replace(TEXT_COMMANDS, (_m, inner: string) => inner.replace(/\\\\/g, ' '))
   return text

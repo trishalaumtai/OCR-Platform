@@ -6,6 +6,7 @@
  * the backend knows which stored documents belong to this browser. The page never reads it.
  */
 import { currentLanguage } from '../i18n/i18n'
+import { withPlainText } from '../utils/inlineMarkup'
 import { isPdfFile } from '../utils/pdfPassword'
 import type {
   AccountUsage,
@@ -331,7 +332,7 @@ export async function processDocument(
         'The backend returned a result in an unexpected format.',
       )
     }
-    return body
+    return withPlainText(body)
   } catch (error) {
     if (timedOut) {
       throw new ApiError(
@@ -382,7 +383,7 @@ export async function getDocument(
         'The backend returned a result in an unexpected format.',
       )
     }
-    return body
+    return withPlainText(body)
   } finally {
     signal?.removeEventListener('abort', forwardAbort)
   }

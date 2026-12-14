@@ -40,6 +40,40 @@ def clean_text(value: Any) -> str:
     return _XML_ILLEGAL.sub("", text)
 
 
+# ── Inline markup ───────────────────────────────────────────────────────────
+# The OCR service passes through the inline markup nemotron-parse writes (contract: "Inline markup
+# nemotron-parse emits (**bold**, <sup>) passes through"), e.g. "**TAX INVOICE**" or
+# "_**Total:**_**RM 45.00**_". Text elements and table cells are plain text everywhere in this
+# platform, so the markers are removed when the text is read. Conservative on purpose: only paired
+# markers around non-space text, never inside words (snake_case), never escaped (\_), never in
+# formulas (the caller skips them). The frontend does the same (utils/inlineMarkup.ts).
+_MARKUP_TAGS = re.compile(r"</?(?:b|i|u|em|strong|sup|sub)\s*>", re.IGNORECASE)
+_UNDERSCORE_ITALIC = re.compile(r"(?<![\w\\])_(?=[^\s_])([^_\n]*?[^\s_\\])_(?![A-Za-z0-9])")
+_DOUBLE_STAR = re.compile(r"\*\*(?=[^\s*])([^\n]*?[^\s*\\])\*\*")
+_DOUBLE_UNDERSCORE = re.compile(r"(?<![\w\\])__(?=[^\s_])([^\n]*?[^\s_\\])__(?!\w)")
+_STAR_ITALIC = re.compile(r"(?<![\w*\\])\*(?=[^\s*])([^*\n]*?[^\s*\\])\*(?![\w*])")
+_TRAILING_UNDERSCORE = re.compile(r"(?<=[^\s_\\])_$", re.MULTILINE)
+
+
+def strip_inline_markup(text: str) -> str:
+    """"**TAX INVOICE**" -> "TAX INVOICE"; "_**Total:**_**RM 45.00**_" -> "Total:RM 45.00"."""
+    if not any(mark in text for mark in ("*", "_", "<")):
+        return text
+    before = text
+    text = _MARKUP_TAGS.sub("", text)
+    text = _UNDERSCORE_ITALIC.sub(r"\1", text)
+    for _ in range(3):  # nested: ***x***, **_x_**
+        changed = _DOUBLE_STAR.sub(r"\1", text)
+        changed = _DOUBLE_UNDERSCORE.sub(r"\1", changed)
+        changed = _STAR_ITALIC.sub(r"\1", changed)
+        if changed == text:
+            break
+        text = changed
+    if text != before:  # a stray closing "_" left over from the markers just removed
+        text = _TRAILING_UNDERSCORE.sub("", text)
+    return text
+
+
 # ── Result access and corrections ───────────────────────────────────────────
 
 
@@ -128,7 +162,10 @@ def raw_type(element: Mapping[str, Any]) -> str:
 
 
 def element_text(element: Mapping[str, Any]) -> str:
-    return clean_text(element.get("text"))
+    """The element's text as plain text. Formulas and tables keep their LaTeX as is (table cells are
+    cleaned when parsed, in ``_unescape_cell``)."""
+    text = clean_text(element.get("text"))
+    return text if element.get("type") in ("Formula", "Table") else strip_inline_markup(text)
 
 
 # ── Names ───────────────────────────────────────────────────────────────────
@@ -348,7 +385,7 @@ def _split_top(text: str, sep: str) -> list[str]:
 
 
 def _unescape_cell(cell: str) -> str:
-    text = cell.strip()
+    text = strip_inline_markup(cell.strip())
     for _ in range(3):  # nested formatting such as \textbf{\emph{x}}
         text = re.sub(
             r"\\(?:%s)\s*(?:\[[^\]]*\])?\{((?:[^{}]|\{[^{}]*\})*)\}" % "|".join(_TEXT_COMMANDS),

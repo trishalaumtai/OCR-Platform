@@ -1524,3 +1524,27 @@ tested locally against the test fakes only.
     `e2e/lib.mjs`).
 - **Docs:** README, ARCHITECTURE (§3, §5.7, §5.14–5.16, new §5.18, §6–8), API_INTEGRATION,
   PRIVACY_AND_SECURITY, DATABASE and PERFORMANCE updated.
+
+### Deploy and live check of Priority 2 (14 December 2026)
+
+- Deployed to bgpu126 and checked live with synthetic documents (a two-version invoice and a
+  scanned checkbox form), against the real OCR service and Gemma:
+  - Comparison: 0.05 s; it found the changed price (1.00 -> 1.20), the changed total (RM 45.00 -> RM 49.00),
+    the changed date, the added table row (3×4 -> 4×4) and the date in key information.
+    `same_document` refused as designed.
+  - AI explanation of the comparison: done in 3 s, differences cited on existing pages.
+  - Checkbox form: all four boxes read with the right state and group (`☐ Yes`, `☒ No`, ...);
+    a checkbox correction saved; xlsx has the Checkboxes and Form fields sheets.
+  - LaTeX and knowledge-base exports downloaded (pdflatex compile still not verified).
+- **Found live: inline markup.** The OCR contract says inline markup from nemotron-parse
+  (`**bold**`, `<sup>`) passes through, and the live model uses it (`**TAX INVOICE**`,
+  `**Description**` in table headers, `_**Total:**_**RM 45.00**_`). The platform never removed
+  it, so `**` showed in the Text view and exports, and it hid the invoice total and line items from
+  key information. Fixed in both layers with the same conservative rules (paired markers around
+  non-space text only; never inside words, never escaped `\_`, never in formulas):
+  `strip_inline_markup` in `backend/app/services/exports/common.py` (used by `element_text` and
+  table cells) and `frontend/src/utils/inlineMarkup.ts` (applied to results as they arrive, and to
+  table cells). The JSON export keeps the service's original text. Tests:
+  `backend/tests/test_inline_markup.py`, `frontend/src/utils/inlineMarkup.test.ts`. The escaping
+  probe in `tests/test_exports.py` now uses `<span>`, because `<b>` is treated as markup.
+- After the fix: backend 1127 passed, 1 skipped; frontend 286 passed; all nine e2e walkthroughs pass.

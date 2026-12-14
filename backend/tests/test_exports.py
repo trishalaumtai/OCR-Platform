@@ -109,7 +109,7 @@ Selatan & 45\% & 2024-03-15 \\
 INJECTION = r"""\begin{tabular}{lll}
 ID & Formula & Note \\
 00123 & =SUM(A1) & @cmd \\
-0123456789 & -1+2 & <b>bold</b> \\
+0123456789 & -1+2 & <span>bold</span> \\
 \end{tabular}"""
 
 FORMULA = r"\(x=\frac{-b\pm\sqrt{b^2-4ac}}{2a}\)"
@@ -124,7 +124,7 @@ def rich_job(**kwargs) -> dict:
                 el("Title", "Laporan Jualan Tahunan"),
                 el("Section-header", "Ringkasan Prestasi"),
                 el("Text", "Jualan meningkat di Pulau Pinang."),  # corrected below
-                el("Text", "Kafé «Seri» naïve — façade <b>not bold</b> & more"),
+                el("Text", "Kafé «Seri» naïve — façade <span>not bold</span> & more"),
                 el("Text", "Item pertama", raw_type="List-item"),
                 el("Text", "Item kedua", raw_type="List-item"),
                 el("Caption", "Jadual 1: Jualan mengikut kawasan"),
@@ -277,7 +277,7 @@ def test_plain_text():
     text = data.decode("utf-8")
     assert not text.startswith("﻿")
     assert text.startswith("Laporan Jualan Tahunan\n\nRingkasan Prestasi\n\nJualan meningkat di Kuala Terengganu.\n\n")
-    assert "Kafé «Seri» naïve — façade <b>not bold</b> & more" in text
+    assert "Kafé «Seri» naïve — façade <span>not bold</span> & more" in text
     assert "Utara\t1,234.50\t-3" in text
     assert "Kawasan\tJualan\t" in text
     assert "x = (−b ± √(b² − 4ac)) / (2a)" in text
@@ -328,7 +328,7 @@ def test_csv_single_table_and_zip_of_tables():
     assert info.filename == "Laporan Jualan-ocr-table-2.csv" and info.media_type.startswith("text/csv")
     rows = _read_csv(data)
     assert rows == [["ID", "Formula", "Note"], ["00123", "'=SUM(A1)", "'@cmd"],
-                    ["0123456789", "'-1+2", "<b>bold</b>"]]
+                    ["0123456789", "'-1+2", "<span>bold</span>"]]
 
     data, info = export(job, "csv")
     assert info.media_type == "application/zip" and info.filename == "Laporan Jualan-ocr-tables.zip"
@@ -392,7 +392,7 @@ def test_html():
     html = data.decode("utf-8")
     assert html.startswith("<!DOCTYPE html>")
     assert "<script" not in html.lower()
-    assert "&lt;b&gt;not bold&lt;/b&gt; &amp; more" in html and "<b>" not in html
+    assert "&lt;span&gt;not bold&lt;/span&gt; &amp; more" in html and "<span>" not in html
     parser = _Collector()
     parser.feed(html)
     tags = parser.tags
@@ -506,7 +506,7 @@ def test_docx():
     assert ("List Bullet", "Item pertama") in paragraphs
     texts = [t for _, t in paragraphs]
     assert "Jualan meningkat di Kuala Terengganu." in texts and "Pulau Pinang" not in " ".join(texts)
-    assert "Kafé «Seri» naïve — façade <b>not bold</b> & more" in texts
+    assert "Kafé «Seri» naïve — façade <span>not bold</span> & more" in texts
     formula = next(p for p in doc.paragraphs if p.text == "x = (−b ± √(b² − 4ac)) / (2a)")
     assert formula.alignment == 1  # centred
     footer = next(p for p in doc.paragraphs if p.text == "Page footer: Halaman 1")
