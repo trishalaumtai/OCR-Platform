@@ -67,8 +67,13 @@ export function ElementBlock({
     // box on the preview. Keys pressed inside its own controls (edit, undo, details) are ignored.
     <div
       className={`group relative py-3 pr-10 pl-5 transition-colors ${
-        selected ? 'bg-brand-50/70' : highlighted ? 'bg-stone-50' : ''
-      } ${canLocate ? 'focus-visible:outline-brand-500 cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2' : ''}`}
+        // Selected: a clear blue tint, outline and left bar (the pale yellow was hard to see).
+        selected
+          ? 'bg-sky-100 shadow-[inset_5px_0_0_var(--color-sky-700)] ring-2 ring-sky-600 ring-inset'
+          : highlighted
+            ? 'bg-stone-100'
+            : ''
+      } ${canLocate ? 'cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-sky-900' : ''}`}
       onClick={canLocate ? onSelect : undefined}
       onKeyDown={
         canLocate

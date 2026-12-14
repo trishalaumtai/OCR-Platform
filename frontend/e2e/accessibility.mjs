@@ -3,6 +3,7 @@
  * Bahasa Melayu, plus keyboard-only use of the core workflow. Run with `npm run e2e`.
  */
 import fs from 'node:fs'
+import path from 'node:path'
 import { createRequire } from 'node:module'
 import { BASE, start, wait } from './lib.mjs'
 
@@ -223,6 +224,22 @@ check(
       document.querySelector('button[aria-pressed=true][aria-label]') !== null,
   ),
 )
+const selectedLook = await page.evaluate(() => {
+  const style = getComputedStyle(document.activeElement)
+  return { background: style.backgroundColor, shadow: style.boxShadow }
+})
+check(
+  'the selected block stands out (blue tint, outline and a bar on its left)',
+  !['rgba(0, 0, 0, 0)', 'transparent'].includes(selectedLook.background) &&
+    (selectedLook.shadow.match(/inset/g) ?? []).length >= 2,
+  `${selectedLook.background} · ${selectedLook.shadow}`,
+)
+await (
+  await page.evaluateHandle(() => document.activeElement.parentElement)
+)
+  .asElement()
+  ?.screenshot({ path: path.join(s.out, 'selected-block.png') })
+  .catch(() => null)
 check(
   'no "show on page" icon button any more',
   (await page.$$('button[title="Show on the page"]')).length === 0,
