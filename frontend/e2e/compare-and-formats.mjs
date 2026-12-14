@@ -5,6 +5,7 @@
  */
 import path from 'node:path'
 import { apiFetch, BASE, start, wait } from './lib.mjs'
+import { strFromU8, unzipSync } from 'fflate'
 
 const s = await start('compare-and-formats')
 const { page, check, text, waitText, clickByText, exportAs, menuItems, processScenario, out } = s
@@ -100,11 +101,17 @@ async function download(label) {
 }
 
 const tex = await download('LaTeX')
-const texText = tex ? tex.content.toString('utf8') : ''
+// This document has a picture, so LaTeX comes as a ZIP: main.tex and the images it includes.
+const texFiles = tex?.name.endsWith('-ocr-latex.zip') ? unzipSync(new Uint8Array(tex.content)) : {}
+const texText = texFiles['main.tex'] ? strFromU8(texFiles['main.tex']) : ''
+const included = [...texText.matchAll(/\\includegraphics(?:\[[^\]]*\])?\{([^}]+)\}/g)].map(
+  (m) => m[1],
+)
 check(
-  'LaTeX: downloaded as a standalone .tex file',
+  'LaTeX: with a picture, a ZIP of main.tex and the images it includes',
   Boolean(tex) &&
-    tex.name.endsWith('-ocr.tex') &&
+    included.length > 0 &&
+    included.every((file) => file in texFiles) &&
     texText.includes('\\documentclass') &&
     texText.includes('\\begin{document}') &&
     texText.includes('\\end{document}'),

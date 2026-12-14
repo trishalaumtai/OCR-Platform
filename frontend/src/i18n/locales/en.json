@@ -505,7 +505,7 @@
       },
       "tex": {
         "label": "LaTeX (.tex)",
-        "hint": "For maths and academic documents"
+        "hint": "Structured text and maths, for academic documents (a ZIP with an images folder when there are pictures)"
       },
       "images": {
         "label": "Pictures (.zip)",
@@ -541,6 +541,25 @@
     "more": {
       "label": "More formats",
       "hint": "LaTeX and pictures"
+    },
+    "counts": {
+      "xlsx_one": "1 table, on its own sheet",
+      "xlsx_other": "{{count}} tables, one sheet each",
+      "csv_one": "1 table",
+      "csv_other": "{{count}} tables, as a ZIP of CSV files",
+      "images_one": "1 picture, with its caption",
+      "images_other": "{{count}} pictures, with their captions",
+      "tex_one": "1 formula and the structured text",
+      "tex_other": "{{count}} formulas and the structured text"
+    },
+    "style": {
+      "label": "Style for Word, Excel and HTML",
+      "professional": "Professional",
+      "minimal": "Minimal",
+      "original": "Original",
+      "professionalHint": "Navy headers and shaded rows",
+      "minimalHint": "Black and white, for printing",
+      "originalHint": "Plain, close to the original"
     }
   },
   "assistant": {

@@ -1,0 +1,8 @@
+General Ledger January 2025
+
+Date	Voucher	Account code	Particulars	Debit	Credit	Balance
+01/01/2025	JV-0001	0012345	Opening balance			10,000.00
+03/01/2025	PV-0193	0040001	Stationery	245.80		9,754.20
+15/01/2025	RV-0077	0012345	Customer receipt		3,500.00	13,254.20
+31/01/2025	JV-0009	1234567890123456	Bank charges	12.50		13,241.70
+31/01/2025	JV-0010	00007	Reversal		-45.00	13,196.70

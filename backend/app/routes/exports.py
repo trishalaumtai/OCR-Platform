@@ -83,6 +83,9 @@ async def export_job(
     format: str = Query(..., max_length=20, description="docx, pdf, xlsx, txt, md, csv, json, html, tex or images"),
     table: int | None = Query(None, ge=1, le=100_000, description="csv only: just this table (1-based)"),
     language: Literal["en", "ms"] = Query("en", description="Language of the labels in the file"),
+    style: Literal["professional", "minimal", "original"] = Query(
+        "professional", description="docx, xlsx and html only: presentation preset (never changes the values)"
+    ),
     settings: Settings = Depends(get_settings),
     ocr_client: OcrClient = Depends(get_ocr_client),
     store: DocumentStore = Depends(get_store),
@@ -110,7 +113,7 @@ async def export_job(
     if table is not None and table > exports.table_count(job):
         raise _unavailable(format, "table_not_found")
     crops = await prefetch_crops(ocr_client, job, format, store)
-    source = exports.ExportSource(job=job, original_path=original, crops=crops, language=language)
+    source = exports.ExportSource(job=job, original_path=original, crops=crops, language=language, style=style)
     scratch = export_files.new_temp_path()
     try:
         async with _generation_slots(request, settings.export_single_concurrency):
@@ -225,6 +228,7 @@ async def create_export(
         job_ids=job_ids,
         batch_id=batch_id,
         language=body.language,
+        style=body.style,
         # Never kept longer than the documents it contains.
         expires_at=min(row["expires_at"] for row in found.values()),
     )

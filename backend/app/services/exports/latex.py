@@ -1,22 +1,39 @@
-"""LaTeX (.tex): one standalone file that compiles with pdflatex.
+"""LaTeX (.tex): a standalone document for pdflatex, or a ZIP (``main.tex`` + ``images/``) when the
+document has pictures.
 
-- Packages: inputenc, fontenc, lmodern, amsmath, amssymb, array, makecell, multirow, graphicx and
-  hyperref, nothing else. No file is ever included (graphicx is loaded, never used for files).
+- Engine: **pdflatex** (the default on TeX Live, MiKTeX and Overleaf). ``inputenc`` (utf8) + ``fontenc``
+  (T1) + ``lmodern`` typeset English and Malay (Latin script, accents) fully. Characters pdflatex
+  cannot set with these packages (emoji, Chinese, Tamil, ...) are left out and a comment at the top
+  of the file says so; for such documents use the HTML, Word or JSON export (a xelatex/fontspec
+  variant is not generated). ``geometry`` gives A4 with 2 cm margins.
+- Packages: inputenc, fontenc, lmodern, textcomp, geometry, amsmath, amssymb, array, booktabs,
+  longtable, multirow, makecell, pdflscape, graphicx and hyperref, nothing else.
 - ``\\title`` is the document's name, then ``\\maketitle`` (no date). OCR pages are separated by
   ``\\clearpage`` with a ``% Page N`` comment.
-- Title -> ``\\section*``, Section-header -> ``\\subsection*``, Text -> paragraph, list items ->
-  ``itemize``, Caption -> ``\\textit{}`` paragraph, page headers/footers -> small text.
-- Tables: the OCR's own ``tabular`` in a ``center`` environment, but only when it passes the safety
-  check below (and fits its column spec and a page). Otherwise the cells read by
-  ``parse_latex_table`` are escaped and rebuilt into a plain tabular; otherwise the table's text is
-  written as escaped text.
+- Title -> ``\\section*``; Section-header -> ``\\subsection*`` (``\\section*`` when the document has
+  no Title); Text -> paragraph; list items -> ``itemize``; Caption -> ``\\textit{}`` paragraph (kept
+  with the table that follows it); page headers/footers -> small text.
+- Tables are rebuilt from the cells read by ``parse_latex_table``, every cell escaped: booktabs rules
+  (``\\toprule``/``\\midrule``/``\\bottomrule``), merged cells as ``\\multicolumn``/``\\multirow``,
+  numeric columns right-aligned, long text in wrapping ``p`` columns. More than ``MAX_TABLE_ROWS``
+  body rows -> ``longtable`` (breaks across pages, header repeated). Very wide tables (more than
+  ``WIDE_COLUMNS`` columns, or too much text for a portrait line) -> ``landscape`` (pdflscape).
+  A table whose cells hold maths (``$``) is written as the OCR's own ``tabular`` instead, when it
+  passes the safety check below; a table that cannot be read as a grid is written as escaped text.
 - Formulas: ``\\[ ... \\]`` with the OCR's delimiters stripped, if the formula passes the safety
   check; otherwise an escaped ``\\texttt{}`` paragraph.
-- Pictures: a framed placeholder (``\\fbox{\\parbox{...}}``) with "Picture", the generated
-  description labelled "(generated)" and any text read inside it. No image is embedded.
-- Key information (when extracted) comes first: label/value tabulars for the fields, the line
-  items, the form fields and the checkboxes.
+- Pictures: with a crop, ``\\includegraphics{images/page_001_figure_001.png}`` (the same names as
+  the Extracted pictures export; the original PNG/JPEG bytes, other formats converted to PNG), sized
+  from the picture's box and kept with its generated description (labelled "(generated)"). Without
+  a crop: a framed placeholder with "Picture" and the description. A document with pictures is
+  exported as a ZIP so every ``\\includegraphics`` file is next to ``main.tex``.
+- Key information (when extracted) comes first: label/value tables for the fields, the line items,
+  the form fields and the checkboxes.
 - Labels the exporter adds are English or Malay. The user's corrections are applied.
+
+Compilation is checked structurally by the tests (balanced braces and environments, allow-listed
+commands, declared packages, every image present); a real pdflatex run happens only where pdflatex
+is installed (``test_compiles_with_pdflatex``).
 
 **Safety.** The LaTeX of formulas and tables comes from the OCR model and is untrusted: a scanned
 page could contain ``\\input{/etc/passwd}`` or ``\\write18``. It is only passed through when every
@@ -24,12 +41,11 @@ command in it is on a small allow-list of maths and table commands (``is_safe_fo
 ``is_safe_table``), environments are limited to a few maths/table ones, braces balance, and it has
 no ``%``, ``#``, ``^^`` or non-ASCII characters. Anything else is escaped as plain text, where every
 special character is neutralised (``latex_escape``). So ``\\input``, ``\\include``, ``\\write``,
-``\\read``, ``\\openout``, ``\\immediate``, ``\\def``, ``\\catcode``, ``\\csname``, ``\\usepackage`` and
-``\\documentclass`` are never emitted from document content.
+``\\read``, ``\\openout``, ``\\immediate``, ``\\def``, ``\\catcode``, ``\\csname``, ``\\usepackage``,
+``\\href``, ``\\url`` and ``\\documentclass`` are never emitted from document content. The only file
+names written are the exporter's own (``images/page_NNN_figure_NNN.ext``).
 
-Characters pdflatex cannot typeset with these packages (emoji, most non-Latin scripts) are left out;
-a comment at the top of the file says so when that happened. Checkbox glyphs become
-``$\\square$`` / ``$\\boxtimes$``.
+Checkbox glyphs become ``$\\square$`` / ``$\\boxtimes$``.
 """
 
 from __future__ import annotations
@@ -40,12 +56,14 @@ from typing import Any, Iterable, Mapping
 
 from .common import (
     Labels,
+    ParsedTable,
     clean_text,
     element_text,
     page_label,
     parse_latex_table,
     raw_type,
     strip_formula_delimiters,
+    usable_bbox,
 )
 
 # ── Labels ───────────────────────────────────────────────────────────────────
@@ -62,6 +80,7 @@ _LABELS = {
         "not_found": "Not found",
         "dropped": "Some characters that LaTeX cannot typeset with these packages (such as emoji) were left out.",
         "generated_by": "Text recognised by OCR from: {name}",
+        "continued": "Continued on the next page",
     },
     "ms": {
         "picture": "Gambar",
@@ -74,6 +93,7 @@ _LABELS = {
         "not_found": "Tidak ditemui",
         "dropped": "Beberapa aksara yang tidak dapat dicetak oleh LaTeX dengan pakej ini (seperti emoji) telah ditinggalkan.",
         "generated_by": "Teks dikenal pasti oleh OCR daripada: {name}",
+        "continued": "Bersambung di halaman sebelah",
     },
 }
 
@@ -81,13 +101,31 @@ PACKAGES = (
     r"\usepackage[utf8]{inputenc}",
     r"\usepackage[T1]{fontenc}",
     r"\usepackage{lmodern}",
+    r"\usepackage{textcomp}",
+    r"\usepackage[a4paper,margin=2cm]{geometry}",
     r"\usepackage{amsmath}",
     r"\usepackage{amssymb}",
     r"\usepackage{array}",
-    r"\usepackage{makecell}",
+    r"\usepackage{booktabs}",
+    r"\usepackage{longtable}",
     r"\usepackage{multirow}",
+    r"\usepackage{makecell}",
+    r"\usepackage{pdflscape}",
     r"\usepackage{graphicx}",
     r"\usepackage[hidelinks]{hyperref}",
+)
+# Commands the exporter's own markup uses (the structural tests check the file against this list).
+OWN_COMMANDS = frozenset(
+    "documentclass usepackage setlength parindent parskip title author date begin end maketitle clearpage "
+    "section subsection textbf textit textsuperscript texttt ttfamily small footnotesize itshape noindent par "
+    "item fbox parbox linewidth textheight centering includegraphics toprule midrule bottomrule cmidrule "
+    "multicolumn multirow endfirsthead endhead endfoot endlastfoot raggedright raggedleft arraybackslash "
+    "dimexpr tabcolsep relax nopagebreak smallskip begingroup endgroup textbackslash textasciicircum textasciitilde "
+    "textless textgreater textbar ss ae AE o O oe OE l L dj DJ dh DH th TH i j textexclamdown "
+    "textquestiondown S P pounds textcopyright textregistered textdegree guillemotleft guillemotright "
+    "guilsinglleft guilsinglright ldots textbullet textperiodcentered texttrademark textordfeminine "
+    "textordmasculine pm times div mu leq geq neq approx rightarrow leftarrow infty checkmark blacksquare "
+    "square boxtimes H c k r u v b d t".split()
 )
 
 # ── Escaping document text ───────────────────────────────────────────────────
@@ -254,7 +292,10 @@ _ROW_SPACE = re.compile(r"\s*\[\s*-?\d{1,3}(?:\.\d{1,3})?\s*(?:pt|em|ex|mm|cm)\s
 _ENV_NAME = re.compile(r"\s*\{([A-Za-z*]+)\}")
 MAX_FORMULA_CHARS = 4_000
 MAX_TABLE_CHARS = 60_000
-MAX_TABLE_ROWS = 40  # a tabular never breaks across pages: longer tables are rebuilt in parts
+MAX_TABLE_ROWS = 40  # more body rows than this: longtable (breaks across pages, header repeated)
+WIDE_COLUMNS = 8  # more columns than this (or too much text for a portrait line): landscape
+PORTRAIT_CHARS = 95  # roughly what fits on an A4 portrait line in \small with 2 cm margins
+LANDSCAPE_CHARS = 150
 
 
 def _check(source: str, commands: frozenset[str], environments: frozenset[str], *, math: bool) -> list[str] | None:
@@ -453,55 +494,159 @@ def _form_label(key: str, language: str) -> str:
     return _LABELS[language].get(key, "")
 
 
+def has_pictures(result: Mapping[str, Any]) -> bool:
+    """True when the document has a picture with a crop URL: the export is then a ZIP."""
+    return any(
+        e.get("type") == "Picture" and isinstance(e.get("image_url"), str) and e.get("image_url")
+        for p in result.get("pages") or []
+        for e in p.get("elements") or []
+        if isinstance(e, Mapping)
+    )
+
+
+def _span_spec(widths: list[float] | None, c0: int, span: int, align: str) -> str:
+    """Column spec of a ``\\multicolumn`` over columns c0..c0+span-1."""
+    if widths is None:
+        return align
+    total = sum(widths[c0 : c0 + span])
+    ragged = {"l": "\\raggedright", "c": "\\centering", "r": "\\raggedleft"}[align]
+    return f">{{{ragged}\\arraybackslash}}p{{\\dimexpr {total:.3f}\\linewidth+{2 * (span - 1)}\\tabcolsep\\relax}}"
+
+
 class _Writer:
-    def __init__(self, language: str) -> None:
+    def __init__(self, language: str, files: Mapping[tuple[Any, int], str] | None = None) -> None:
         self.t = Labels(language)
         self.words = _LABELS[self.t.lang]
         self.esc = _Escaper()
         self.out: list[str] = []
+        self.files = files or {}  # (page_number, index) -> "page_001_figure_001.png" in images/
+        self.section = "subsection"
 
     # tables ------------------------------------------------------------------
 
+    def grid(self, parsed: ParsedTable, header_rows: int | None = None, caption: str | None = None) -> None:
+        """A booktabs table of the parsed cells (escaped here), merges kept; longtable when long,
+        landscape when wide."""
+        from .html import numeric_columns
+
+        rows = parsed.rows
+        if not rows or not parsed.width:
+            return
+        width = parsed.width
+        head = parsed.header_rows() if header_rows is None else min(header_rows, len(rows))
+        covered = parsed.covered()
+        owner: dict[tuple[int, int], tuple[int, int, int, int]] = {}
+        for merge in parsed.merges:
+            r0, c0, r1, c1 = merge
+            for r in range(r0, r1 + 1):
+                for c in range(c0, c1 + 1):
+                    owner[(r, c)] = merge
+        numeric = numeric_columns(parsed, head)
+        lengths = []
+        for c in range(width):
+            cells = [len(rows[r][c]) for r in range(len(rows)) if covered.get((r, c), False) is False]
+            lengths.append(min(60, max(cells or [1])))
+        total = sum(lengths) + 3 * width
+        landscape = width > WIDE_COLUMNS or total > PORTRAIT_CHARS * 1.6
+        limit = LANDSCAPE_CHARS if landscape else PORTRAIT_CHARS
+        widths: list[float] | None = None
+        if total > limit or max(lengths) > 30:
+            weights = [min(40, max(4, n)) for n in lengths]
+            room = max(0.5, 1 - 0.026 * width)
+            widths = [room * w / sum(weights) for w in weights]
+            spec = "".join(
+                f">{{{'\\raggedleft' if c in numeric else '\\raggedright'}\\arraybackslash}}p{{{widths[c]:.3f}\\linewidth}}"
+                for c in range(width)
+            )
+        else:
+            spec = "".join("r" if c in numeric else "l" for c in range(width))
+
+        def cell(r: int, c: int, header: bool) -> tuple[str, int]:
+            """The cell's markup and how many columns it covers."""
+            merge = covered.get((r, c), False)
+            if merge is None:  # inside a merge started in an earlier row
+                r0, c0, _r1, c1 = owner[(r, c)]
+                span = c1 - c0 + 1
+                return (f"\\multicolumn{{{span}}}{{{_span_spec(widths, c, span, 'l')}}}{{}}" if span > 1 else ""), span
+            text = self.esc.text(rows[r][c])
+            if header and text:
+                text = f"\\textbf{{{text}}}"
+            span = 1
+            if merge:
+                r0, c0, r1, c1 = merge
+                span = c1 - c0 + 1
+                if r1 > r0:
+                    text = f"\\multirow{{{r1 - r0 + 1}}}{{{'=' if widths and span == 1 else '*'}}}{{{text}}}"
+                if span > 1:
+                    align = "c" if header else ("r" if c in numeric else "l")
+                    text = f"\\multicolumn{{{span}}}{{{_span_spec(widths, c, span, align)}}}{{{text}}}"
+            return text, span
+
+        def row(r: int, header: bool) -> str:
+            parts = []
+            c = 0
+            while c < width:
+                text, span = cell(r, c, header)
+                parts.append(text)
+                c += span
+            return " & ".join(parts) + " \\\\"
+
+        def head_lines() -> list[str]:
+            lines = ["\\toprule"]
+            for r in range(head):
+                lines.append(row(r, True))
+                rules = [
+                    f"\\cmidrule(lr){{{c0 + 1}-{c1 + 1}}}"
+                    for r0, c0, r1, c1 in parsed.merges
+                    if r0 == r and r1 == r and c1 > c0 and r < head - 1
+                ]
+                if rules:
+                    lines.append("".join(rules))
+            if head:
+                lines.append("\\midrule")
+            return lines
+
+        body = [row(r, False) for r in range(head, len(rows))]
+        size = "\\footnotesize" if landscape or width > 6 else "\\small"
+        lines: list[str] = []
+        if landscape:
+            lines += ["\\begin{landscape}"]
+        if caption:
+            lines += [f"\\noindent\\textit{{{self.esc.text(caption)}}}\\par\\nopagebreak", ""]
+        if len(body) > MAX_TABLE_ROWS:
+            continued = self.esc.text(self.words["continued"])
+            lines += ["\\begingroup", size, f"\\begin{{longtable}}{{{spec}}}", *head_lines(), "\\endfirsthead",
+                      *head_lines(), "\\endhead",
+                      f"\\midrule\\multicolumn{{{width}}}{{r}}{{\\footnotesize\\itshape {continued}}} \\\\",
+                      "\\endfoot", "\\bottomrule", "\\endlastfoot", *body, "\\end{longtable}", "\\endgroup"]
+        else:
+            lines += ["\\begin{center}", size, f"\\begin{{tabular}}{{{spec}}}", *head_lines(), *body,
+                      "\\bottomrule", "\\end{tabular}", "\\end{center}"]
+        if landscape:
+            lines += ["\\end{landscape}"]
+        self.out += lines + [""]
+
     def _tabular(self, rows: list[list[str]], header_rows: int = 1, widths: list[float] | None = None) -> None:
-        """A plain tabular of already-escaped cells, split into parts of MAX_TABLE_ROWS rows (the
-        header repeated), so it never runs off the page."""
+        """Key-information tables: plain text cells (escaped by ``grid``)."""
         if not rows:
             return
         width = max(len(r) for r in rows)
-        rows = [r + [""] * (width - len(r)) for r in rows]
-        if widths is None:
-            longest = max(len(c) for r in rows for c in r) if rows else 0
-            total = sum(max(len(r[c]) for r in rows) for c in range(width))
-            if longest <= 25 and total <= 70:
-                spec = "|" + "|".join("l" * width) + "|"
-            else:
-                share = 0.92 / width
-                spec = "|" + "|".join(f"p{{{share:.3f}\\linewidth}}" for _ in range(width)) + "|"
-        else:
-            spec = "|" + "|".join(f"p{{{w:.3f}\\linewidth}}" for w in widths) + "|"
-        head = rows[:header_rows]
-        body = rows[header_rows:]
-        parts = [body[i : i + MAX_TABLE_ROWS] for i in range(0, len(body), MAX_TABLE_ROWS)] or [[]]
-        for part in parts:
-            lines = ["\\begin{center}", f"\\begin{{tabular}}{{{spec}}}", "\\hline"]
-            for r in head:
-                lines.append(" & ".join(f"\\textbf{{{c}}}" if c else "" for c in r) + " \\\\")
-            if head:
-                lines.append("\\hline")
-            for r in part:
-                lines.append(" & ".join(r) + " \\\\")
-            lines += ["\\hline", "\\end{tabular}", "\\end{center}", ""]
-            self.out.extend(lines)
+        self.grid(ParsedTable([r + [""] * (width - len(r)) for r in rows]), header_rows=header_rows)
 
-    def table(self, latex: str) -> None:
-        if is_safe_table(latex):
+    def table(self, latex: str, caption: str | None = None) -> None:
+        parsed = parse_latex_table(latex)
+        maths = parsed is not None and any("$" in c or "\\" in c for r in parsed.rows for c in r)
+        if (parsed is None or maths) and is_safe_table(latex):
+            # Cells with maths: the OCR's own tabular (allow-listed) keeps them as maths.
+            if caption:
+                self.out += [f"\\noindent\\textit{{{self.esc.text(caption)}}}\\par\\nopagebreak", ""]
             self.out += ["\\begin{center}", clean_text(latex).strip(), "\\end{center}", ""]
             return
-        parsed = parse_latex_table(latex)
         if parsed is not None and parsed.width:
-            rows = [[self.esc.text(c) for c in row] for row in parsed.rows]
-            self._tabular(rows, header_rows=parsed.header_rows())
+            self.grid(parsed, caption=caption)
             return
+        if caption:
+            self.out += [f"\\textit{{{self.esc.paragraph(caption)}}}", ""]
         self.paragraph(latex, style="\\small\\ttfamily ")
 
     # blocks ------------------------------------------------------------------
@@ -524,15 +669,30 @@ class _Writer:
         if body:
             self.out += [f"\\noindent\\texttt{{{body}}}\\par", ""]
 
-    def picture(self, element: Mapping[str, Any]) -> None:
+    def picture(self, element: Mapping[str, Any], file: str | None = None, caption: str | None = None) -> None:
         w = self.words
-        parts = [f"\\textbf{{{self.esc.text(w['picture'])}}}"]
+        notes = [f"\\textit{{{self.esc.paragraph(caption)}}}"] if caption and self.esc.paragraph(caption) else []
         description = self.esc.paragraph(element.get("description"))
         if description:
-            parts.append(f"\\textit{{{self.esc.text(w['description'])}:}} {description}")
+            notes.append(f"\\textit{{{self.esc.text(w['description'])}:}} {description}")
         text = self.esc.paragraph(element_text(element))
         if text:
-            parts.append(f"\\textit{{{self.esc.text(w['text_in_picture'])}:}} {text}")
+            notes.append(f"\\textit{{{self.esc.text(w['text_in_picture'])}:}} {text}")
+        if file:
+            box = usable_bbox(element.get("bbox"))
+            share = min(1.0, max(0.35, (box[2] - box[0]) * 1.1)) if box else 0.8
+            lines = [
+                "\\begin{center}",
+                "\\begin{minipage}{\\linewidth}",
+                "\\centering",
+                f"\\includegraphics[width={share:.2f}\\linewidth,height=0.42\\textheight,keepaspectratio]{{images/{file}}}",
+            ]
+            if notes:
+                lines += ["\\par\\smallskip", "{\\small\\raggedright " + "\\par\n".join(notes) + "\\par}"]
+            lines += ["\\end{minipage}", "\\end{center}", ""]
+            self.out += lines
+            return
+        parts = [f"\\textbf{{{self.esc.text(w['picture'])}}}"] + notes
         body = "\\par\n".join(parts)
         self.out += ["\\noindent\\fbox{\\parbox{0.95\\linewidth}{%", body + "}}", ""]
 
@@ -544,7 +704,12 @@ class _Writer:
 
     def page(self, page: Mapping[str, Any]) -> None:
         pending: list[str] = []
-        for element in page.get("elements") or []:
+        elements = list(page.get("elements") or [])
+        caption_for_table: set[int] = set()
+        used: set[int] = set()
+        for index, element in enumerate(elements):
+            if index in used:
+                continue
             kind = element.get("type")
             text = element_text(element).strip()
             if raw_type(element) == "list-item" and kind in (None, "Text") and text:
@@ -553,19 +718,28 @@ class _Writer:
             if pending:
                 self.items(pending)
                 pending = []
+            nxt = elements[index + 1] if index + 1 < len(elements) else None
             if kind == "Picture":
-                self.picture(element)
+                file = self.files.get((page.get("page_number"), index))
+                caption = None
+                if file and isinstance(nxt, Mapping) and nxt.get("type") == "Caption" and element_text(nxt).strip():
+                    caption = element_text(nxt).strip()  # kept with the image (never split from it)
+                    used.add(index + 1)
+                self.picture(element, file, caption)
             elif not text:
                 continue
             elif kind == "Title":
                 self.heading("section", text)
             elif kind == "Section-header":
-                self.heading("subsection", text)
+                self.heading(self.section, text)
+            elif kind == "Caption" and isinstance(nxt, Mapping) and nxt.get("type") == "Table" and element_text(nxt).strip():
+                caption_for_table.add(index + 1)  # written with the table (kept on the same page)
             elif kind == "Caption":
                 body = self.esc.paragraph(text)
                 self.out += [f"\\textit{{{body}}}", ""]
             elif kind == "Table":
-                self.table(text)
+                caption = element_text(elements[index - 1]).strip() if index in caption_for_table else None
+                self.table(text, caption)
             elif kind == "Formula":
                 self.formula(text)
             elif raw_type(element) in ("page-header", "page-footer", "footnote"):
@@ -583,7 +757,7 @@ class _Writer:
             label, sep, value = line.partition(": ")
             if not sep or label[:1] in _UNCHECKED + _CHECKED:
                 label, value = "", line
-            rows.append([self.esc.text(label), self.esc.text(value)])
+            rows.append([label, value])
         return rows
 
     def key_information(self, fields: Mapping[str, Any]) -> None:
@@ -591,25 +765,23 @@ class _Writer:
 
         t, w = self.t, self.words
         self.heading("section", w["key_information"])
-        rows = [[self.esc.text(t("col_field")), self.esc.text(t("col_value"))]]
+        rows = [[t("col_field"), t("col_value")]]
         for row in key_rows(fields, t):
-            value = self.esc.text(row.value) if row.found else f"\\textit{{{self.esc.text(w['not_found'])}}}"
-            rows.append([self.esc.text(row.field), value])
+            rows.append([row.field, row.value if row.found else w["not_found"]])
         if len(rows) > 1:
-            self._tabular(rows, widths=[0.35, 0.57])
+            self._tabular(rows)
         if has_line_items(fields):
             self.heading("subsection", w["line_items"])
-            head = [self.esc.text(h) for h in line_item_headers(t)]
-            body = [[self.esc.text("" if c is None else c) for c in row] for row in line_item_rows(fields)]
-            share = 0.92 / max(1, len(head))
-            self._tabular([head] + body, widths=[share] * len(head))
+            head = list(line_item_headers(t))
+            body = [["" if c is None else str(c) for c in row] for row in line_item_rows(fields)]
+            self._tabular([head] + body)
         forms, boxes = _fields_lines(fields, t.lang)
         if forms:
             self.heading("subsection", _form_label("form_fields", t.lang))
-            self._tabular(self._pairs(forms), header_rows=0, widths=[0.35, 0.57])
+            self._tabular(self._pairs(forms), header_rows=0)
         if boxes:
             self.heading("subsection", _form_label("checkboxes", t.lang))
-            self._tabular(self._pairs(boxes), header_rows=0, widths=[0.35, 0.57])
+            self._tabular(self._pairs(boxes), header_rows=0)
             note = _form_label("checkbox_note", t.lang)
             if note:
                 self.paragraph(note, style="\\small\\itshape ")
@@ -617,14 +789,16 @@ class _Writer:
 
 def to_latex(
     job: Mapping[str, Any], result: Mapping[str, Any], name: str, language: str = "en",
-    fields: Mapping[str, Any] | None = None,
+    fields: Mapping[str, Any] | None = None, files: Mapping[tuple[Any, int], str] | None = None,
 ) -> str:
-    writer = _Writer(language)
+    writer = _Writer(language, files)
     title = writer.esc.text(name) or "document"
+    pages = list(result.get("pages") or [])
+    if not any(e.get("type") == "Title" for p in pages for e in p.get("elements") or [] if isinstance(e, Mapping)):
+        writer.section = "section"
     if fields is not None:
         writer.key_information(fields)
         writer.out += ["\\clearpage", ""]
-    pages = list(result.get("pages") or [])
     for n, page in enumerate(pages):
         if n:
             writer.out += ["\\clearpage", ""]
@@ -656,8 +830,49 @@ def _comment(text: str) -> str:
     return "".join(c if " " <= c <= "~" and c != "^" else "?" for c in " ".join(text.split()))
 
 
+def _image_files(result: Mapping[str, Any], crops: Mapping[str, bytes]) -> tuple[dict, list[tuple[str, bytes]]]:
+    """(page_number, index) -> file name in images/, and the files to write. PNG and JPEG crops are
+    kept as they are; other readable formats are converted to PNG (pdflatex reads PNG, JPEG, PDF)."""
+    from .common import load_crop
+    from .images import detect_crop, picture_refs
+
+    names: dict[tuple[Any, int], str] = {}
+    files: list[tuple[str, bytes]] = []
+    for ref in picture_refs(result):
+        url = ref.element.get("image_url")
+        if not isinstance(url, str) or not url:
+            continue
+        crop = detect_crop(crops.get(url))
+        if crop is None:
+            continue
+        if crop.ext in ("png", "jpg"):
+            data, ext = crop.data, crop.ext
+        else:
+            converted = load_crop(crops, url)
+            if converted is None:
+                continue
+            data, ext = converted.png, "png"
+        name = f"{ref.stem}.{ext}"
+        names[(ref.page_number, ref.index)] = name
+        files.append((f"images/{name}", data))
+    return names, files
+
+
 def write_tex(
     job: Mapping[str, Any], result: Mapping[str, Any], name: str, out, language: str = "en",
-    fields: Mapping[str, Any] | None = None,
-) -> None:
-    out.write(to_latex(job, result, name, language, fields).encode("utf-8"))
+    fields: Mapping[str, Any] | None = None, crops: Mapping[str, bytes] | None = None,
+) -> bool:
+    """Writes the .tex, or (document with pictures) a ZIP of ``main.tex`` and ``images/``. Returns
+    True when it wrote a ZIP."""
+    if not has_pictures(result):
+        out.write(to_latex(job, result, name, language, fields).encode("utf-8"))
+        return False
+    import zipfile
+
+    names, files = _image_files(result, crops or {})
+    source = to_latex(job, result, name, language, fields, names)
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("main.tex", source.encode("utf-8"))
+        for path, data in files:
+            archive.writestr(path, data, compress_type=zipfile.ZIP_STORED)
+    return True

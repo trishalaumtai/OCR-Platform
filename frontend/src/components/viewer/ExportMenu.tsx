@@ -12,7 +12,14 @@ import { useOcrSession } from '../../context/ocrSessionContext'
 import { downloadExport } from '../../services/api'
 import type { ExportFormat, ProcessDocumentResponse } from '../../types/ocr'
 import type { ElementEdits } from '../../utils/edits'
+import { countHint, exportCounts, type ExportCounts } from '../../utils/exportCounts'
 import { exportErrorText, exportOptions, type ExportOption } from '../../utils/exportOptions'
+import {
+  EXPORT_STYLES,
+  getExportStyle,
+  setExportStyle,
+  type ExportStyle,
+} from '../../utils/exportStyle'
 import { SECONDARY_BUTTON } from '../common/buttonStyles'
 
 interface ExportMenuProps {
@@ -42,6 +49,12 @@ export function ExportMenu({ response, edits, goalFormats }: ExportMenuProps) {
   const triggerRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
   const editCount = Object.keys(edits).length
+  const counts = useMemo(() => exportCounts(response.result), [response.result])
+  const [style, setStyle] = useState<ExportStyle>(getExportStyle)
+  function chooseStyle(next: ExportStyle) {
+    setStyle(next)
+    setExportStyle(next)
+  }
 
   const options = useMemo(
     () => exportOptions(response.exports, goalFormats),
@@ -82,7 +95,11 @@ export function ExportMenu({ response, edits, goalFormats }: ExportMenuProps) {
     if (open) menuItems()[0]?.focus()
   }, [open])
   function menuItems() {
-    return [...(menuRef.current?.querySelectorAll<HTMLButtonElement>('[role=menuitem]') ?? [])]
+    return [
+      ...(menuRef.current?.querySelectorAll<HTMLButtonElement>(
+        '[role=menuitem], [role=menuitemradio]',
+      ) ?? []),
+    ]
   }
   function onMenuKeyDown(event: ReactKeyboardEvent) {
     const items = menuItems()
@@ -180,7 +197,7 @@ export function ExportMenu({ response, edits, goalFormats }: ExportMenuProps) {
             {editCount > 0 ? t('export.includes', { count: editCount }) : t('export.asShown')}
           </p>
           {mainOptions.map((option) => (
-            <FormatItem key={option.format} option={option} onChoose={exportAs} />
+            <FormatItem key={option.format} option={option} counts={counts} onChoose={exportAs} />
           ))}
           {moreOptions.length > 0 && (
             <>
@@ -213,12 +230,44 @@ export function ExportMenu({ response, edits, goalFormats }: ExportMenuProps) {
               {moreOpen && (
                 <div role="group" id={moreId} aria-label={t('export.more.label')}>
                   {moreOptions.map((option) => (
-                    <FormatItem key={option.format} option={option} onChoose={exportAs} indented />
+                    <FormatItem
+                      key={option.format}
+                      option={option}
+                      counts={counts}
+                      onChoose={exportAs}
+                      indented
+                    />
                   ))}
                 </div>
               )}
             </>
           )}
+          <div role="separator" className="mx-4 my-1 border-t border-stone-100" />
+          <div role="group" aria-label={t('export.style.label')} data-testid="export-style">
+            <p className="px-4 pt-1 text-xs font-semibold text-stone-600">
+              {t('export.style.label')}
+            </p>
+            <div className="flex gap-1 px-3 pt-1 pb-2">
+              {EXPORT_STYLES.map((option) => (
+                <button
+                  key={option}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={style === option}
+                  tabIndex={-1}
+                  title={t(`export.style.${option}Hint`)}
+                  onClick={() => chooseStyle(option)}
+                  className={`focus-visible:outline-brand-500 flex-1 rounded-lg border px-2 py-1 text-xs font-semibold outline-none focus-visible:outline-2 ${
+                    style === option
+                      ? 'border-brand-400 bg-brand-100 text-brand-900'
+                      : 'border-stone-200 text-stone-600 hover:bg-stone-50'
+                  }`}
+                >
+                  {t(`export.style.${option}`)}
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
       )}
     </div>
@@ -228,14 +277,18 @@ export function ExportMenu({ response, edits, goalFormats }: ExportMenuProps) {
 /** One format of the menu: its name, "Recommended", and its hint or why it is not available. */
 function FormatItem({
   option: { format, unavailable, recommended },
+  counts,
   onChoose,
   indented = false,
 }: {
   option: ExportOption
+  counts: ExportCounts
   onChoose: (format: ExportFormat) => Promise<void>
   indented?: boolean
 }) {
   const { t } = useTranslation()
+  // What the file will hold ("5 tables, one sheet each"), counted from the document itself.
+  const counted = unavailable === null ? countHint(format, counts) : null
   return (
     <button
       type="button"
@@ -255,7 +308,7 @@ function FormatItem({
         )}
       </span>
       <span className="text-xs text-stone-500">
-        {t(unavailable ?? `export.formats.${format}.hint`)}
+        {counted ? t(counted[0], counted[1]) : t(unavailable ?? `export.formats.${format}.hint`)}
       </span>
     </button>
   )

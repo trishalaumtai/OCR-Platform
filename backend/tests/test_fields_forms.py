@@ -489,9 +489,11 @@ def test_csv_zip(language, form_header, box_header, yes, no):
     data, info = export(job, "csv", language)
     assert info.filename == export_filename(job, "csv") == "borang-ocr-key-information.zip"
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
-        assert archive.namelist() == ["key-information.csv", "form-fields.csv", "checkboxes.csv"]
-        forms = read_csv(archive.read("form-fields.csv"))
-        boxes_csv = read_csv(archive.read("checkboxes.csv"))
+        # Members carry the document name (no table in this form, so no table CSVs).
+        assert archive.namelist() == ["borang-ocr-key-information.csv", "borang-ocr-form-fields.csv",
+                                      "borang-ocr-checkboxes.csv"]
+        forms = read_csv(archive.read("borang-ocr-form-fields.csv"))
+        boxes_csv = read_csv(archive.read("borang-ocr-checkboxes.csv"))
     assert forms[0] == form_header and forms[1] == ["Name", "Ali bin Contoh", "1", "Name: Ali bin Contoh"]
     assert boxes_csv[0] == box_header
     assert boxes_csv[1] == ["Gender", "Male", yes, "1", yes]  # corrected to ticked
@@ -511,7 +513,7 @@ def test_xlsx_sheets():
     from openpyxl import load_workbook
 
     wb = load_workbook(io.BytesIO(export(forms_job(), "xlsx")[0]))
-    assert wb.sheetnames == ["Summary", "Key information", "Form fields", "Checkboxes"]
+    assert wb.sheetnames == ["Contents", "Key information", "Form fields", "Checkboxes"]
     assert [c.value for c in wb["Form fields"][1]] == ["Label", "Value", "Page", "Evidence"]
     rows = [[c.value for c in r] for r in wb["Checkboxes"].iter_rows()]
     assert rows[0] == ["Group", "Label", "Ticked", "Page", "Corrected"]
@@ -519,7 +521,7 @@ def test_xlsx_sheets():
     assert rows[3][1] == "=1+1 agree" and wb["Checkboxes"]["B4"].data_type == "s"
     assert "A tick the OCR could not read may be missing." in rows[-1][0]
     malay = load_workbook(io.BytesIO(export(forms_job(), "xlsx", "ms")[0]))
-    assert malay.sheetnames == ["Ringkasan", "Maklumat penting", "Medan borang", "Kotak semak"]
+    assert malay.sheetnames == ["Kandungan", "Maklumat penting", "Medan borang", "Kotak semak"]
     assert [c.value for c in malay["Kotak semak"][2]][2] == "Ya"
 
 

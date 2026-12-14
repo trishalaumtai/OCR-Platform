@@ -1,0 +1,21 @@
+Algebra Revision Notes
+
+Quadratic equations
+
+The roots of a x squared plus b x plus c are given by the quadratic formula:
+
+x = (−b ± √(b² − 4ac)) / (2a)
+
+Integration
+
+∫₀¹ x² dx = 1 / 3
+
+Matrices
+
+A two by two matrix is written as:
+
+A = \begin{pmatrix}1 & 2 3 & 4\end{pmatrix}
+
+Euler's identity links five constants:
+
+e^(iπ) + 1 = 0

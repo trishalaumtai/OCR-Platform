@@ -422,6 +422,8 @@ class ExportCreateRequest(BaseModel):
     batch_id: Annotated[str, _ID] | None = None
     # Language of the labels the files contain ("Page 1 of 3", "Table 1"...): the interface's.
     language: Literal["en", "ms"] = "en"
+    # Presentation preset for docx, xlsx and html files (services/exports/style.py).
+    style: Literal["professional", "minimal", "original"] = "professional"
 
 
 class ExportJob(BaseModel):

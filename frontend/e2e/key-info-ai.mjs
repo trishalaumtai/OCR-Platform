@@ -165,10 +165,17 @@ if (xlsx) {
   )
 } else check('export xlsx: downloaded', false)
 const csv = await exportAs('CSV')
+// This invoice has a table too: one ZIP with the key information and the table as CSV files.
+const csvFiles = csv?.name.endsWith('.zip')
+  ? Object.keys(unzipSync(new Uint8Array(csv.content)))
+  : []
 check(
-  'export csv: key information (with line items: a ZIP)',
-  Boolean(csv) && /-ocr-key-information\.(csv|zip)$/.test(csv.name),
-  csv?.name,
+  'export csv: key information and the table, as a ZIP',
+  Boolean(csv) &&
+    csv.name.endsWith('-ocr-key-information-and-tables.zip') &&
+    csvFiles.some((f) => f.endsWith('-key-information.csv')) &&
+    csvFiles.some((f) => /-table-1(-[a-z0-9-]+)?\.csv$/.test(f)),
+  `${csv?.name}: ${csvFiles.join(', ')}`,
 )
 
 // ── AI fills missing fields (only after consent) ────────────────────────────

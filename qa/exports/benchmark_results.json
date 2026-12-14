@@ -1,0 +1,1131 @@
+{
+  "generated_at": "2026-12-14T09:25:21+00:00",
+  "measured": true,
+  "note": "Wall-clock measurements of this script on the machine described; synthetic fixtures only. peak_python_alloc_mb is Python allocations seen by tracemalloc (not whole-process memory). Batch ZIP timings exclude the database and the OCR service (a stand-in store serves the jobs). Searchable PDF uses synthetic scans (one 150-dpi A4 image page per page), not real scans.",
+  "machine": {
+    "python": "3.13.17",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "processor": "Intel64 Family 6 Model 186 Stepping 2, GenuineIntel",
+    "cpu_count": 12
+  },
+  "benchmarks": {
+    "per_document": {
+      "T01": {
+        "description": "short letter (1 page)",
+        "formats": {
+          "docx": {
+            "runs": 5,
+            "median_ms": 24.7,
+            "min_ms": 24.5,
+            "max_ms": 26.1,
+            "output_bytes": 37911,
+            "peak_python_alloc_mb": 2.27
+          },
+          "pdf": {
+            "runs": 5,
+            "median_ms": 2.4,
+            "min_ms": 2.3,
+            "max_ms": 14.7,
+            "output_bytes": 76249,
+            "peak_python_alloc_mb": 0.61
+          },
+          "xlsx": {
+            "skipped": "no_tables"
+          },
+          "txt": {
+            "runs": 5,
+            "median_ms": 0.1,
+            "min_ms": 0.1,
+            "max_ms": 0.1,
+            "output_bytes": 422,
+            "peak_python_alloc_mb": 0.0
+          },
+          "md": {
+            "runs": 5,
+            "median_ms": 0.1,
+            "min_ms": 0.1,
+            "max_ms": 0.1,
+            "output_bytes": 424,
+            "peak_python_alloc_mb": 0.0
+          },
+          "csv": {
+            "skipped": "table_not_found"
+          },
+          "json": {
+            "runs": 5,
+            "median_ms": 0.2,
+            "min_ms": 0.2,
+            "max_ms": 0.2,
+            "output_bytes": 6243,
+            "peak_python_alloc_mb": 0.02
+          },
+          "html": {
+            "runs": 5,
+            "median_ms": 0.1,
+            "min_ms": 0.1,
+            "max_ms": 0.1,
+            "output_bytes": 7431,
+            "peak_python_alloc_mb": 0.02
+          },
+          "tex": {
+            "runs": 5,
+            "median_ms": 0.2,
+            "min_ms": 0.2,
+            "max_ms": 0.2,
+            "output_bytes": 1045,
+            "peak_python_alloc_mb": 0.01
+          },
+          "images": {
+            "skipped": "no_images"
+          }
+        }
+      },
+      "T04": {
+        "description": "300-row table over 3 pages",
+        "formats": {
+          "docx": {
+            "runs": 5,
+            "median_ms": 209.7,
+            "min_ms": 203.3,
+            "max_ms": 235.6,
+            "output_bytes": 46520,
+            "peak_python_alloc_mb": 2.27
+          },
+          "pdf": {
+            "runs": 5,
+            "median_ms": 42.0,
+            "min_ms": 41.6,
+            "max_ms": 43.1,
+            "output_bytes": 232104,
+            "peak_python_alloc_mb": 1.03
+          },
+          "xlsx": {
+            "runs": 5,
+            "median_ms": 59.3,
+            "min_ms": 56.8,
+            "max_ms": 64.4,
+            "output_bytes": 16448,
+            "peak_python_alloc_mb": 1.0
+          },
+          "txt": {
+            "runs": 5,
+            "median_ms": 11.9,
+            "min_ms": 11.8,
+            "max_ms": 12.0,
+            "output_bytes": 19915,
+            "peak_python_alloc_mb": 0.12
+          },
+          "md": {
+            "runs": 5,
+            "median_ms": 13.1,
+            "min_ms": 12.8,
+            "max_ms": 13.1,
+            "output_bytes": 23617,
+            "peak_python_alloc_mb": 0.12
+          },
+          "csv": {
+            "runs": 5,
+            "median_ms": 11.9,
+            "min_ms": 11.9,
+            "max_ms": 12.0,
+            "output_bytes": 6725,
+            "peak_python_alloc_mb": 0.18
+          },
+          "json": {
+            "runs": 5,
+            "median_ms": 12.3,
+            "min_ms": 12.1,
+            "max_ms": 13.0,
+            "output_bytes": 116145,
+            "peak_python_alloc_mb": 0.34
+          },
+          "html": {
+            "runs": 5,
+            "median_ms": 13.2,
+            "min_ms": 13.1,
+            "max_ms": 13.3,
+            "output_bytes": 50489,
+            "peak_python_alloc_mb": 0.15
+          },
+          "tex": {
+            "runs": 5,
+            "median_ms": 15.4,
+            "min_ms": 15.3,
+            "max_ms": 15.5,
+            "output_bytes": 25731,
+            "peak_python_alloc_mb": 0.13
+          },
+          "images": {
+            "skipped": "no_images"
+          }
+        }
+      },
+      "T22": {
+        "description": "50 pages of text with 10 tables",
+        "formats": {
+          "docx": {
+            "runs": 5,
+            "median_ms": 76.5,
+            "min_ms": 74.8,
+            "max_ms": 78.4,
+            "output_bytes": 39894,
+            "peak_python_alloc_mb": 2.42
+          },
+          "pdf": {
+            "runs": 5,
+            "median_ms": 83.8,
+            "min_ms": 82.6,
+            "max_ms": 120.8,
+            "output_bytes": 3707177,
+            "peak_python_alloc_mb": 14.95
+          },
+          "xlsx": {
+            "runs": 5,
+            "median_ms": 40.6,
+            "min_ms": 39.3,
+            "max_ms": 49.2,
+            "output_bytes": 13253,
+            "peak_python_alloc_mb": 0.74
+          },
+          "txt": {
+            "runs": 5,
+            "median_ms": 3.1,
+            "min_ms": 3.0,
+            "max_ms": 3.2,
+            "output_bytes": 64612,
+            "peak_python_alloc_mb": 0.35
+          },
+          "md": {
+            "runs": 5,
+            "median_ms": 6.3,
+            "min_ms": 6.2,
+            "max_ms": 6.4,
+            "output_bytes": 64158,
+            "peak_python_alloc_mb": 0.35
+          },
+          "csv": {
+            "runs": 5,
+            "median_ms": 2.4,
+            "min_ms": 2.3,
+            "max_ms": 2.4,
+            "output_bytes": 44,
+            "peak_python_alloc_mb": 0.22
+          },
+          "json": {
+            "runs": 5,
+            "median_ms": 8.8,
+            "min_ms": 8.6,
+            "max_ms": 9.2,
+            "output_bytes": 320444,
+            "peak_python_alloc_mb": 1.03
+          },
+          "html": {
+            "runs": 5,
+            "median_ms": 4.2,
+            "min_ms": 4.2,
+            "max_ms": 4.5,
+            "output_bytes": 88444,
+            "peak_python_alloc_mb": 0.42
+          },
+          "tex": {
+            "runs": 5,
+            "median_ms": 13.4,
+            "min_ms": 13.3,
+            "max_ms": 13.6,
+            "output_bytes": 67080,
+            "peak_python_alloc_mb": 0.45
+          },
+          "images": {
+            "skipped": "no_images"
+          }
+        }
+      },
+      "T23": {
+        "description": "8 pictures (two 2400x1600)",
+        "formats": {
+          "docx": {
+            "runs": 5,
+            "median_ms": 173.8,
+            "min_ms": 172.1,
+            "max_ms": 175.2,
+            "output_bytes": 122494,
+            "peak_python_alloc_mb": 2.27
+          },
+          "pdf": {
+            "runs": 5,
+            "median_ms": 3.0,
+            "min_ms": 2.7,
+            "max_ms": 3.1,
+            "output_bytes": 150098,
+            "peak_python_alloc_mb": 0.78
+          },
+          "xlsx": {
+            "skipped": "no_tables"
+          },
+          "txt": {
+            "runs": 5,
+            "median_ms": 0.1,
+            "min_ms": 0.1,
+            "max_ms": 0.1,
+            "output_bytes": 252,
+            "peak_python_alloc_mb": 0.01
+          },
+          "md": {
+            "runs": 5,
+            "median_ms": 16.5,
+            "min_ms": 16.1,
+            "max_ms": 17.7,
+            "output_bytes": 81268,
+            "peak_python_alloc_mb": 0.3
+          },
+          "csv": {
+            "skipped": "table_not_found"
+          },
+          "json": {
+            "runs": 5,
+            "median_ms": 0.4,
+            "min_ms": 0.4,
+            "max_ms": 0.4,
+            "output_bytes": 11328,
+            "peak_python_alloc_mb": 0.03
+          },
+          "html": {
+            "runs": 5,
+            "median_ms": 0.6,
+            "min_ms": 0.6,
+            "max_ms": 0.7,
+            "output_bytes": 115868,
+            "peak_python_alloc_mb": 0.33
+          },
+          "tex": {
+            "runs": 5,
+            "median_ms": 0.8,
+            "min_ms": 0.8,
+            "max_ms": 0.9,
+            "output_bytes": 81617,
+            "peak_python_alloc_mb": 0.3
+          },
+          "images": {
+            "runs": 5,
+            "median_ms": 0.7,
+            "min_ms": 0.7,
+            "max_ms": 0.8,
+            "output_bytes": 82396,
+            "peak_python_alloc_mb": 0.39
+          }
+        }
+      }
+    },
+    "batch_zip_20_documents": {
+      "docx": {
+        "documents": 20,
+        "status": "done",
+        "seconds": 1.95,
+        "zip_bytes": 901483,
+        "entries": 21
+      },
+      "xlsx": {
+        "documents": 20,
+        "status": "done",
+        "seconds": 0.58,
+        "zip_bytes": 82684,
+        "entries": 11
+      },
+      "csv": {
+        "documents": 20,
+        "status": "done",
+        "seconds": 0.28,
+        "zip_bytes": 16994,
+        "entries": 23
+      },
+      "md": {
+        "documents": 20,
+        "status": "done",
+        "seconds": 0.35,
+        "zip_bytes": 116100,
+        "entries": 37
+      },
+      "html": {
+        "documents": 20,
+        "status": "done",
+        "seconds": 0.91,
+        "zip_bytes": 171980,
+        "entries": 21
+      },
+      "images": {
+        "documents": 20,
+        "status": "done",
+        "seconds": 0.15,
+        "zip_bytes": 100416,
+        "entries": 21
+      }
+    }
+  },
+  "samples": [
+    {
+      "fixture": "T01",
+      "format": "docx",
+      "file": "samples/T01/T01.docx",
+      "bytes": 37912
+    },
+    {
+      "fixture": "T01",
+      "format": "pdf",
+      "file": "samples/T01/T01.pdf",
+      "bytes": 76249
+    },
+    {
+      "fixture": "T01",
+      "format": "xlsx",
+      "skipped": "no_tables"
+    },
+    {
+      "fixture": "T01",
+      "format": "txt",
+      "file": "samples/T01/T01.txt",
+      "bytes": 422
+    },
+    {
+      "fixture": "T01",
+      "format": "md",
+      "file": "samples/T01/T01.md",
+      "bytes": 424
+    },
+    {
+      "fixture": "T01",
+      "format": "csv",
+      "skipped": "table_not_found"
+    },
+    {
+      "fixture": "T01",
+      "format": "json",
+      "file": "samples/T01/T01.json",
+      "bytes": 6243
+    },
+    {
+      "fixture": "T01",
+      "format": "html",
+      "file": "samples/T01/T01.html",
+      "bytes": 7431
+    },
+    {
+      "fixture": "T01",
+      "format": "tex",
+      "file": "samples/T01/T01.tex",
+      "bytes": 1045
+    },
+    {
+      "fixture": "T01",
+      "format": "images",
+      "skipped": "no_images"
+    },
+    {
+      "fixture": "T02",
+      "format": "docx",
+      "file": "samples/T02/T02.docx",
+      "bytes": 37932
+    },
+    {
+      "fixture": "T02",
+      "format": "pdf",
+      "file": "samples/T02/T02.pdf",
+      "bytes": 297665
+    },
+    {
+      "fixture": "T02",
+      "format": "xlsx",
+      "skipped": "no_tables"
+    },
+    {
+      "fixture": "T02",
+      "format": "txt",
+      "file": "samples/T02/T02.txt",
+      "bytes": 1609
+    },
+    {
+      "fixture": "T02",
+      "format": "md",
+      "file": "samples/T02/T02.md",
+      "bytes": 1575
+    },
+    {
+      "fixture": "T02",
+      "format": "csv",
+      "skipped": "table_not_found"
+    },
+    {
+      "fixture": "T02",
+      "format": "json",
+      "file": "samples/T02/T02.json",
+      "bytes": 15992
+    },
+    {
+      "fixture": "T02",
+      "format": "html",
+      "file": "samples/T02/T02.html",
+      "bytes": 9948
+    },
+    {
+      "fixture": "T02",
+      "format": "tex",
+      "file": "samples/T02/T02.tex",
+      "bytes": 2449
+    },
+    {
+      "fixture": "T02",
+      "format": "images",
+      "skipped": "no_images"
+    },
+    {
+      "fixture": "T03",
+      "format": "docx",
+      "file": "samples/T03/T03.docx",
+      "bytes": 38518
+    },
+    {
+      "fixture": "T03",
+      "format": "pdf",
+      "file": "samples/T03/T03.pdf",
+      "bytes": 76347
+    },
+    {
+      "fixture": "T03",
+      "format": "xlsx",
+      "file": "samples/T03/T03.xlsx",
+      "bytes": 5950
+    },
+    {
+      "fixture": "T03",
+      "format": "txt",
+      "file": "samples/T03/T03.txt",
+      "bytes": 502
+    },
+    {
+      "fixture": "T03",
+      "format": "md",
+      "file": "samples/T03/T03.md",
+      "bytes": 614
+    },
+    {
+      "fixture": "T03",
+      "format": "csv",
+      "file": "samples/T03/T03.csv",
+      "bytes": 436
+    },
+    {
+      "fixture": "T03",
+      "format": "json",
+      "file": "samples/T03/T03.json",
+      "bytes": 6979
+    },
+    {
+      "fixture": "T03",
+      "format": "html",
+      "file": "samples/T03/T03.html",
+      "bytes": 8328
+    },
+    {
+      "fixture": "T03",
+      "format": "tex",
+      "file": "samples/T03/T03.tex",
+      "bytes": 1375
+    },
+    {
+      "fixture": "T03",
+      "format": "images",
+      "skipped": "no_images"
+    },
+    {
+      "fixture": "T05",
+      "format": "docx",
+      "file": "samples/T05/T05.docx",
+      "bytes": 38321
+    },
+    {
+      "fixture": "T05",
+      "format": "pdf",
+      "file": "samples/T05/T05.pdf",
+      "bytes": 75873
+    },
+    {
+      "fixture": "T05",
+      "format": "xlsx",
+      "file": "samples/T05/T05.xlsx",
+      "bytes": 5872
+    },
+    {
+      "fixture": "T05",
+      "format": "txt",
+      "file": "samples/T05/T05.txt",
+      "bytes": 185
+    },
+    {
+      "fixture": "T05",
+      "format": "md",
+      "file": "samples/T05/T05.md",
+      "bytes": 491
+    },
+    {
+      "fixture": "T05",
+      "format": "csv",
+      "file": "samples/T05/T05.csv",
+      "bytes": 187
+    },
+    {
+      "fixture": "T05",
+      "format": "json",
+      "file": "samples/T05/T05.json",
+      "bytes": 5539
+    },
+    {
+      "fixture": "T05",
+      "format": "html",
+      "file": "samples/T05/T05.html",
+      "bytes": 7864
+    },
+    {
+      "fixture": "T05",
+      "format": "tex",
+      "file": "samples/T05/T05.tex",
+      "bytes": 1120
+    },
+    {
+      "fixture": "T05",
+      "format": "images",
+      "skipped": "no_images"
+    },
+    {
+      "fixture": "T07",
+      "format": "docx",
+      "file": "samples/T07/T07.docx",
+      "bytes": 38495
+    },
+    {
+      "fixture": "T07",
+      "format": "pdf",
+      "file": "samples/T07/T07.pdf",
+      "bytes": 76129
+    },
+    {
+      "fixture": "T07",
+      "format": "xlsx",
+      "file": "samples/T07/T07.xlsx",
+      "bytes": 5964
+    },
+    {
+      "fixture": "T07",
+      "format": "txt",
+      "file": "samples/T07/T07.txt",
+      "bytes": 380
+    },
+    {
+      "fixture": "T07",
+      "format": "md",
+      "file": "samples/T07/T07.md",
+      "bytes": 528
+    },
+    {
+      "fixture": "T07",
+      "format": "csv",
+      "file": "samples/T07/T07.csv",
+      "bytes": 372
+    },
+    {
+      "fixture": "T07",
+      "format": "json",
+      "file": "samples/T07/T07.json",
+      "bytes": 5749
+    },
+    {
+      "fixture": "T07",
+      "format": "html",
+      "file": "samples/T07/T07.html",
+      "bytes": 8312
+    },
+    {
+      "fixture": "T07",
+      "format": "tex",
+      "file": "samples/T07/T07.tex",
+      "bytes": 1275
+    },
+    {
+      "fixture": "T07",
+      "format": "images",
+      "skipped": "no_images"
+    },
+    {
+      "fixture": "T08",
+      "format": "docx",
+      "file": "samples/T08/T08.docx",
+      "bytes": 38388
+    },
+    {
+      "fixture": "T08",
+      "format": "pdf",
+      "file": "samples/T08/T08.pdf",
+      "bytes": 76318
+    },
+    {
+      "fixture": "T08",
+      "format": "xlsx",
+      "skipped": "no_tables"
+    },
+    {
+      "fixture": "T08",
+      "format": "txt",
+      "file": "samples/T08/T08.txt",
+      "bytes": 347
+    },
+    {
+      "fixture": "T08",
+      "format": "md",
+      "file": "samples/T08/T08.md",
+      "bytes": 371
+    },
+    {
+      "fixture": "T08",
+      "format": "csv",
+      "skipped": "table_not_found"
+    },
+    {
+      "fixture": "T08",
+      "format": "json",
+      "file": "samples/T08/T08.json",
+      "bytes": 8726
+    },
+    {
+      "fixture": "T08",
+      "format": "html",
+      "file": "samples/T08/T08.html",
+      "bytes": 9397
+    },
+    {
+      "fixture": "T08",
+      "format": "tex",
+      "file": "samples/T08/T08.tex",
+      "bytes": 1021
+    },
+    {
+      "fixture": "T08",
+      "format": "images",
+      "skipped": "no_images"
+    },
+    {
+      "fixture": "T09",
+      "format": "docx",
+      "file": "samples/T09/T09.docx",
+      "bytes": 40147
+    },
+    {
+      "fixture": "T09",
+      "format": "pdf",
+      "file": "samples/T09/T09.pdf",
+      "bytes": 76047
+    },
+    {
+      "fixture": "T09",
+      "format": "xlsx",
+      "skipped": "no_tables"
+    },
+    {
+      "fixture": "T09",
+      "format": "txt",
+      "file": "samples/T09/T09.txt",
+      "bytes": 297
+    },
+    {
+      "fixture": "T09",
+      "format": "md",
+      "file": "samples/T09/T09-md.zip",
+      "bytes": 2670
+    },
+    {
+      "fixture": "T09",
+      "format": "csv",
+      "skipped": "table_not_found"
+    },
+    {
+      "fixture": "T09",
+      "format": "json",
+      "file": "samples/T09/T09.json",
+      "bytes": 7627
+    },
+    {
+      "fixture": "T09",
+      "format": "html",
+      "file": "samples/T09/T09.html",
+      "bytes": 10796
+    },
+    {
+      "fixture": "T09",
+      "format": "tex",
+      "file": "samples/T09/T09-tex.zip",
+      "bytes": 3004
+    },
+    {
+      "fixture": "T09",
+      "format": "images",
+      "file": "samples/T09/T09.zip",
+      "bytes": 3028
+    },
+    {
+      "fixture": "T13",
+      "format": "docx",
+      "file": "samples/T13/T13.docx",
+      "bytes": 39124
+    },
+    {
+      "fixture": "T13",
+      "format": "pdf",
+      "file": "samples/T13/T13.pdf",
+      "bytes": 76181
+    },
+    {
+      "fixture": "T13",
+      "format": "xlsx",
+      "file": "samples/T13/T13.xlsx",
+      "bytes": 8693
+    },
+    {
+      "fixture": "T13",
+      "format": "txt",
+      "file": "samples/T13/T13.txt",
+      "bytes": 305
+    },
+    {
+      "fixture": "T13",
+      "format": "md",
+      "file": "samples/T13/T13.md",
+      "bytes": 1530
+    },
+    {
+      "fixture": "T13",
+      "format": "csv",
+      "file": "samples/T13/T13.csv",
+      "bytes": 124
+    },
+    {
+      "fixture": "T13",
+      "format": "json",
+      "file": "samples/T13/T13.json",
+      "bytes": 15510
+    },
+    {
+      "fixture": "T13",
+      "format": "html",
+      "file": "samples/T13/T13.html",
+      "bytes": 11060
+    },
+    {
+      "fixture": "T13",
+      "format": "tex",
+      "file": "samples/T13/T13.tex",
+      "bytes": 1928
+    },
+    {
+      "fixture": "T13",
+      "format": "images",
+      "skipped": "no_images"
+    },
+    {
+      "fixture": "T15",
+      "format": "docx",
+      "file": "samples/T15/T15.docx",
+      "bytes": 37878
+    },
+    {
+      "fixture": "T15",
+      "format": "pdf",
+      "file": "samples/T15/T15.pdf",
+      "bytes": 76184
+    },
+    {
+      "fixture": "T15",
+      "format": "xlsx",
+      "skipped": "no_tables"
+    },
+    {
+      "fixture": "T15",
+      "format": "txt",
+      "file": "samples/T15/T15.txt",
+      "bytes": 351
+    },
+    {
+      "fixture": "T15",
+      "format": "md",
+      "file": "samples/T15/T15.md",
+      "bytes": 359
+    },
+    {
+      "fixture": "T15",
+      "format": "csv",
+      "skipped": "table_not_found"
+    },
+    {
+      "fixture": "T15",
+      "format": "json",
+      "file": "samples/T15/T15.json",
+      "bytes": 6105
+    },
+    {
+      "fixture": "T15",
+      "format": "html",
+      "file": "samples/T15/T15.html",
+      "bytes": 7639
+    },
+    {
+      "fixture": "T15",
+      "format": "tex",
+      "file": "samples/T15/T15.tex",
+      "bytes": 992
+    },
+    {
+      "fixture": "T15",
+      "format": "images",
+      "skipped": "no_images"
+    },
+    {
+      "fixture": "T23",
+      "format": "docx",
+      "file": "samples/T23/T23.docx",
+      "bytes": 122493
+    },
+    {
+      "fixture": "T23",
+      "format": "pdf",
+      "file": "samples/T23/T23.pdf",
+      "bytes": 150098
+    },
+    {
+      "fixture": "T23",
+      "format": "xlsx",
+      "skipped": "no_tables"
+    },
+    {
+      "fixture": "T23",
+      "format": "txt",
+      "file": "samples/T23/T23.txt",
+      "bytes": 252
+    },
+    {
+      "fixture": "T23",
+      "format": "md",
+      "file": "samples/T23/T23-md.zip",
+      "bytes": 81268
+    },
+    {
+      "fixture": "T23",
+      "format": "csv",
+      "skipped": "table_not_found"
+    },
+    {
+      "fixture": "T23",
+      "format": "json",
+      "file": "samples/T23/T23.json",
+      "bytes": 11328
+    },
+    {
+      "fixture": "T23",
+      "format": "html",
+      "file": "samples/T23/T23.html",
+      "bytes": 115868
+    },
+    {
+      "fixture": "T23",
+      "format": "tex",
+      "file": "samples/T23/T23-tex.zip",
+      "bytes": 81617
+    },
+    {
+      "fixture": "T23",
+      "format": "images",
+      "file": "samples/T23/T23.zip",
+      "bytes": 82396
+    },
+    {
+      "fixture": "T24",
+      "format": "docx",
+      "file": "samples/T24/T24.docx",
+      "bytes": 38543
+    },
+    {
+      "fixture": "T24",
+      "format": "pdf",
+      "file": "samples/T24/T24.pdf",
+      "bytes": 76488
+    },
+    {
+      "fixture": "T24",
+      "format": "xlsx",
+      "file": "samples/T24/T24.xlsx",
+      "bytes": 5643
+    },
+    {
+      "fixture": "T24",
+      "format": "txt",
+      "file": "samples/T24/T24.txt",
+      "bytes": 475
+    },
+    {
+      "fixture": "T24",
+      "format": "md",
+      "file": "samples/T24/T24.md",
+      "bytes": 580
+    },
+    {
+      "fixture": "T24",
+      "format": "csv",
+      "file": "samples/T24/T24.csv",
+      "bytes": 156
+    },
+    {
+      "fixture": "T24",
+      "format": "json",
+      "file": "samples/T24/T24.json",
+      "bytes": 7245
+    },
+    {
+      "fixture": "T24",
+      "format": "html",
+      "file": "samples/T24/T24.html",
+      "bytes": 8267
+    },
+    {
+      "fixture": "T24",
+      "format": "tex",
+      "file": "samples/T24/T24.tex",
+      "bytes": 1775
+    },
+    {
+      "fixture": "T24",
+      "format": "images",
+      "skipped": "no_images"
+    },
+    {
+      "fixture": "T03",
+      "format": "docx",
+      "style": "professional",
+      "file": "samples/presets/T03-professional.docx",
+      "bytes": 38520
+    },
+    {
+      "fixture": "T03",
+      "format": "xlsx",
+      "style": "professional",
+      "file": "samples/presets/T03-professional.xlsx",
+      "bytes": 5950
+    },
+    {
+      "fixture": "T03",
+      "format": "html",
+      "style": "professional",
+      "file": "samples/presets/T03-professional.html",
+      "bytes": 8328
+    },
+    {
+      "fixture": "T03",
+      "format": "docx",
+      "style": "minimal",
+      "file": "samples/presets/T03-minimal.docx",
+      "bytes": 38449
+    },
+    {
+      "fixture": "T03",
+      "format": "xlsx",
+      "style": "minimal",
+      "file": "samples/presets/T03-minimal.xlsx",
+      "bytes": 5876
+    },
+    {
+      "fixture": "T03",
+      "format": "html",
+      "style": "minimal",
+      "file": "samples/presets/T03-minimal.html",
+      "bytes": 8253
+    },
+    {
+      "fixture": "T03",
+      "format": "docx",
+      "style": "original",
+      "file": "samples/presets/T03-original.docx",
+      "bytes": 38449
+    },
+    {
+      "fixture": "T03",
+      "format": "xlsx",
+      "style": "original",
+      "file": "samples/presets/T03-original.xlsx",
+      "bytes": 5825
+    },
+    {
+      "fixture": "T03",
+      "format": "html",
+      "style": "original",
+      "file": "samples/presets/T03-original.html",
+      "bytes": 8253
+    },
+    {
+      "fixture": "T13",
+      "format": "docx",
+      "style": "professional",
+      "file": "samples/presets/T13-professional.docx",
+      "bytes": 39120
+    },
+    {
+      "fixture": "T13",
+      "format": "xlsx",
+      "style": "professional",
+      "file": "samples/presets/T13-professional.xlsx",
+      "bytes": 8693
+    },
+    {
+      "fixture": "T13",
+      "format": "html",
+      "style": "professional",
+      "file": "samples/presets/T13-professional.html",
+      "bytes": 11060
+    },
+    {
+      "fixture": "T13",
+      "format": "docx",
+      "style": "minimal",
+      "file": "samples/presets/T13-minimal.docx",
+      "bytes": 38990
+    },
+    {
+      "fixture": "T13",
+      "format": "xlsx",
+      "style": "minimal",
+      "file": "samples/presets/T13-minimal.xlsx",
+      "bytes": 8606
+    },
+    {
+      "fixture": "T13",
+      "format": "html",
+      "style": "minimal",
+      "file": "samples/presets/T13-minimal.html",
+      "bytes": 10985
+    },
+    {
+      "fixture": "T13",
+      "format": "docx",
+      "style": "original",
+      "file": "samples/presets/T13-original.docx",
+      "bytes": 38990
+    },
+    {
+      "fixture": "T13",
+      "format": "xlsx",
+      "style": "original",
+      "file": "samples/presets/T13-original.xlsx",
+      "bytes": 8561
+    },
+    {
+      "fixture": "T13",
+      "format": "html",
+      "style": "original",
+      "file": "samples/presets/T13-original.html",
+      "bytes": 10985
+    }
+  ]
+}

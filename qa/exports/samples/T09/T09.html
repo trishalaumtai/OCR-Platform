@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="und">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="generator" content="OCR Platform">
+<title>Chapter 3: The Water Cycle</title>
+<style>
+:root { --heading: #243B53; --accent: #0F766E; --accent-light: #E6F4F1;
+  --text: #243447; --muted: #62748A; --border: #D9E2EC;
+  --head-bg: #243B53; --head-text: #FFFFFF; --total: #243B53;
+  --warning: #FFF4CC; color-scheme: light; }
+* { box-sizing: border-box; }
+html { background: #FFFFFF; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { margin: 0; background: #FFFFFF; color: var(--text);
+  font: 15px/1.55 Aptos, Calibri, 'Segoe UI', Arial, Helvetica, sans-serif; }
+main { max-width: 860px; margin: 0 auto; padding: 32px 28px 56px; }
+h1, h2, h3 { color: var(--heading); line-height: 1.25; overflow-wrap: anywhere; }
+h1 { font-size: 1.75rem; margin: 0 0 .35em; }
+h2 { font-size: 1.3rem; margin: 1.6em 0 .5em; }
+h3 { font-size: 1.08rem; margin: 1.3em 0 .4em; }
+p { margin: 0 0 .7em; }
+ul { margin: 0 0 .8em; padding-left: 1.4em; }
+li { margin: .15em 0; }
+p, li, caption, figcaption, summary { overflow-wrap: anywhere; }
+/* Cells break between words only: "anywhere" would let a narrow screen squeeze a column to one
+   letter per line; a table wider than the screen scrolls in its .table-wrap instead. */
+td, th { overflow-wrap: break-word; min-width: 3.5em; }
+a { color: var(--accent); }
+.report-header { border-bottom: 3px solid var(--accent); padding-bottom: .8em; margin-bottom: 1.2em; }
+.eyebrow { margin: 0 0 .3em; font-size: .75rem; font-weight: 600; letter-spacing: .08em;
+  text-transform: uppercase; color: var(--accent); }
+.meta { margin: 0; color: var(--muted); font-size: .85rem; }
+.meta > span + span::before { content: " \00B7  "; }
+.document-name { overflow-wrap: anywhere; }
+.notice { background: var(--warning); border-left: 4px solid #C99A06; padding: .6em .9em; margin: 1em 0;
+  font-size: .9rem; }
+.notice h2 { font-size: .95rem; margin: 0 0 .3em; color: var(--text); }
+.notice ul { margin: 0; }
+nav.toc { border: 1px solid var(--border); border-radius: 4px; padding: .6em 1em; margin: 1em 0 1.4em;
+  font-size: .9rem; }
+nav.toc ul { margin: 0; padding-left: 1.1em; }
+nav.toc .level-1 { font-weight: 600; }
+nav.toc .level-3 { margin-left: 1em; }
+section.page { margin-top: 1.6em; }
+h2.page-heading { display: flex; align-items: center; gap: .75em; margin: 2em 0 1em; font-size: .72rem;
+  font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+h2.page-heading::after { content: ""; flex: 1; border-top: 1px solid var(--border); }
+section.page:first-of-type h2.page-heading { margin-top: .5em; }
+.page-furniture { font-size: .8rem; color: var(--muted); }
+.furniture-label { font-weight: 600; }
+.caption { font-style: italic; color: var(--muted); }
+.badge { display: inline-block; margin-right: .5em; padding: 0 .45em; border-radius: 3px; font-size: .72rem;
+  font-weight: 600; background: var(--warning); color: var(--text); vertical-align: .1em; }
+.low-confidence { border-left: 3px solid #C99A06; padding-left: .6em; }
+.table-wrap { overflow-x: auto; margin: 1em 0 1.3em; border: 1px solid var(--border); border-radius: 4px; }
+.table-wrap:focus { outline: 2px solid var(--accent); outline-offset: 2px; }
+table { border-collapse: collapse; width: 100%; font-size: .88rem; line-height: 1.4; }
+caption { caption-side: top; text-align: left; padding: .55em .75em; font-weight: 600; color: var(--heading);
+  border-bottom: 1px solid var(--border); }
+th, td { padding: .4em .7em; text-align: left; vertical-align: top; border-bottom: 1px solid var(--border); }
+thead th { background: var(--head-bg); color: var(--head-text); font-weight: 600; border-bottom: 0;
+  vertical-align: bottom; }
+thead th + th { border-left: 1px solid rgba(255,255,255,.18); }
+tbody th { font-weight: 600; }
+tbody tr:nth-child(even) > td, tbody tr:nth-child(even) > th { background: #F5F7FA; }
+tbody tr:last-child > td, tbody tr:last-child > th { border-bottom: 0; }
+.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+thead th.num { text-align: right; }
+tr.total > td, tr.total > th { font-weight: 600; border-top: 2px solid var(--total); }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: .5em 0; padding: .6em .8em;
+  border: 1px solid var(--border); border-radius: 4px; font: .82rem/1.45 Consolas, Menlo, monospace; }
+.formula { margin: 1em 0; text-align: center; }
+.formula math { font-size: 1.1rem; }
+.formula p { font-family: "Cambria Math", "STIX Two Math", serif; font-size: 1.1rem; margin: .25em 0; }
+.formula details { text-align: left; font-size: .8rem; color: var(--muted); }
+figure { margin: 1.3em 0; }
+figure img { display: block; max-width: 100%; height: auto; margin: 0 auto; border: 1px solid var(--border);
+  border-radius: 3px; }
+figcaption { margin-top: .55em; font-size: .88rem; }
+figcaption p { margin: .3em 0; }
+figcaption .caption { color: var(--text); }
+.generated { background: var(--accent-light); border-left: 3px solid var(--accent); padding: .45em .75em;
+  border-radius: 0 3px 3px 0; }
+.generated-label { font-weight: 600; color: var(--accent); }
+.unavailable { font-style: italic; color: var(--muted); border: 1px dashed var(--border); padding: .8em;
+  text-align: center; }
+section.key-information { margin: 1.5em 0; }
+.note { font-size: .85rem; color: var(--muted); }
+@media (max-width: 640px) {
+  body { font-size: 14px; }
+  main { padding: 18px 14px 36px; }
+  h1 { font-size: 1.45rem; }
+  th, td { padding: .35em .5em; }
+}
+@media print {
+  @page { size: A4; margin: 16mm 14mm 18mm; }
+  html, body { background: #FFFFFF; }
+  body { font-size: 10.5pt; }
+  main { max-width: none; padding: 0; }
+  a { color: inherit; text-decoration: none; }
+  nav.toc { break-inside: avoid; }
+  .table-wrap { overflow: visible; border: 0; }
+  table { font-size: 8.5pt; }
+  thead { display: table-header-group; }
+  tr, img, figure, .formula, .generated, .notice { break-inside: avoid; page-break-inside: avoid; }
+  h1, h2, h3, caption { break-after: avoid; page-break-after: avoid; }
+  thead th, .generated, .badge, .notice, tbody tr { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  figure img { max-height: 230mm; width: auto; }
+  details > summary { list-style: none; }
+}
+</style>
+</head>
+<body>
+<main>
+<header class="report-header">
+<p class="eyebrow" lang="en">OCR document</p>
+<h1 id="document-title">Chapter 3: The Water Cycle</h1>
+<p class="meta"><span class="document-name"><span lang="en">Text recognised from:</span> science-textbook-ch3.pdf</span><span lang="en">Pages: 1</span></p>
+</header>
+<nav class="toc" aria-label="Contents">
+<ul>
+<li class="level-2"><a href="#h-1" lang="en">Page 1 of 1</a></li>
+<li class="level-2"><a href="#h-2">3.1 Evaporation</a></li>
+<li class="level-2"><a href="#h-3">3.2 Condensation</a></li>
+</ul>
+</nav>
+<section class="page" aria-labelledby="h-1">
+<h2 id="h-1" class="page-heading" lang="en">Page 1 of 1</h2>
+<h2 id="h-2">3.1 Evaporation</h2>
+<p>Heat from the sun turns water in oceans, lakes and rivers into water vapour.</p>
+<figure>
+<img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAeAAAAEsCAIAAACUnPcNAAAIAklEQVR4nO3dPXIVRxSGYclF5FjbIIG1OMEr8Qq8A+/AkdcCCSsgRimOXS67MGDpcn9mpr9zzvPEKtHTc/q9XVcB9x8+froDIM8PqxcAwNMEGiCUQAOEEmiAUAINEEqgAUIJNEAogQYIJdAAoQQaIJRAA4QSaIBQAg0QSqABQgk0QCiBBggl0AChBBoglEADhHqxegFASQ/vX5/+gceXb49aS1v3/tNYYKsoP0esryPQwI5p/pJMX0qggX27/H9KfSZ/JAQOrfOuv7kZN2hgWUBdpU9zgwaWXW9dpU8TaGBlMTX6BIEGFrdSo58j0MD6Smr0kwQaiOhjwhrSCDRMl1PGnJWEEGgYLa2JaetZS6BhrswaZq5qCYEGCCXQMFTyRTV5bUcSaJgov4AP8Ss8gEADhBJogFACDeNU+fbgocg69yPQAKEEGmapdS19KLXazQk0QCiBBggl0AChBBoGqfiV7kPBNW9FoAFCCTRAKIEGCCXQAKEEGiCUQAOEEmiAUAINEEqgAUIJNEAogYZBHl++vavmseCatyLQAKEEGiCUQAOEEuih/vjl59VLYI1aX+k+llrt5gR6bp01GsIJ9DhfdlmjZ6pyLX0sss79CPQsigyFCPR0kg2xBHqQ51qs0QPlf3vwGL/CAwj0FKcrrNEDJRcweW1HEugRzumvRkMage5Peal1Uc1c1RIC3dxFdZbygdJqmLaetQS6syuCq9ED5TQxZyUhBJpvafRACWVMWEMagW7rls5q9EBr+6jOTxLonhSWQpVU5+cIdEOb1FniZzq+lep8gkB3s2FYNXqmI4upzqfdf/j46Ts/Qh17JPWnX3/f/HdSwsP71/v9cmk+hxt0HztdeN2jx9qvoep8phfn/iAwz+eSbnKb1uVL+Yqjib3vub7o4JZMS/N1BLqDY76F0GguirUo306gyzvyO2KNhiP5I2FtB/8Fzx8M4UgCXZhcQm8CzWV8KsBhBLqqhaHUaDiGQJe0PJHLFwATCHQ9IXEMWQY0JtDFyCLMIdCVpNU5bT3QjECXkVnDzFVBDwLNrTQadiLQNYRHMHx5UJRAFyB/MJNAp6tS5yrrhEIEOlqt6tVaLeQT6FwVe1dxzRBLoEPVLV3dlUMagQYIJdCJql9Cq68fQgh0nB516/EUsJZAZ+nUtU7PAksIdJB+Rev3RHAkgU6hZcA3BDpC4zo3fjTYm0CzO42G6wj0ehP6NeEZYXMCvdiccs15UtiKQK+kWcAJAr3MwDoPfGS4hUCvMTZVYx8criDQCwyP1PDHh/MJNAtoNJxDoI+mTcCZBPpQ6mwr4HwCfRx1tiFwEYE+iDrbFriUQB9BnW0OXEGgAUIJ9O5cn20RXEeg96XONgquJtA7UmfbBbcQ6L2os02DGwn0LtQZuJ1Ab0+d7R5sQqCJ4xMO/iHQGxMX2whbEegtqbPNhA0J9GbUGdiWQG9DnfdgVxlOoDegI/uxt0wm0LdSkL3ZYcYSaArQaGYS6JsIB7Afgb6eOh/JbjOQQF9JL45nz5lGoK+hFKvYeUYR6ItpxFr2nzkE+jLqABxGoKnHxyRDCPQFdCGHd8EEAn0uRUjjjdCeQJ9FCzJ5L/Qm0N+nAsASAv0d6hzOC6IxgT7F4S/Ba6IrgaYDjaYlgX6WM1+L90U/Av00px1YTqCfoM5FeXE0I9DfcshL8/roRKC/4ng34CXShkD/x8Fuw6ukB4EGCCXQ/3LnasYLpQGB/pvD3JLXSnUC7Rh3ptGUNj3QDnB7XjF1jQ60owskGx1ohvBJTFFzA+3QjuJ1U9HQQDuuA3nplDMx0A7qWF49tYwLtCMKVDEr0OqMGaCQQYF2MjEJ1DIo0PCZT2tKmBJoBxIjQTkjAq3OQEX9A63OmA2Kah5odcaEUFfnQKsz5oTS2gZanTEtVNc20ADV9Qy06zNmhgYaBlqdMTn00C3Q6oz5oY1WgVZnTBGd9Am0OgPNNAm0OmOc6KdJoGFbPvJJ0CHQzhLmipbKB1qdMV10VTvQ6gw0VjjQ6owxo7eqgVZnDBvtlQy0OmPkmKBkoOF4rgUcr16gnRNgiGKBVmeMH3NUCrQ6s5wh5EhlAu1gEMIocpgagXYkiGIgOUaNQAMMVCDQbisEMpYcID3QjgGxDCejA+0AEM6IMjTQRp8SDCrjAm3oARIDrc7UYmIZFGgoR6MZEWiDTlFGl+aBNuKUZoBpG2jDDZAYaHWmB5NMt0CbaToxz/QJtGmmH1NNk0BDSxpN+UAbYoDEQKszvZlwbnT/5rc3dyu8evfnkn8XDvbu1Y/2nOu8uFvE1AKc5o+EAKEEGiCUQAOEEmiAUAINEEqgAUIJNEAogQYIJdAAoQQaIJRAA4QSaIBQAg0QSqABQgk0QCiBBggl0AChBBoglEADhBJogFACDRBKoAFCCTRAKIEGCCXQAKEEGiCUQAOEEmiAUAINEEqgAUIJNEAogQYIJdAAoQQaIJRAA4QSaIBQAg0QSqABQgk0QCiBBggl0AChBBoglEADhBJogFACDRBKoAFCCTRAKIEGCCXQAKEEGiCUQAOEEmiAUAINEEqgAUIJNEAogQYIJdAAoQQaIJRAA4QSaIBQAg0QSqABQgk0QCiBBggl0AChBBoglEADhBJogFACDRBKoAFCCTRAKIEGCCXQAKEEGiCUQAOEEmiAUAINEEqgAUIJNEAogQYIJdAAoQQaIJRAA4QSaIBQAg0QSqABQgk0QCiBBrjL9BdTwAMHlotk4gAAAABJRU5ErkJggg==" alt="A diagram showing the sun heating the sea and vapour rising." width="480" height="300" loading="lazy" decoding="async">
+<figcaption>
+<p class="caption">Figure 3.1: Evaporation from the sea</p>
+<p class="generated"><span class="generated-label" lang="en">Image description (generated):</span> A diagram showing the sun heating the sea and vapour rising.</p>
+</figcaption>
+</figure>
+<h2 id="h-3">3.2 Condensation</h2>
+<p>As vapour rises it cools and condenses into tiny droplets that form clouds.</p>
+<ul>
+<li>Key terms</li>
+<li>evaporation</li>
+<li>condensation</li>
+</ul>
+</section>
+</main>
+</body>
+</html>

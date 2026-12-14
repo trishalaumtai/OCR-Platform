@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="und">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="generator" content="OCR Platform">
+<title>Algebra Revision Notes</title>
+<style>
+:root { --heading: #243B53; --accent: #0F766E; --accent-light: #E6F4F1;
+  --text: #243447; --muted: #62748A; --border: #D9E2EC;
+  --head-bg: #243B53; --head-text: #FFFFFF; --total: #243B53;
+  --warning: #FFF4CC; color-scheme: light; }
+* { box-sizing: border-box; }
+html { background: #FFFFFF; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { margin: 0; background: #FFFFFF; color: var(--text);
+  font: 15px/1.55 Aptos, Calibri, 'Segoe UI', Arial, Helvetica, sans-serif; }
+main { max-width: 860px; margin: 0 auto; padding: 32px 28px 56px; }
+h1, h2, h3 { color: var(--heading); line-height: 1.25; overflow-wrap: anywhere; }
+h1 { font-size: 1.75rem; margin: 0 0 .35em; }
+h2 { font-size: 1.3rem; margin: 1.6em 0 .5em; }
+h3 { font-size: 1.08rem; margin: 1.3em 0 .4em; }
+p { margin: 0 0 .7em; }
+ul { margin: 0 0 .8em; padding-left: 1.4em; }
+li { margin: .15em 0; }
+p, li, caption, figcaption, summary { overflow-wrap: anywhere; }
+/* Cells break between words only: "anywhere" would let a narrow screen squeeze a column to one
+   letter per line; a table wider than the screen scrolls in its .table-wrap instead. */
+td, th { overflow-wrap: break-word; min-width: 3.5em; }
+a { color: var(--accent); }
+.report-header { border-bottom: 3px solid var(--accent); padding-bottom: .8em; margin-bottom: 1.2em; }
+.eyebrow { margin: 0 0 .3em; font-size: .75rem; font-weight: 600; letter-spacing: .08em;
+  text-transform: uppercase; color: var(--accent); }
+.meta { margin: 0; color: var(--muted); font-size: .85rem; }
+.meta > span + span::before { content: " \00B7  "; }
+.document-name { overflow-wrap: anywhere; }
+.notice { background: var(--warning); border-left: 4px solid #C99A06; padding: .6em .9em; margin: 1em 0;
+  font-size: .9rem; }
+.notice h2 { font-size: .95rem; margin: 0 0 .3em; color: var(--text); }
+.notice ul { margin: 0; }
+nav.toc { border: 1px solid var(--border); border-radius: 4px; padding: .6em 1em; margin: 1em 0 1.4em;
+  font-size: .9rem; }
+nav.toc ul { margin: 0; padding-left: 1.1em; }
+nav.toc .level-1 { font-weight: 600; }
+nav.toc .level-3 { margin-left: 1em; }
+section.page { margin-top: 1.6em; }
+h2.page-heading { display: flex; align-items: center; gap: .75em; margin: 2em 0 1em; font-size: .72rem;
+  font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+h2.page-heading::after { content: ""; flex: 1; border-top: 1px solid var(--border); }
+section.page:first-of-type h2.page-heading { margin-top: .5em; }
+.page-furniture { font-size: .8rem; color: var(--muted); }
+.furniture-label { font-weight: 600; }
+.caption { font-style: italic; color: var(--muted); }
+.badge { display: inline-block; margin-right: .5em; padding: 0 .45em; border-radius: 3px; font-size: .72rem;
+  font-weight: 600; background: var(--warning); color: var(--text); vertical-align: .1em; }
+.low-confidence { border-left: 3px solid #C99A06; padding-left: .6em; }
+.table-wrap { overflow-x: auto; margin: 1em 0 1.3em; border: 1px solid var(--border); border-radius: 4px; }
+.table-wrap:focus { outline: 2px solid var(--accent); outline-offset: 2px; }
+table { border-collapse: collapse; width: 100%; font-size: .88rem; line-height: 1.4; }
+caption { caption-side: top; text-align: left; padding: .55em .75em; font-weight: 600; color: var(--heading);
+  border-bottom: 1px solid var(--border); }
+th, td { padding: .4em .7em; text-align: left; vertical-align: top; border-bottom: 1px solid var(--border); }
+thead th { background: var(--head-bg); color: var(--head-text); font-weight: 600; border-bottom: 0;
+  vertical-align: bottom; }
+thead th + th { border-left: 1px solid rgba(255,255,255,.18); }
+tbody th { font-weight: 600; }
+tbody tr:nth-child(even) > td, tbody tr:nth-child(even) > th { background: #F5F7FA; }
+tbody tr:last-child > td, tbody tr:last-child > th { border-bottom: 0; }
+.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+thead th.num { text-align: right; }
+tr.total > td, tr.total > th { font-weight: 600; border-top: 2px solid var(--total); }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: .5em 0; padding: .6em .8em;
+  border: 1px solid var(--border); border-radius: 4px; font: .82rem/1.45 Consolas, Menlo, monospace; }
+.formula { margin: 1em 0; text-align: center; }
+.formula math { font-size: 1.1rem; }
+.formula p { font-family: "Cambria Math", "STIX Two Math", serif; font-size: 1.1rem; margin: .25em 0; }
+.formula details { text-align: left; font-size: .8rem; color: var(--muted); }
+figure { margin: 1.3em 0; }
+figure img { display: block; max-width: 100%; height: auto; margin: 0 auto; border: 1px solid var(--border);
+  border-radius: 3px; }
+figcaption { margin-top: .55em; font-size: .88rem; }
+figcaption p { margin: .3em 0; }
+figcaption .caption { color: var(--text); }
+.generated { background: var(--accent-light); border-left: 3px solid var(--accent); padding: .45em .75em;
+  border-radius: 0 3px 3px 0; }
+.generated-label { font-weight: 600; color: var(--accent); }
+.unavailable { font-style: italic; color: var(--muted); border: 1px dashed var(--border); padding: .8em;
+  text-align: center; }
+section.key-information { margin: 1.5em 0; }
+.note { font-size: .85rem; color: var(--muted); }
+@media (max-width: 640px) {
+  body { font-size: 14px; }
+  main { padding: 18px 14px 36px; }
+  h1 { font-size: 1.45rem; }
+  th, td { padding: .35em .5em; }
+}
+@media print {
+  @page { size: A4; margin: 16mm 14mm 18mm; }
+  html, body { background: #FFFFFF; }
+  body { font-size: 10.5pt; }
+  main { max-width: none; padding: 0; }
+  a { color: inherit; text-decoration: none; }
+  nav.toc { break-inside: avoid; }
+  .table-wrap { overflow: visible; border: 0; }
+  table { font-size: 8.5pt; }
+  thead { display: table-header-group; }
+  tr, img, figure, .formula, .generated, .notice { break-inside: avoid; page-break-inside: avoid; }
+  h1, h2, h3, caption { break-after: avoid; page-break-after: avoid; }
+  thead th, .generated, .badge, .notice, tbody tr { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  figure img { max-height: 230mm; width: auto; }
+  details > summary { list-style: none; }
+}
+</style>
+</head>
+<body>
+<main>
+<header class="report-header">
+<p class="eyebrow" lang="en">OCR document</p>
+<h1 id="document-title">Algebra Revision Notes</h1>
+<p class="meta"><span class="document-name"><span lang="en">Text recognised from:</span> algebra-notes.pdf</span><span lang="en">Pages: 1</span></p>
+</header>
+<nav class="toc" aria-label="Contents">
+<ul>
+<li class="level-2"><a href="#h-1" lang="en">Page 1 of 1</a></li>
+<li class="level-2"><a href="#h-2">Quadratic equations</a></li>
+<li class="level-2"><a href="#h-3">Integration</a></li>
+<li class="level-2"><a href="#h-4">Matrices</a></li>
+</ul>
+</nav>
+<section class="page" aria-labelledby="h-1">
+<h2 id="h-1" class="page-heading" lang="en">Page 1 of 1</h2>
+<h2 id="h-2">Quadratic equations</h2>
+<p>The roots of a x squared plus b x plus c are given by the quadratic formula:</p>
+<div class="formula">
+<math xmlns="http://www.w3.org/1998/Math/MathML" display="block" role="math" alttext="x = (−b ± √(b² − 4ac)) / (2a)"><mrow><mi>x</mi><mo>=</mo><mfrac><mrow><mo>−</mo><mi>b</mi><mi>±</mi><msqrt><mrow><msup><mi>b</mi><mn>2</mn></msup><mo>−</mo><mn>4</mn><mi>a</mi><mi>c</mi></mrow></msqrt></mrow><mrow><mn>2</mn><mi>a</mi></mrow></mfrac></mrow></math>
+<details><summary lang="en">LaTeX source</summary><pre><code>\(x=\frac{-b\pm\sqrt{b^2-4ac}}{2a}\)</code></pre></details>
+</div>
+<h2 id="h-3">Integration</h2>
+<div class="formula">
+<math xmlns="http://www.w3.org/1998/Math/MathML" display="block" role="math" alttext="∫₀¹ x² dx = 1 / 3"><mrow><msubsup><mo>∫</mo><mn>0</mn><mn>1</mn></msubsup><msup><mi>x</mi><mn>2</mn></msup><mspace width="0.167em"></mspace><mi>d</mi><mi>x</mi><mo>=</mo><mfrac><mrow><mn>1</mn></mrow><mrow><mn>3</mn></mrow></mfrac></mrow></math>
+<details><summary lang="en">LaTeX source</summary><pre><code>\[\int_0^1 x^2\,dx=\frac{1}{3}\]</code></pre></details>
+</div>
+<h2 id="h-4">Matrices</h2>
+<p>A two by two matrix is written as:</p>
+<div class="formula">
+<math xmlns="http://www.w3.org/1998/Math/MathML" display="block" role="math" alttext="A = \begin{pmatrix}1 &amp; 2 3 &amp; 4\end{pmatrix}"><mrow><mi>A</mi><mo>=</mo><mo>(</mo><mtable><mtr><mtd><mn>1</mn></mtd><mtd><mn>2</mn></mtd></mtr><mtr><mtd><mn>3</mn></mtd><mtd><mn>4</mn></mtd></mtr></mtable><mo>)</mo></mrow></math>
+<details><summary lang="en">LaTeX source</summary><pre><code>\[A=\begin{pmatrix}1 &amp; 2\\ 3 &amp; 4\end{pmatrix}\]</code></pre></details>
+</div>
+<p>Euler&#x27;s identity links five constants:</p>
+<div class="formula">
+<math xmlns="http://www.w3.org/1998/Math/MathML" display="block" role="math" alttext="e^(iπ) + 1 = 0"><mrow><msup><mi>e</mi><mrow><mi>i</mi><mi>π</mi></mrow></msup><mo>+</mo><mn>1</mn><mo>=</mo><mn>0</mn></mrow></math>
+<details><summary lang="en">LaTeX source</summary><pre><code>\(e^{i\pi}+1=0\)</code></pre></details>
+</div>
+</section>
+</main>
+</body>
+</html>

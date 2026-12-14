@@ -1,0 +1,7 @@
+﻿Field,Value
+Formula,"'=HYPERLINK(""http://evil.example"",""click"")"
+Plus,'+SUM(A1:A9)
+Minus,'-2+3
+At,'@cmd|' /C calc'!A0
+Tab,'=1+1
+Number,-45.00

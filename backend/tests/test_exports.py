@@ -167,7 +167,7 @@ def test_corrections_applied_without_mutating_the_job():
     before = copy.deepcopy(job)
     for fmt in ("txt", "md", "html", "json"):
         data, _ = export(job, fmt, crops=CROPS)
-        text = data.decode("utf-8")
+        text = _md_from_zip(data) if fmt == "md" else data.decode("utf-8")  # md + crops: a ZIP
         assert "Kuala Terengganu" in text
         if fmt != "json":
             assert "Pulau Pinang" not in text
@@ -183,7 +183,8 @@ def test_filenames():
     assert export_filename(job_of([], name="../../evil<>.png"), "txt") == "_evil_-ocr.txt"
     assert export_filename(job_of([], name=".pdf"), "md") == "document-ocr.md"
     assert export_filename(job, "images") == "Laporan Jualan-ocr-images.zip"
-    assert export_filename(job, "tex") == "Laporan Jualan-ocr.tex"
+    assert export_filename(job, "tex") == "Laporan Jualan-ocr-latex.zip"  # pictures: main.tex + images/
+    assert export_filename(job_of([page(0, [el("Text", "x")])]), "tex") == "Laporan Jualan-ocr.tex"
     with pytest.raises(ValueError):
         export_filename(job, "exe")
 
@@ -285,13 +286,22 @@ def test_plain_text():
     assert text.index("Halaman 1") < text.index("Lampiran")  # page order
 
 
+def _md_from_zip(data: bytes) -> str:
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        return archive.read(next(n for n in archive.namelist() if n.endswith(".md"))).decode("utf-8")
+
+
 def test_markdown():
-    text = export(rich_job(), "md", crops=CROPS)[0].decode("utf-8")
+    data, info = export(rich_job(), "md", crops=CROPS)
+    assert info.filename == "Laporan Jualan-ocr-md.zip"  # pictures with crops: .md + images/
+    text = _md_from_zip(data)
     assert "# Laporan Jualan Tahunan" in text
     assert "## Ringkasan Prestasi" in text
-    assert "- Item pertama\n\n- Item kedua" in text
-    assert "$$\nx=\\frac{-b\\pm\\sqrt{b^2-4ac}}{2a}\n$$" in text
-    assert "```latex\n\\begin{tabular}" in text  # merged cells: fenced LaTeX fallback
+    assert "- Item pertama\n- Item kedua" in text  # one tight list (was one paragraph per item)
+    assert "$x=\\frac{-b\\pm\\sqrt{b^2-4ac}}{2a}$" in text  # \( \) formula: inline maths (was $$)
+    # merged cells: an HTML table with colspan/rowspan (was a fenced LaTeX block)
+    assert '<th rowspan="2">Kawasan</th><th colspan="2">Jualan</th>' in text
+    assert "![Rajah 1: Jualan bulanan](images/page-001-figure-01.png)" in text
     assert "| ID | Formula | Note |\n| --- | --- | --- |\n| 00123 | =SUM(A1) | @cmd |" in text
     assert "> **Image description (generated):** Carta bar jualan bulanan" in text
     assert "> **Text in the image:** Paksi X" in text
@@ -332,8 +342,10 @@ def test_csv_single_table_and_zip_of_tables():
     data, info = export(job, "csv")
     assert info.media_type == "application/zip" and info.filename == "Laporan Jualan-ocr-tables.zip"
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
-        assert archive.namelist() == ["Laporan Jualan-ocr-table-1.csv", "Laporan Jualan-ocr-table-2.csv"]
-        first = _read_csv(archive.read("Laporan Jualan-ocr-table-1.csv"))
+        # Members are named with the table's number and title (caption, else the heading before it).
+        assert archive.namelist() == ["Laporan Jualan-ocr-table-1-jualan-mengikut-kawasan.csv",
+                                      "Laporan Jualan-ocr-table-2-lampiran.csv"]
+        first = _read_csv(archive.read("Laporan Jualan-ocr-table-1-jualan-mengikut-kawasan.csv"))
     assert first[0] == ["Kawasan", "Jualan", ""]
     assert first[2] == ["Utara", "1,234.50", "-3"]
 
@@ -351,17 +363,19 @@ def test_json():
     assert info.media_type == "application/json"
     raw = data.decode("utf-8")
     doc = json.loads(raw)
-    assert doc["export_version"] == 2 and doc["schema"]
-    assert doc["document"] == "Laporan Jualan.pdf" and doc["goal"] == "editable_copy"
+    assert doc["schema_version"] == "3.0" and doc["schema"]
+    assert doc["document"] == "Laporan Jualan.pdf" and doc["document_info"]["goal"] == "editable_copy"
     assert doc["exported_at"].endswith("Z")
     assert doc["corrected"] is True
     assert doc["corrections"] == [{"page": 1, "element": 2, "type": "Text",
                                    "original": "Jualan meningkat di Pulau Pinang.",
                                    "corrected": "Jualan meningkat di Kuala Terengganu."}]
     elements = doc["result"]["pages"][0]["elements"]
-    assert elements[2]["text"] == "Jualan meningkat di Kuala Terengganu."
+    # The OCR's text and the correction are kept apart (schema 3.0).
+    assert elements[2]["text"] == "Jualan meningkat di Pulau Pinang."
+    assert elements[2]["corrected_text"] == elements[2]["final_text"] == "Jualan meningkat di Kuala Terengganu."
     assert elements[7]["text"] == MERGED and elements[7]["bbox"]["xmin"] == 0.1
-    assert elements[9]["image"] == "page-1-picture-1.png" and "image_url" not in elements[9]
+    assert elements[9]["image"] == "page_001_figure_001.png" and "image_url" not in elements[9]
     assert doc["result"]["warnings"] == ["page 0: something"]
     assert doc["result"]["pages"][0]["quality"] == "ok"
     for secret in ("owner-secret", "user-secret", "stored_as", "secret-stored-path", "svc-job-secret", "/media/"):
@@ -399,9 +413,10 @@ def test_html():
     assert ("html", {"lang": "und"}) in tags
     assert ("meta", {"charset": "utf-8"}) in tags
     csp = [a["content"] for t, a in tags if t == "meta" and a.get("http-equiv") == "Content-Security-Policy"]
-    assert csp == ["default-src 'none'; img-src data:; style-src 'unsafe-inline'"]
-    assert names.count("section") == 2 and names.count("h1") == 2  # document name + Title
-    assert "ul" in names and names.count("li") == 2 + 5  # 2 list items + 5 table-of-contents links
+    assert csp == ["default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"]
+    # The first element (a Title) is the report's single <h1>; the file name is shown below it.
+    assert names.count("section") == 2 and names.count("h1") == 1
+    assert "ul" in names and names.count("li") == 2 + 4 + 1  # list items, contents links, one processing note
     text = "".join(parser.text)
     assert "Page 1 of 2" in text and "Page 2 of 2" in text
     assert "Laporan Jualan Tahunan" in text and "Kuala Terengganu" in text
@@ -445,30 +460,26 @@ def test_xlsx():
     data, info = export(rich_job(), "xlsx")
     assert info.filename == "Laporan Jualan-ocr.xlsx"
     wb = load_workbook(io.BytesIO(data))
-    assert wb.sheetnames == ["Summary", "Table 1 (p1)", "Table 2 (p2)"]
-    summary = wb["Summary"]
-    values = [[c.value for c in row] for row in summary.iter_rows()]
-    assert values[0][:2] == ["Document", "Laporan Jualan.pdf"]
-    assert values[1][:2] == ["Pages", 2] and values[2][:2] == ["Goal", "editable_copy"]
-    assert ["Table", "Sheet", "Page", "Rows", "Columns", "Caption"] in [v[:6] for v in values]
-    assert [1, "Table 1 (p1)", 1, 4, 3, "Jadual 1: Jualan mengikut kawasan"] in [v[:6] for v in values]
+    # Sheets are named after the caption / the heading before the table; two tables: no Contents sheet.
+    assert wb.sheetnames == ["Jualan mengikut kawasan", "Lampiran"]
 
-    merged = wb["Table 1 (p1)"]
-    assert {str(r) for r in merged.merged_cells.ranges} == {"A1:A2", "B1:C1"}
-    assert merged.freeze_panes == "A3"
-    assert merged["A1"].value == "Kawasan" and merged["A1"].font.b
-    assert merged["B2"].value == "2023" and merged["B2"].data_type == "s"  # header stays text
-    assert merged["B3"].value == 1234.5 and merged["B3"].number_format == "#,##0.00"
-    assert merged["C3"].value == -3
-    assert merged["B4"].value == 0.45 and merged["B4"].number_format == "0%"
-    assert merged["C4"].is_date and merged["C4"].value.date().isoformat() == "2024-03-15"
+    merged = wb["Jualan mengikut kawasan"]
+    assert merged["A1"].value == "Jadual 1: Jualan mengikut kawasan"  # title row
+    assert {str(r) for r in merged.merged_cells.ranges} == {"A2:A3", "B2:C2"}
+    assert merged.freeze_panes == "A4"
+    assert merged["A2"].value == "Kawasan" and merged["A2"].font.b
+    assert merged["B3"].value == "2023" and merged["B3"].data_type == "s"  # header stays text
+    assert merged["B4"].value == 1234.5 and merged["B4"].number_format == "#,##0.00"
+    assert merged["C4"].value == -3
+    assert merged["B5"].value == 0.45 and merged["B5"].number_format == "0%"
+    assert merged["C5"].is_date and merged["C5"].value.date().isoformat() == "2024-03-15"
 
-    injection = wb["Table 2 (p2)"]
-    assert injection.freeze_panes == "A2"
-    assert injection["A2"].value == "00123" and injection["A2"].data_type == "s"
-    assert injection["A3"].value == "0123456789" and injection["A3"].data_type == "s"
-    assert injection["B2"].value == "=SUM(A1)" and injection["B2"].data_type == "s"
-    assert injection["C2"].value == "@cmd" and injection["B3"].value == "-1+2"
+    injection = wb["Lampiran"]
+    assert injection.freeze_panes == "A3"
+    assert injection["A3"].value == "00123" and injection["A3"].data_type == "s"
+    assert injection["A4"].value == "0123456789" and injection["A4"].data_type == "s"
+    assert injection["B3"].value == "=SUM(A1)" and injection["B3"].data_type == "s"
+    assert injection["C3"].value == "@cmd" and injection["B4"].value == "-1+2"
     for ws in wb.worksheets:
         for row in ws.iter_rows():
             for cell in row:
@@ -485,8 +496,8 @@ def test_xlsx_unparseable_table_gets_its_own_sheet():
 
     job = job_of([page(0, [el("Table", r"\begin{tabular}{l}\begin{minipage}x\end{minipage}\end{tabular}")])])
     wb = load_workbook(io.BytesIO(export(job, "xlsx")[0]))
-    assert wb.sheetnames == ["Summary", "Table 1 (p1)"]
-    assert "minipage" in wb["Table 1 (p1)"]["A2"].value
+    assert wb.sheetnames == ["Table 1"]
+    assert "minipage" in wb["Table 1"]["A2"].value
 
 
 # ── docx ────────────────────────────────────────────────────────────────────
@@ -506,10 +517,14 @@ def test_docx():
     texts = [t for _, t in paragraphs]
     assert "Jualan meningkat di Kuala Terengganu." in texts and "Pulau Pinang" not in " ".join(texts)
     assert "Kafé «Seri» naïve — façade <span>not bold</span> & more" in texts
-    formula = next(p for p in doc.paragraphs if p.text == "x = (−b ± √(b² − 4ac)) / (2a)")
+    # The formula is an editable Word equation (OMML), centred, followed by its exact LaTeX source.
+    m = "{http://schemas.openxmlformats.org/officeDocument/2006/math}"
+    formula = next(p for p in doc.paragraphs if p._p.find(f"{m}oMathPara") is not None)
     assert formula.alignment == 1  # centred
+    assert any(t.text == "±" for t in formula._p.iter(f"{m}t")) and formula._p.find(f".//{m}rad") is not None
+    assert f"LaTeX source: {FORMULA}" in texts
     footer = next(p for p in doc.paragraphs if p.text == "Page footer: Halaman 1")
-    assert footer.runs[0].font.size.pt == 8
+    assert footer.style.font.size.pt == 8
     assert "Image description (generated): Carta bar jualan bulanan" in texts
     assert any("image unavailable" in t for t in texts)
 
@@ -525,9 +540,9 @@ def test_docx():
     assert len(shapes) == 1
     assert shapes[0]._inline.docPr.get("descr") == "Carta bar jualan bulanan"
     assert shapes[0].width.inches == pytest.approx(240 / 96, abs=0.01)
-    # Each OCR page starts on a new page.
+    # The text flows: OCR pages are not forced onto new Word pages.
     xml = doc.element.body.xml
-    assert xml.count('w:type="page"') == 1
+    assert xml.count('w:type="page"') == 0
 
 
 def test_docx_wide_picture_is_scaled():
@@ -536,7 +551,8 @@ def test_docx_wide_picture_is_scaled():
     job = job_of([page(0, [el("Picture", image_url=PIC_URL, description="")])])
     data, _ = export(job, "docx", crops={PIC_URL: png((1200, 300))})
     shape = Document(io.BytesIO(data)).inline_shapes[0]
-    assert shape.width.inches == pytest.approx(6.0, abs=0.01)
+    assert shape.width.inches == pytest.approx((210 / 25.4) - 1.5, abs=0.01)  # the A4 text width
+    assert shape.height.inches == pytest.approx(shape.width.inches / 4, abs=0.01)  # aspect ratio kept
     assert shape._inline.docPr.get("descr") == "Image 1 from page 1"
 
 
@@ -547,12 +563,12 @@ def test_images_zip():
     data, info = export(rich_job(), "images", crops=CROPS)
     assert info.media_type == "application/zip"
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
-        assert archive.namelist() == ["page-1-picture-1.png", "descriptions.txt"]
-        assert archive.read("page-1-picture-1.png") == CROPS[PIC_URL]
+        assert archive.namelist() == ["Extracted_Images/page_001_figure_001.png", "manifest.json", "descriptions.txt"]
+        assert archive.read("Extracted_Images/page_001_figure_001.png") == CROPS[PIC_URL]
         notes = archive.read("descriptions.txt").decode("utf-8")
     assert "Image description (generated): Carta bar jualan bulanan" in notes
     assert "Caption: Rajah 1: Jualan bulanan" in notes
-    assert "page-2-picture-1.png (image unavailable)" in notes
+    assert "page_002_figure_001 (image unavailable)" in notes
 
 
 def test_table_numbering_counts_every_table_and_skips_non_grids_in_csv():
@@ -564,7 +580,7 @@ def test_table_numbering_counts_every_table_and_skips_non_grids_in_csv():
     data, info = export(job, "csv")
     assert info.filename == "Laporan Jualan-ocr-tables.zip"
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
-        assert archive.namelist() == ["Laporan Jualan-ocr-table-1.csv", "Laporan Jualan-ocr-table-3.csv"]
+        assert archive.namelist() == ["Laporan Jualan-ocr-table-1.csv", "Laporan Jualan-ocr-table-3.csv"]  # no titles
     with pytest.raises(ExportUnavailable) as caught:
         export(job, "csv", table=2)
     assert caught.value.reason == "no_tables"
@@ -572,7 +588,8 @@ def test_table_numbering_counts_every_table_and_skips_non_grids_in_csv():
     from openpyxl import load_workbook
 
     wb = load_workbook(io.BytesIO(export(job, "xlsx")[0]))
-    assert wb.sheetnames == ["Summary", "Table 1 (p1)", "Table 2 (p1)", "Table 3 (p2)"]
+    # Three table sheets (never combined: table 1 is not the last thing on its page), so Contents first.
+    assert wb.sheetnames == ["Contents", "Table 1", "Table 2", "Table 3"]
     # Only a non-grid table: CSV unavailable, xlsx still shows its source.
     only_broken = job_of([page(0, [el("Table", broken)])])
     reasons = availability(only_broken, original_available=False)

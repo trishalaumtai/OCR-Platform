@@ -505,7 +505,7 @@
       },
       "tex": {
         "label": "LaTeX (.tex)",
-        "hint": "Untuk matematik dan dokumen akademik"
+        "hint": "Teks berstruktur dan matematik, untuk dokumen akademik (ZIP dengan folder gambar jika ada gambar)"
       },
       "images": {
         "label": "Gambar (.zip)",
@@ -541,6 +541,25 @@
     "more": {
       "label": "Lebih banyak format",
       "hint": "LaTeX dan gambar"
+    },
+    "counts": {
+      "xlsx_one": "1 jadual, dalam helaiannya sendiri",
+      "xlsx_other": "{{count}} jadual, satu helaian setiap satu",
+      "csv_one": "1 jadual",
+      "csv_other": "{{count}} jadual, sebagai ZIP fail CSV",
+      "images_one": "1 gambar, dengan kapsyennya",
+      "images_other": "{{count}} gambar, dengan kapsyennya",
+      "tex_one": "1 formula dan teks berstruktur",
+      "tex_other": "{{count}} formula dan teks berstruktur"
+    },
+    "style": {
+      "label": "Gaya untuk Word, Excel dan HTML",
+      "professional": "Profesional",
+      "minimal": "Minimal",
+      "original": "Asal",
+      "professionalHint": "Pengepala biru tua dan baris berlorek",
+      "minimalHint": "Hitam putih, untuk dicetak",
+      "originalHint": "Ringkas, hampir seperti asal"
     }
   },
   "assistant": {

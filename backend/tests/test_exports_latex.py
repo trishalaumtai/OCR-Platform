@@ -28,8 +28,15 @@ def tex(job, language="en") -> str:
 
     out = io.BytesIO()
     info = write_export(ExportSource(job=job, crops=CROPS, language=language), "tex", out)
+    data = out.getvalue()
+    if data[:2] == b"PK":  # a document with pictures: main.tex + images/ in a ZIP
+        import zipfile
+
+        assert info.media_type == "application/zip"
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            return archive.read("main.tex").decode("utf-8")
     assert info.media_type == "application/x-tex; charset=utf-8"
-    return out.getvalue().decode("utf-8")
+    return data.decode("utf-8")
 
 
 def body_of(text: str) -> str:
@@ -91,16 +98,17 @@ INJECTIONS = [
 
 def test_structure_and_preamble():
     text = tex(rich_job())
-    assert export_filename(rich_job(), "tex") == "Laporan Jualan-ocr.tex"
+    assert export_filename(rich_job(), "tex") == "Laporan Jualan-ocr-latex.zip"
     preamble, body = text.split("\\begin{document}", 1)
     packages = re.findall(r"\\usepackage(?:\[[^\]]*\])?\{([^}]*)\}", preamble)
-    assert packages == ["inputenc", "fontenc", "lmodern", "amsmath", "amssymb", "array", "makecell", "multirow",
-                        "graphicx", "hyperref"]
+    assert packages == ["inputenc", "fontenc", "lmodern", "textcomp", "geometry", "amsmath", "amssymb", "array",
+                        "booktabs", "longtable", "multirow", "makecell", "pdflscape", "graphicx", "hyperref"]
     assert preamble.count("\\documentclass") == 1
     assert "\\title{Laporan Jualan.pdf}" in preamble and "\\date{}" in preamble
     assert body.lstrip().startswith("\\maketitle")
     assert text.rstrip().endswith("\\end{document}")
-    assert "\\includegraphics" not in text  # graphicx is loaded, never used for files
+    assert text.count("\\includegraphics") == 1  # the one picture with a crop (the other has none)
+    assert "{images/page_001_figure_001.png}" in text
     # Pages: a comment for each, \clearpage between them.
     assert "% Page 1" in body and "% Page 2" in body
     assert body.index("% Page 1") < body.index("\\clearpage") < body.index("% Page 2")
@@ -109,12 +117,14 @@ def test_structure_and_preamble():
     assert "\\subsection*{Ringkasan Prestasi}" in body and "\\subsection*{Lampiran}" in body
     assert "\\textit{Jadual 1: Jualan mengikut kawasan}" in body
     assert "\\begin{itemize}\n\\item Item pertama\n\\item Item kedua\n\\end{itemize}" in body
-    # The safe OCR tabular is kept as it is, centred.
-    assert "\\begin{center}\n" + MERGED + "\n\\end{center}" in body
-    assert "\\begin{center}\n" + INJECTION + "\n\\end{center}" in body
+    # Tables are rebuilt from their cells with booktabs rules; merges kept.
+    assert "\\multirow{2}{*}{\\textbf{Kawasan}} & \\multicolumn{2}{c}{\\textbf{Jualan}}" in body
+    assert "\\toprule" in body and "\\midrule" in body and "\\bottomrule" in body
+    assert "Selatan & 45\\% & 2024-03-15" in body
+    assert "\\textless{}span\\textgreater{}bold" in body
     # Formula: display maths, delimiters stripped.
     assert "\\[\nx=\\frac{-b\\pm\\sqrt{b^2-4ac}}{2a}\n\\]" in body
-    # Picture placeholder: label, generated description, text inside.
+    # Picture: the image with its caption and generated description; a placeholder when no crop.
     assert "\\fbox{\\parbox{" in body
     assert "\\textbf{Picture}" in body
     assert "\\textit{Description (generated):} Carta bar jualan bulanan" in body
@@ -312,10 +322,10 @@ def test_unsafe_table_is_rebuilt_from_its_cells():
     job = job_of([page(0, [el("Table", table)])])
     body = body_of(tex(job))
     assert not DANGEROUS.search(body)
-    assert re.search(r"\\begin\{tabular\}\{\|p\{[0-9.]+\\linewidth\}\|p\{[0-9.]+\\linewidth\}\|\}", body)
+    assert "\\begin{tabular}{lr}" in body  # rebuilt: escaped cells, the numeric column right-aligned
     assert "Kaf{\\'{e}} & 50\\%" in body
     short = body_of(tex(job_of([page(0, [el("Table", r"\begin{tabular}{ll} Kafé & 1 \\ \end{tabular}")])])))
-    assert "\\begin{tabular}{|l|l|}" in short  # short cells: plain columns
+    assert "\\begin{tabular}{ll}" in short  # short cells: plain columns
     assert "\\textbackslash{}input" in body
     assert braces_balance(body)
 
@@ -327,12 +337,13 @@ def test_unreadable_table_is_escaped_text():
     assert "{\\small\\ttfamily \\textbackslash{}input\\{/etc/passwd\\} not a tabular\\par}" in body
 
 
-def test_long_tables_are_split_so_they_fit_a_page():
+def test_long_tables_use_longtable_with_a_repeated_header():
     rows = " \\\\\n".join(f"Item {n} & {n}" for n in range(95))
     job = job_of([page(0, [el("Table", "\\begin{tabular}{ll}\nName & Qty \\\\\n" + rows + " \\\\\n\\end{tabular}")])])
     body = body_of(tex(job))
-    assert body.count("\\begin{tabular}") == 3  # 95 rows in parts of 40, header repeated
-    assert body.count("\\textbf{Name} & \\textbf{Qty}") == 3
+    assert body.count("\\begin{longtable}{lr}") == 1 and "\\begin{tabular}" not in body
+    assert body.count("\\textbf{Name} & \\textbf{Qty}") == 2  # first head + repeated head
+    assert body.index("\\endfirsthead") < body.index("\\endhead") < body.index("\\endlastfoot")
 
 
 def test_every_fixture_gives_balanced_safe_latex():

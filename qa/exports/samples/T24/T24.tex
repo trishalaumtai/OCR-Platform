@@ -1,0 +1,54 @@
+% Text recognised by OCR from: ../../etc/passwd <script>.pdf
+\documentclass[11pt]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{textcomp}
+\usepackage[a4paper,margin=2cm]{geometry}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{multirow}
+\usepackage{makecell}
+\usepackage{pdflscape}
+\usepackage{graphicx}
+\usepackage[hidelinks]{hyperref}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.6em}
+\title{../../etc/passwd \textless{}script\textgreater{}.pdf}
+\author{}
+\date{}
+\begin{document}
+\maketitle
+
+% Page 1
+
+\section*{\textless{}script\textgreater{}alert('title')\textless{}/script\textgreater{} Security test}
+
+\textless{}img src=x onerror=alert(1)\textgreater{} \textless{}a href="javascript:alert(2)"\textgreater{}link\textless{}/a\textgreater{} \& \textless{} \textgreater{} " '
+
+LaTeX: \textbackslash{}input\{/etc/passwd\} \textbackslash{}write18\{rm -rf /\} \textbackslash{}immediate\textbackslash{}openout \% \$ \# \_ \{ \} \textasciitilde{} \textasciicircum{}
+
+Markdown: {[}click{]}(javascript:alert(3)) \textbar{} pipe \textbar{} !{[}x{]}(http://evil.example/t.png)
+
+\begin{center}
+\small
+\begin{tabular}{>{\raggedright\arraybackslash}p{0.141\linewidth}>{\raggedright\arraybackslash}p{0.807\linewidth}}
+\toprule
+\textbf{Field} & \textbf{Value} \\
+\midrule
+Formula & =HYPERLINK("http://evil.example","click") \\
+Plus & +SUM(A1:A9) \\
+Minus & -2+3 \\
+At & @cmd\textbar{}' /C calc'!A0 \\
+Tab & =1+1 \\
+Number & -45.00 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent\texttt{\textbackslash{}(\textbackslash{}input\{secret\}\textbackslash{}href\{http://evil.example\}\{x\} + \textbackslash{}frac\{1\}\{2\}\textbackslash{})}\par
+
+\end{document}

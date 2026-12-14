@@ -1,0 +1,7 @@
+Regional Sales Summary
+
+Region	Sales (units)		Revenue (RM)	
+	2024	2025	2024	2025
+North	1,200	1,350	84,000.00	94,500.00
+South	980	1,100	68,600.00	77,000.00
+Total			152,600.00	171,500.00

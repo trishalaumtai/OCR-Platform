@@ -1,0 +1,4 @@
+# Intermediate files, made again by render_office.ps1 and render_markdown.py
+screenshots/office-pdf/
+screenshots/markdown-html/
+__pycache__/

@@ -44,6 +44,8 @@ from .ocr_client import OcrClient
 log = logging.getLogger(__name__)
 
 ROOT = "OCR_Batch_Results"
+# Formats whose export becomes a ZIP when the document has pictures -> the folder suffix in a batch.
+BUNDLED = {"tex": "latex", "md": "md"}
 SUMMARY_NAME = "batch_summary.json"
 CHUNK = 1024 * 1024
 ZIP_NAME = "OCR_Batch_Results.zip"
@@ -169,7 +171,8 @@ class ExportWorker:
         try:
             for job_id in export["job_ids"]:
                 item = await self._add_document(
-                    archive, job_id, export["owner"], fmt, names, export.get("language") or "en"
+                    archive, job_id, export["owner"], fmt, names, export.get("language") or "en",
+                    export.get("style") or "professional",
                 )
                 items.append(item)
                 counts[{"exported": "completed", "failed": "failed", "skipped": "skipped"}[item["status"]]] += 1
@@ -193,7 +196,10 @@ class ExportWorker:
             raise
         return part.stat().st_size
 
-    async def _add_document(self, archive: zipfile.ZipFile, job_id: str, owner: str, fmt: str, names: UniqueNames, language: str = "en") -> dict:
+    async def _add_document(
+        self, archive: zipfile.ZipFile, job_id: str, owner: str, fmt: str, names: UniqueNames, language: str = "en",
+        style: str = "professional",
+    ) -> dict:
         def outcome(status: str, reason: str | None = None, file: str | None = None) -> dict:
             return {"job_id": job_id, "file": file, "status": status, "reason": reason}
 
@@ -211,7 +217,7 @@ class ExportWorker:
                 if fmt == "csv" and not exports.table_count(job) and not exports.key_information_csv(job):
                     return outcome("skipped", "export_unavailable:no_tables")
             crops = await prefetch_crops(self.client, job, fmt, self.store)
-            source = exports.ExportSource(job=job, original_path=original, crops=crops, language=language)
+            source = exports.ExportSource(job=job, original_path=original, crops=crops, language=language, style=style)
             stem = names.take(document_stem(job))
             file = await asyncio.to_thread(self._write_entries, archive, source, fmt, stem)
             return outcome("exported", file=file)
@@ -248,9 +254,22 @@ class ExportWorker:
             return first
         if fmt == "images":
             folder = f"{stem}-images"
-            self._add_unpacked(archive, folder, source)
+            self._add_unpacked(archive, folder, self._generate(source, "images", None))
             return f"{folder}/"
         name = f"{stem}.{fmt}"
+        if fmt in BUNDLED:
+            # LaTeX and Markdown with pictures come as a ZIP (main file + images/): unpacked into
+            # "<stem>-latex/" or "<stem>-md/", keeping its folders so the image paths still work.
+            scratch = self._generate(source, fmt, None)
+            if zipfile.is_zipfile(scratch):
+                folder = f"{stem}-{BUNDLED[fmt]}"
+                self._add_unpacked(archive, folder, scratch, keep_folders=True)
+                return f"{folder}/"
+            try:
+                archive.write(scratch, arcname=f"{ROOT}/{name}")
+            finally:
+                self.export_files.discard(scratch)
+            return name
         self._add_generated(archive, f"{ROOT}/{name}", source, fmt)
         return name
 
@@ -271,24 +290,30 @@ class ExportWorker:
         finally:
             self.export_files.discard(scratch)
 
-    def _add_unpacked(self, archive: zipfile.ZipFile, folder: str, source) -> None:  # noqa: ANN001
-        """The images export is itself a ZIP: copy its files into ``<folder>/``, with safe names."""
-        scratch = self._generate(source, "images", None)
+    def _add_unpacked(self, archive: zipfile.ZipFile, folder: str, scratch: Path, *, keep_folders=False) -> None:
+        """An export that is itself a ZIP (``scratch``, discarded afterwards): copy its files into
+        ``<folder>/`` with safe names. ``keep_folders`` keeps one level of safe subfolders (the
+        ``images/`` that a LaTeX or Markdown file refers to); otherwise every file goes in ``folder``."""
         try:
-            inner_names = UniqueNames()
+            names_in: dict[str, UniqueNames] = {}
             with zipfile.ZipFile(scratch) as inner:
                 for info in inner.infolist():
                     if info.is_dir():
                         continue
-                    leaf = PurePosixPath(info.filename.replace("\\", "/")).name
+                    parts = [p for p in PurePosixPath(info.filename.replace("\\", "/")).parts if p not in ("", ".", "..")]
+                    if not parts:
+                        continue
+                    leaf = parts[-1]
+                    sub = safe_name(parts[-2], fallback="files") if keep_folders and len(parts) > 1 else ""
                     base, dot, ext = leaf.rpartition(".")
                     if not dot:
                         base, ext = leaf, ""
                     ext = safe_name(ext, fallback="")
                     suffix = f".{ext}" if ext else ""
-                    name = inner_names.take(safe_name(base, fallback="file"), suffix) + suffix
+                    name = names_in.setdefault(sub, UniqueNames()).take(safe_name(base, fallback="file"), suffix) + suffix
+                    entry = f"{ROOT}/{folder}/{sub}/{name}" if sub else f"{ROOT}/{folder}/{name}"
                     with inner.open(info) as src, archive.open(
-                        f"{ROOT}/{folder}/{name}", "w", force_zip64=info.file_size > 2**31
+                        entry, "w", force_zip64=info.file_size > 2**31
                     ) as dst:
                         shutil.copyfileobj(src, dst, CHUNK)
         finally:

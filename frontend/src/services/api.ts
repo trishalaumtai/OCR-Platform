@@ -6,6 +6,7 @@
  * the backend knows which stored documents belong to this browser. The page never reads it.
  */
 import { currentLanguage } from '../i18n/i18n'
+import { getExportStyle, STYLED_FORMATS } from '../utils/exportStyle'
 import { withPlainText } from '../utils/inlineMarkup'
 import { isPdfFile } from '../utils/pdfPassword'
 import type {
@@ -662,6 +663,8 @@ const exportPath = (exportId: string) => `${exportsPath}/${encodeURIComponent(ex
 function singleExportPath(jobId: string, format: ExportFormat, table?: number): string {
   // Labels inside the file ("Page 1 of 3", "Table 1") follow the interface language.
   const query = new URLSearchParams({ format, language: currentLanguage() })
+  // The presentation preset (Professional, Minimal, Original) for Word, Excel and HTML.
+  if (STYLED_FORMATS.includes(format)) query.set('style', getExportStyle())
   if (table !== undefined) query.set('table', String(table))
   return `${jobPath(jobId)}/export?${query}`
 }
@@ -695,7 +698,7 @@ export function createExport(
   return request<ExportJob>(exportsPath, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ...body, language: currentLanguage() }),
+    body: JSON.stringify({ ...body, language: currentLanguage(), style: getExportStyle() }),
   })
 }
 

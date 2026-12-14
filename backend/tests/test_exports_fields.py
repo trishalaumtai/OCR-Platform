@@ -101,8 +101,11 @@ def test_fields_make_csv_and_xlsx_available_without_tables():
 
 
 def test_filenames_with_fields():
-    assert export_filename(fields_job(), "csv") == "invois-mac-ocr-key-information.zip"
-    assert export_filename(fields_job(line_items=False), "csv") == "invois-mac-ocr-key-information.csv"
+    # With tables, the csv export is the key information and the tables in one ZIP.
+    assert export_filename(fields_job(), "csv") == "invois-mac-ocr-key-information-and-tables.zip"
+    assert export_filename(fields_job(line_items=False), "csv") == "invois-mac-ocr-key-information-and-tables.zip"
+    assert export_filename(fields_job(tables=False), "csv") == "invois-mac-ocr-key-information.zip"
+    assert export_filename(fields_job(tables=False, line_items=False), "csv") == "invois-mac-ocr-key-information.csv"
     assert export_filename(fields_job(), "csv", table=1) == "invois-mac-ocr-table-1.csv"
     assert export_filename(fields_job(), "xlsx") == "invois-mac-ocr.xlsx"
 
@@ -144,11 +147,15 @@ def test_json_has_reviewed_fields_and_original_values():
 
 def test_csv_key_information_zip():
     data, info = export(fields_job(), "csv")
-    assert info.media_type == "application/zip" and info.filename == "invois-mac-ocr-key-information.zip"
+    assert info.media_type == "application/zip" and info.filename == "invois-mac-ocr-key-information-and-tables.zip"
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
-        assert archive.namelist() == ["key-information.csv", "line-items.csv"]
-        rows = read_csv(archive.read("key-information.csv"))
-        items = read_csv(archive.read("line-items.csv"))
+        # The key information and the document's tables (previously the tables were left out).
+        assert archive.namelist() == ["invois-mac-ocr-key-information.csv", "invois-mac-ocr-line-items.csv",
+                                      "invois-mac-ocr-table-1.csv"]
+        rows = read_csv(archive.read("invois-mac-ocr-key-information.csv"))
+        items = read_csv(archive.read("invois-mac-ocr-line-items.csv"))
+        assert read_csv(archive.read("invois-mac-ocr-table-1.csv")) == [["Item", "Qty", "Amount"],
+                                                                         ["Pensel", "40", "12.00"]]
     assert rows[0] == ["Field", "Value", "Normalised", "Source", "Page", "Evidence"]
     by_field = {r[0]: r for r in rows[1:]}
     assert by_field["Invoice number"] == ["Invoice number", "INV-2024-001", "INV-2024-001", "From the document", "1",
@@ -163,7 +170,7 @@ def test_csv_key_information_zip():
 
 
 def test_csv_key_information_single_file_in_malay():
-    data, info = export(fields_job(line_items=False), "csv", "ms")
+    data, info = export(fields_job(line_items=False, tables=False), "csv", "ms")
     assert info.filename == "invois-mac-ocr-key-information.csv" and info.media_type.startswith("text/csv")
     rows = read_csv(data)
     assert rows[0] == ["Medan", "Nilai", "Nilai piawai", "Sumber", "Halaman", "Bukti"]
@@ -195,8 +202,8 @@ def test_xlsx_key_information_sheets():
     from openpyxl import load_workbook
 
     wb = load_workbook(io.BytesIO(export(fields_job(), "xlsx")[0]))
-    assert wb.sheetnames == ["Summary", "Key information", "Line items", "Table 1 (p1)"]
-    summary = [[c.value for c in r] for r in wb["Summary"].iter_rows()]
+    assert wb.sheetnames == ["Contents", "Key information", "Line items", "Table 1"]
+    summary = [[c.value for c in r] for r in wb["Contents"].iter_rows()]
     assert ["Document type", "Invoice"] in [r[:2] for r in summary]
     ws = wb["Key information"]
     assert [c.value for c in ws[1]] == ["Field", "Value", "Normalised", "Source", "Page", "Evidence"]
@@ -218,13 +225,13 @@ def test_xlsx_fields_only_and_malay():
     from openpyxl import load_workbook
 
     wb = load_workbook(io.BytesIO(export(fields_job(tables=False, line_items=False), "xlsx", "ms")[0]))
-    assert wb.sheetnames == ["Ringkasan", "Maklumat penting"]
+    assert wb.sheetnames == ["Kandungan", "Maklumat penting"]
     ws = wb["Maklumat penting"]
     assert [c.value for c in ws[1]] == ["Medan", "Nilai", "Nilai piawai", "Sumber", "Halaman", "Bukti"]
     assert "Tidak ditemui" in [c.value for c in ws["D"]]
     _no_formulas(wb)
     wb = load_workbook(io.BytesIO(export(fields_job(), "xlsx", "ms")[0]))
-    assert wb.sheetnames == ["Ringkasan", "Maklumat penting", "Butiran item", "Jadual 1 (h1)"]
+    assert wb.sheetnames == ["Kandungan", "Maklumat penting", "Butiran item", "Jadual 1"]
 
 
 # ── md ──────────────────────────────────────────────────────────────────────

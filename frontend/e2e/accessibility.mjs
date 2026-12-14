@@ -274,9 +274,20 @@ check(
 await page.keyboard.press('ArrowDown')
 f = await focused()
 check('ArrowDown moves to the next format', f.text.startsWith('Searchable PDF'))
+// The menu ends with the style choice (Professional, Minimal, Original: radio items).
 await page.keyboard.press('End')
 f = await focused()
-check('End moves to "More formats", collapsed', f.text.startsWith('More formats'), f.text)
+check('End moves to the last item, the "Original" style', f.text.startsWith('Original'), f.text)
+check('a style is a radio item', f.role === 'menuitemradio', f.role)
+await page.keyboard.press('Enter')
+await wait(100)
+check(
+  'Enter picks that style (checked)',
+  (await page.evaluate(() => document.activeElement?.getAttribute('aria-checked'))) === 'true',
+)
+for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowUp')
+f = await focused()
+check('ArrowUp goes back to "More formats", collapsed', f.text.startsWith('More formats'), f.text)
 check(
   '"More formats" says it is collapsed',
   (await page.evaluate(() => document.activeElement?.getAttribute('aria-expanded'))) === 'false',
@@ -290,9 +301,16 @@ check(
 await page.keyboard.press('ArrowDown')
 f = await focused()
 check('ArrowDown reaches the extra formats', f.text.startsWith('LaTeX'), f.text)
-await page.keyboard.press('End')
+await page.keyboard.press('ArrowDown')
 f = await focused()
-check('End moves to the last format', f.text.startsWith('Pictures'), f.text)
+check('then the last extra format', f.text.startsWith('Pictures'), f.text)
+await page.keyboard.press('ArrowDown')
+f = await focused()
+check('then the style choice', f.text.startsWith('Professional'), f.text)
+// Put the default back for the checks that follow.
+await page.keyboard.press('Enter')
+await wait(100)
+await page.keyboard.press('End')
 await page.keyboard.press('ArrowDown')
 f = await focused()
 check('arrows wrap around', f.text.startsWith('Word'))

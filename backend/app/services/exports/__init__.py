@@ -66,6 +66,9 @@ class ExportSource:
     # Language of the labels the exporter adds ("Page 1 of 2", "Image description (generated)", ...):
     # "en" or "ms"; anything else falls back to "en". The document's own text is never translated.
     language: str = "en"
+    # Presentation preset for Word, Excel and HTML (services/exports/style.py): "professional"
+    # (default), "minimal" or "original". Never changes extracted values; other formats ignore it.
+    style: str = "professional"
 
 
 @dataclass(frozen=True)
@@ -86,8 +89,8 @@ def table_count(job: dict) -> int:
 
 
 def needed_crops(job: dict, fmt: str) -> list[str]:
-    """image_urls worth fetching before ``write_export`` (docx, html and images embed crops)."""
-    if fmt not in ("docx", "html", "images"):
+    """image_urls worth fetching before ``write_export`` (docx, html, tex, md and images use crops)."""
+    if fmt not in ("docx", "html", "tex", "md", "images"):
         return []
     urls: list[str] = []
     for page in reviewed_result(job).get("pages") or []:
@@ -142,12 +145,20 @@ def export_filename(job: dict, fmt: str, *, table: int | None = None) -> str:
         from .fields_export import fields_of, key_information_is_zip
 
         fields = fields_of(job)
+        grids = sum(1 for t in collect_tables(reviewed_result(job)) if t.parsed)
         if fields is not None:
+            if grids:  # the key information and the document's tables
+                return f"{base}-ocr-key-information-and-tables.zip"
             return f"{base}-ocr-key-information.{'zip' if key_information_is_zip(fields) else 'csv'}"
-        if sum(1 for t in collect_tables(reviewed_result(job)) if t.parsed) > 1:
+        if grids > 1:
             return f"{base}-ocr-tables.zip"
     if fmt == "images":
         return f"{base}-ocr-images.zip"
+    if fmt == "tex":
+        from .latex import has_pictures
+
+        # With pictures the LaTeX export is a ZIP of main.tex and images/.
+        return f"{base}-ocr-latex.zip" if has_pictures(reviewed_result(job)) else f"{base}-ocr.tex"
     return f"{base}-ocr.{fmt}"
 
 
@@ -162,6 +173,9 @@ def write_export(source: ExportSource, fmt: str, out: BinaryIO, *, table: int | 
     base = safe_base(name)
     crops = source.crops or {}
     language = normalise_language(source.language)
+    from .style import normalise_style
+
+    style = normalise_style(source.style)
     from .fields_export import fields_of
 
     fields = fields_of(job)
@@ -171,7 +185,7 @@ def write_export(source: ExportSource, fmt: str, out: BinaryIO, *, table: int | 
     if fmt == "txt":
         from .text import to_plain_text
 
-        text = to_plain_text(result)
+        text = to_plain_text(result, language)
         if not text:
             raise ExportUnavailable("no_text")
         out.write(text.encode("utf-8"))
@@ -180,7 +194,9 @@ def write_export(source: ExportSource, fmt: str, out: BinaryIO, *, table: int | 
 
         if not content:
             raise ExportUnavailable("no_text")
-        write_md(result, out, language, fields)
+        # With picture crops the Markdown comes as a ZIP: the .md plus an images/ folder.
+        if write_md(result, out, language, fields, crops=crops, md_name=f"{base}-ocr.md"):
+            info = ExportInfo(f"{base}-ocr-md.zip", MEDIA_TYPES["zip"])
     elif fmt == "json":
         from .json_export import write_json
 
@@ -190,13 +206,13 @@ def write_export(source: ExportSource, fmt: str, out: BinaryIO, *, table: int | 
 
         if not content:
             raise ExportUnavailable("no_text")
-        write_html(job, result, crops, out, language, fields)
+        write_html(job, result, crops, out, language, fields, style=style)
     elif fmt == "docx":
         from .docx_export import write_docx
 
         if not content:
             raise ExportUnavailable("no_text")
-        write_docx(job, result, crops, name, out, language, fields)
+        write_docx(job, result, crops, name, out, language, fields, style=style)
     elif fmt in ("csv", "xlsx"):
         tables = collect_tables(result)
         if fmt == "xlsx":
@@ -204,9 +220,9 @@ def write_export(source: ExportSource, fmt: str, out: BinaryIO, *, table: int | 
                 raise ExportUnavailable("no_tables")
             from .xlsx import write_xlsx
 
-            write_xlsx(job, result, tables, name, out, language, fields)
+            write_xlsx(job, result, tables, name, out, language, fields, style=style)
         else:
-            from .csv_export import key_information_files, table_csv_bytes, write_tables_zip
+            from .csv_export import key_information_zip_files, table_csv_bytes, write_tables_zip, write_zip
 
             grids = [t for t in tables if t.parsed]
             if table is not None:
@@ -216,22 +232,19 @@ def write_export(source: ExportSource, fmt: str, out: BinaryIO, *, table: int | 
                     raise ExportUnavailable("no_tables")  # this table is not a grid
                 out.write(table_csv_bytes(tables[table - 1]))
             elif fields is not None:
-                files = key_information_files(fields, Labels(language))
+                # Key information and the document's tables (a ZIP unless it is one CSV alone).
+                files = key_information_zip_files(fields, Labels(language), tables, base, result)
                 if len(files) == 1:
                     out.write(files[0][1])
                 else:
-                    import zipfile
-
-                    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
-                        for file_name, data in files:
-                            archive.writestr(file_name, data)
+                    write_zip(files, out)
                     info = ExportInfo(info.filename, MEDIA_TYPES["zip"])
             elif not grids:
                 raise ExportUnavailable("no_tables")
             elif len(grids) == 1:
                 out.write(table_csv_bytes(grids[0]))
             else:
-                write_tables_zip(tables, base, out)
+                write_tables_zip(tables, base, out, result)
                 info = ExportInfo(info.filename, MEDIA_TYPES["zip"])
     elif fmt == "pdf":
         from .pdf import pdf_reason, write_pdf
@@ -246,11 +259,12 @@ def write_export(source: ExportSource, fmt: str, out: BinaryIO, *, table: int | 
 
         if not content:
             raise ExportUnavailable("no_text")
-        write_tex(job, result, name, out, language, fields)
+        if write_tex(job, result, name, out, language, fields, crops):
+            info = ExportInfo(info.filename, MEDIA_TYPES["zip"])
     elif fmt == "images":
         from .images import write_images
 
-        write_images(result, crops, out, language)
+        write_images(result, crops, out, language, job)
         info = ExportInfo(info.filename, MEDIA_TYPES["zip"])
     return info
 
