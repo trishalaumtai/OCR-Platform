@@ -7,7 +7,7 @@
  * per frame (its image directories are counted, as the backend does); every other image is one page.
  * Returns null when the count cannot be read: the server then decides.
  */
-import { loadPdfJs } from '../lib/pdf'
+import { documentOptions, loadPdfJs } from '../lib/pdf'
 import { formatOf } from './fileValidation'
 
 /** Mirrors backend MAX_COUNTED_PAGES: a file claiming more is not counted. */
@@ -27,7 +27,7 @@ export async function countPages(file: File): Promise<number | null> {
 
 async function pdfPages(file: File): Promise<number | null> {
   const pdfjs = await loadPdfJs()
-  const task = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) })
+  const task = pdfjs.getDocument(documentOptions(new Uint8Array(await file.arrayBuffer())))
   try {
     const document = await task.promise
     return document.numPages

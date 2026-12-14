@@ -22,3 +22,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# PDF.js decoders, fonts and maps, copied from node_modules by vite.config.ts
+public/pdfjs/

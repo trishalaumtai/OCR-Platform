@@ -4,8 +4,10 @@
  * password, and signing out. Run with `npm run e2e` (see e2e/lib.mjs for the test accounts).
  */
 import { strFromU8, unzipSync } from 'fflate'
+import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { BASE, E2E_PASSWORD, E2E_USER_2, signIn, start, wait } from './lib.mjs'
 
 const s = await start('documents')
@@ -22,6 +24,72 @@ const {
   downloads,
 } = s
 const shot = (name) => page.screenshot({ path: path.join(out, name) })
+
+// ── Preview draws JPEG 2000 pictures ────────────────────────────────────────
+// PDF.js needs its decoders (served from /pdfjs/) for JPEG 2000 and JBIG2 pictures; without them
+// those pictures stay blank in the preview. A synthetic PDF whose only content is a red JPEG 2000
+// picture covering the page: the preview's centre pixel must be red.
+const python =
+  process.env.E2E_PYTHON ??
+  path.join(
+    path.dirname(fileURLToPath(import.meta.url)),
+    '..',
+    '..',
+    'backend',
+    '.venv',
+    'Scripts',
+    'python.exe',
+  )
+const jpxPdf = s.file('picture-jpx.pdf')
+const madeJpx = spawnSync(python, [
+  '-c',
+  [
+    'import io, sys',
+    'from PIL import Image',
+    'buf = io.BytesIO(); Image.new("RGB", (120, 120), (220, 20, 20)).save(buf, "JPEG2000"); jp2 = buf.getvalue()',
+    'content = b"q 300 0 0 300 0 0 cm /Im0 Do Q"',
+    'objs = [b"<< /Type /Catalog /Pages 2 0 R >>",',
+    '        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",',
+    '        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>",',
+    '        b"<< /Type /XObject /Subtype /Image /Width 120 /Height 120 /Filter /JPXDecode /Length %d >>\\nstream\\n" % len(jp2) + jp2 + b"\\nendstream",',
+    '        b"<< /Length %d >>\\nstream\\n" % len(content) + content + b"\\nendstream"]',
+    'out = bytearray(b"%PDF-1.5\\n"); offsets = []',
+    'for i, o in enumerate(objs, 1):',
+    '    offsets.append(len(out)); out += b"%d 0 obj\\n" % i + o + b"\\nendobj\\n"',
+    'xref = len(out)',
+    'out += b"xref\\n0 %d\\n0000000000 65535 f \\n" % (len(objs) + 1)',
+    'out += b"".join(b"%010d 00000 n \\n" % off for off in offsets)',
+    'out += b"trailer\\n<< /Size %d /Root 1 0 R >>\\nstartxref\\n%d\\n%%%%EOF\\n" % (len(objs) + 1, xref)',
+    'open(sys.argv[1], "wb").write(out)',
+  ].join('\n'),
+  jpxPdf,
+])
+check(
+  'preview: JPEG 2000 test PDF created',
+  madeJpx.status === 0 && fs.existsSync(jpxPdf),
+  String(madeJpx.stderr),
+)
+if (fs.existsSync(jpxPdf)) {
+  await page.goto(`${BASE}/upload`, { waitUntil: 'networkidle0' })
+  await s.upload('picture-jpx.pdf')
+  await page.waitForSelector('canvas', { timeout: 8000 }).catch(() => null)
+  const centre = await page
+    .waitForFunction(
+      () => {
+        const canvas = document.querySelector('canvas')
+        if (!canvas || !canvas.width) return null
+        const [r, g, b] = canvas
+          .getContext('2d')
+          .getImageData(Math.floor(canvas.width / 2), Math.floor(canvas.height / 2), 1, 1).data
+        return r > 150 && g < 100 && b < 100 ? [r, g, b] : null
+      },
+      { timeout: 10000, polling: 250 },
+    )
+    .then((h) => h.jsonValue())
+    .catch(() => null)
+  if (!centre) await shot('00-jpx-preview.png')
+  check('preview: JPEG 2000 picture drawn (not blank)', Boolean(centre), JSON.stringify(centre))
+}
 
 page.on('dialog', async (dialog) => {
   if (dialog.type() !== 'beforeunload') await dialog.accept() // the Delete confirmation

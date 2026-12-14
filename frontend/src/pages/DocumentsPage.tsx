@@ -21,7 +21,7 @@ import { useOcrSession } from '../context/ocrSessionContext'
 import { errorText } from '../i18n/i18n'
 import { ApiError, listBatches, listDocuments, retryDocument } from '../services/api'
 import type { BatchSummary, StoredDocument } from '../types/ocr'
-import { pruneSelection } from '../utils/exportOptions'
+import { completedIds, pruneSelection } from '../utils/exportOptions'
 import { formatBytes, formatDateTime } from '../utils/format'
 
 /** While a document is waiting or processing, the list refreshes this often. */
@@ -40,6 +40,7 @@ export function DocumentsPage() {
   const [retryError, setRetryError] = useState<ApiError | null>(null)
   const [loadError, setLoadError] = useState<ApiError | 'unknown' | null>(null)
   const [deleting, setDeleting] = useState<string | null>(null)
+  const [deletingSelected, setDeletingSelected] = useState(false)
   const [deleteFailed, setDeleteFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
   // Documents chosen for a ZIP export (only finished ones; others are ignored).
@@ -90,6 +91,28 @@ export function DocumentsPage() {
     } finally {
       setDeleting(null)
     }
+  }
+
+  /** Deletes every selected document, one after another; the list is refreshed at the end. */
+  async function handleDeleteSelected() {
+    const ids = [...selected]
+    if (ids.length === 0) return
+    if (!window.confirm(t('documents.deleteSelectedConfirm', { count: ids.length }))) return
+    setDeletingSelected(true)
+    setDeleteFailed(false)
+    let failed = false
+    for (const id of ids) {
+      try {
+        await deleteDocument(id)
+      } catch (err) {
+        // Already gone (expired, or deleted in another tab) is fine.
+        if (!(err instanceof ApiError && err.code === 'job_not_found')) failed = true
+      }
+    }
+    setChosen(new Set())
+    setDeleteFailed(failed)
+    setDeletingSelected(false)
+    reload()
   }
 
   async function handleRetry(document: StoredDocument) {
@@ -192,63 +215,100 @@ export function DocumentsPage() {
             <p className="max-w-sm text-sm text-stone-500">{t('documents.emptyBody')}</p>
           </div>
         ) : (
-          <ul className="divide-y divide-stone-100" aria-label={t('documents.title')}>
-            {documents.map((document) => (
-              <li
-                key={document.job_id}
-                className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5"
+          <>
+            <div
+              className="flex flex-wrap items-center gap-3 border-b border-stone-100 px-5 py-3"
+              data-testid="selection-bar"
+            >
+              <button
+                type="button"
+                className={`${SECONDARY_BUTTON} px-3 py-1 text-xs`}
+                disabled={completedIds(documents).length === 0 || deletingSelected}
+                onClick={() =>
+                  setChosen(
+                    selected.size === completedIds(documents).length
+                      ? new Set()
+                      : new Set(completedIds(documents)),
+                  )
+                }
               >
-                <SelectBox
-                  document={document}
-                  checked={selected.has(document.job_id)}
-                  onChange={(on) => toggle(document.job_id, on)}
-                />
-                <FileText className="text-brand-600 size-5 shrink-0" aria-hidden />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-semibold text-stone-800">
-                    {document.filename}
-                  </p>
-                  <p className="text-xs text-stone-500">
-                    {t('documents.meta', {
-                      created: formatDateTime(document.created_at, i18n.language),
-                      size: formatBytes(document.size_bytes),
-                    })}
-                    {' · '}
-                    {t('documents.expiresOn', {
-                      date: formatDateTime(document.expires_at, i18n.language),
-                    })}
-                  </p>
-                </div>
-                <StatusBadge document={document} />
-                <div className="flex shrink-0 flex-wrap gap-2">
-                  {document.status !== 'failed' && (
-                    <Link to={`/review/${document.job_id}`} className={SECONDARY_BUTTON}>
-                      {t('documents.open')}
-                    </Link>
-                  )}
-                  {document.status === 'failed' && document.retryable && (
+                {selected.size > 0 && selected.size === completedIds(documents).length
+                  ? t('documents.clearSelection')
+                  : t('documents.selectAll')}
+              </button>
+              <button
+                type="button"
+                className={`${SECONDARY_BUTTON} px-3 py-1 text-xs`}
+                disabled={selected.size === 0 || deletingSelected}
+                aria-busy={deletingSelected}
+                onClick={() => void handleDeleteSelected()}
+              >
+                {deletingSelected ? (
+                  <LoaderCircle className="size-3.5 animate-spin" aria-hidden />
+                ) : (
+                  <Trash2 className="size-3.5" aria-hidden />
+                )}
+                {t('documents.deleteSelected', { count: selected.size })}
+              </button>
+            </div>
+            <ul className="divide-y divide-stone-100" aria-label={t('documents.title')}>
+              {documents.map((document) => (
+                <li
+                  key={document.job_id}
+                  className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5"
+                >
+                  <SelectBox
+                    document={document}
+                    checked={selected.has(document.job_id)}
+                    onChange={(on) => toggle(document.job_id, on)}
+                  />
+                  <FileText className="text-brand-600 size-5 shrink-0" aria-hidden />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-semibold text-stone-800">
+                      {document.filename}
+                    </p>
+                    <p className="text-xs text-stone-500">
+                      {t('documents.meta', {
+                        created: formatDateTime(document.created_at, i18n.language),
+                        size: formatBytes(document.size_bytes),
+                      })}
+                      {' · '}
+                      {t('documents.expiresOn', {
+                        date: formatDateTime(document.expires_at, i18n.language),
+                      })}
+                    </p>
+                  </div>
+                  <StatusBadge document={document} />
+                  <div className="flex shrink-0 flex-wrap gap-2">
+                    {document.status !== 'failed' && (
+                      <Link to={`/review/${document.job_id}`} className={SECONDARY_BUTTON}>
+                        {t('documents.open')}
+                      </Link>
+                    )}
+                    {document.status === 'failed' && document.retryable && (
+                      <button
+                        type="button"
+                        onClick={() => void handleRetry(document)}
+                        aria-label={t('batchPage.retryNamed', { name: document.filename })}
+                        className={SECONDARY_BUTTON}
+                      >
+                        <RotateCcw className="size-4" aria-hidden /> {t('common.tryAgain')}
+                      </button>
+                    )}
                     <button
                       type="button"
-                      onClick={() => void handleRetry(document)}
-                      aria-label={t('batchPage.retryNamed', { name: document.filename })}
-                      className={SECONDARY_BUTTON}
+                      onClick={() => void handleDelete(document)}
+                      disabled={deleting === document.job_id}
+                      aria-label={t('documents.deleteNamed', { name: document.filename })}
+                      className={`${SECONDARY_BUTTON} hover:border-red-200 hover:text-red-700`}
                     >
-                      <RotateCcw className="size-4" aria-hidden /> {t('common.tryAgain')}
+                      <Trash2 className="size-4" aria-hidden /> {t('documents.delete')}
                     </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => void handleDelete(document)}
-                    disabled={deleting === document.job_id}
-                    aria-label={t('documents.deleteNamed', { name: document.filename })}
-                    className={`${SECONDARY_BUTTON} hover:border-red-200 hover:text-red-700`}
-                  >
-                    <Trash2 className="size-4" aria-hidden /> {t('documents.delete')}
-                  </button>
-                </div>
-              </li>
-            ))}
-          </ul>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </>
         )}
       </Panel>
     </div>

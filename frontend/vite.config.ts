@@ -1,7 +1,34 @@
 /// <reference types="vitest/config" />
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
-import { defineConfig, loadEnv } from 'vite'
+import fs from 'node:fs'
+import path from 'node:path'
+import { defineConfig, loadEnv, type Plugin } from 'vite'
+
+/**
+ * PDF.js needs its own files to draw every PDF faithfully: image decoders (`wasm/`: JPEG 2000,
+ * JBIG2, colour profiles), the 14 standard fonts, character maps (Asian text) and ICC profiles.
+ * Without them, pictures stored in those formats are left blank in the preview. They are copied
+ * from the installed pdfjs-dist into `public/pdfjs/` (git-ignored), so they are served by this site
+ * (no CDN) and always match the library's version.
+ */
+export const PDFJS_ASSETS = ['wasm', 'cmaps', 'standard_fonts', 'iccs'] as const
+
+function pdfjsAssets(): Plugin {
+  const copy = () => {
+    const source = path.resolve('node_modules/pdfjs-dist')
+    const target = path.resolve('public/pdfjs')
+    const version = JSON.parse(fs.readFileSync(path.join(source, 'package.json'), 'utf8')).version
+    const stamp = path.join(target, 'VERSION')
+    if (fs.existsSync(stamp) && fs.readFileSync(stamp, 'utf8') === version) return
+    fs.rmSync(target, { recursive: true, force: true })
+    for (const dir of PDFJS_ASSETS) {
+      fs.cpSync(path.join(source, dir), path.join(target, dir), { recursive: true })
+    }
+    fs.writeFileSync(stamp, version)
+  }
+  return { name: 'pdfjs-assets', configResolved: copy }
+}
 
 /**
  * A production build must not talk to a public API over plain http: documents and session cookies
@@ -22,7 +49,7 @@ export default defineConfig(({ command, mode }) => {
     )
   }
   return {
-    plugins: [react(), tailwindcss()],
+    plugins: [react(), tailwindcss(), pdfjsAssets()],
     test: {
       // Loads all dictionaries before the tests (Bahasa Melayu is lazy-loaded in the app).
       setupFiles: ['./src/test/setup.ts'],

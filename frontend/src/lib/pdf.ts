@@ -12,6 +12,24 @@ export type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist'
 
 let loading: Promise<typeof PdfJs> | null = null
 
+/**
+ * Options for `getDocument`: the document's bytes (from memory, never fetched) and where PDF.js
+ * finds its image decoders, fonts, character maps and colour profiles (copied into `/pdfjs/` by
+ * vite.config.ts). Without them some pictures (JPEG 2000, JBIG2) stay blank in the preview.
+ */
+export function documentOptions(data: Uint8Array, password?: string | null) {
+  const base = new URL(`${import.meta.env.BASE_URL}pdfjs/`, window.location.href).href
+  return {
+    data,
+    ...(password ? { password } : {}),
+    wasmUrl: `${base}wasm/`,
+    cMapUrl: `${base}cmaps/`,
+    cMapPacked: true,
+    standardFontDataUrl: `${base}standard_fonts/`,
+    iccUrl: `${base}iccs/`,
+  }
+}
+
 export function loadPdfJs(): Promise<typeof PdfJs> {
   loading ??= Promise.all([
     import('pdfjs-dist'),

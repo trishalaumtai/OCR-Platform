@@ -345,7 +345,11 @@
     "batchMeta": "{{done}} of {{total}} ready · {{failed}} failed · {{pages}} pages",
     "openBatch": "Open batch",
     "compare": "Compare with…",
-    "compareNamed": "Compare {{name}} with another document"
+    "compareNamed": "Compare {{name}} with another document",
+    "selectAll": "Select all",
+    "clearSelection": "Clear selection",
+    "deleteSelected": "Delete selected ({{count}})",
+    "deleteSelectedConfirm": "Delete {{count}} documents, their results and your corrections now? This cannot be undone."
   },
   "usage": {
     "chip": "{{used}} / {{limit}} pages today",
@@ -699,7 +703,7 @@
   },
   "zipExport": {
     "title": "Download several documents",
-    "description": "Select completed documents, choose a format, and download them together as one ZIP file. The ZIP is prepared on the server, so you can leave this page and come back.",
+    "description": "Select completed documents, choose a format, and download them together as one ZIP file.",
     "selectAllCompleted": "Select all completed",
     "clearSelection": "Clear selection",
     "formatLabel": "Format",

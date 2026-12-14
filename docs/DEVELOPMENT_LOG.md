@@ -1579,3 +1579,15 @@ tested locally against the test fakes only.
     (extract/describe pictures) stays, collapsed. The API still accepts every goal id.
   - **"Find key information" removed** from the review page. Documents processed earlier with the
     key-information goal still show their Key information tab. The backend endpoints remain.
+
+### Preview pictures, bulk delete (14 December 2026)
+
+- **Preview left some pictures blank.** PDF.js was given only the document bytes, never the location
+  of its image decoders (JPEG 2000, JBIG2, colour profiles), standard fonts or character maps, so
+  pictures stored in those formats were not drawn. `vite.config.ts` now copies them from
+  `pdfjs-dist` into `public/pdfjs/` (git-ignored, served by the site, same version as the library)
+  and `lib/pdf.ts` `documentOptions` passes their URLs (preview and page count). e2e `documents`
+  checks that a synthetic PDF with a JPEG 2000 picture is drawn.
+- **My documents:** a bar above the list with **Select all** / **Clear selection** and **Delete
+  selected (N)** (confirmation first; completed documents, the same selection as the ZIP download).
+- ZIP panel description no longer says the ZIP is prepared on the server.

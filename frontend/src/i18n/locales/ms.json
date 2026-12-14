@@ -345,7 +345,11 @@
     "batchMeta": "{{done}} daripada {{total}} sedia · {{failed}} gagal · {{pages}} halaman",
     "openBatch": "Buka kelompok",
     "compare": "Bandingkan dengan…",
-    "compareNamed": "Bandingkan {{name}} dengan dokumen lain"
+    "compareNamed": "Bandingkan {{name}} dengan dokumen lain",
+    "selectAll": "Pilih semua",
+    "clearSelection": "Kosongkan pilihan",
+    "deleteSelected": "Padam yang dipilih ({{count}})",
+    "deleteSelectedConfirm": "Padam {{count}} dokumen, hasilnya dan pembetulan anda sekarang? Tindakan ini tidak boleh dibatalkan."
   },
   "usage": {
     "chip": "{{used}} / {{limit}} halaman hari ini",
@@ -803,7 +807,7 @@
   },
   "zipExport": {
     "title": "Muat turun beberapa dokumen",
-    "description": "Pilih dokumen yang telah selesai, pilih format, dan muat turun semuanya sekali gus sebagai satu fail ZIP. ZIP disediakan di pelayan, jadi anda boleh meninggalkan halaman ini dan kembali kemudian.",
+    "description": "Pilih dokumen yang telah selesai, pilih format, dan muat turun semuanya sekali gus sebagai satu fail ZIP.",
     "selectAllCompleted": "Pilih semua yang selesai",
     "clearSelection": "Kosongkan pilihan",
     "formatLabel": "Format",

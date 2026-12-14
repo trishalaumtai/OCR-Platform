@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { loadPdfJs, type PDFDocumentProxy } from '../lib/pdf'
+import { documentOptions, loadPdfJs, type PDFDocumentProxy } from '../lib/pdf'
 import { pdfFailure } from '../utils/pdfPassword'
 
 export type PdfLoadState =
@@ -28,7 +28,7 @@ export function usePdfDocument(file: File, password?: string | null): PdfLoadSta
         const data = new Uint8Array(await file.arrayBuffer())
         if (cancelled) return
         // The bytes come from memory: nothing is fetched over the network.
-        const task = pdfjs.getDocument(password ? { data, password } : { data })
+        const task = pdfjs.getDocument(documentOptions(data, password))
         destroy = () => void task.destroy()
         const doc = await task.promise
         if (!cancelled) setState({ status: 'ready', doc })
