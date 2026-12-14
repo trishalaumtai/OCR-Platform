@@ -342,9 +342,13 @@ function PictureContent({ element, described }: { element: OcrElement; described
         />
       )}
       <div className="flex gap-3 rounded-xl border border-violet-100 bg-violet-50/50 px-3.5 py-3">
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-white text-violet-500 shadow-xs">
-          <ImageIcon className="size-4.5" aria-hidden />
-        </span>
+        {/* The placeholder icon only when the picture itself is not shown: beside the real
+            picture it looked like something had not loaded. */}
+        {(!src || failed) && (
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-white text-violet-500 shadow-xs">
+            <ImageIcon className="size-4.5" aria-hidden />
+          </span>
+        )}
         <div className="min-w-0 text-sm">
           <p className="font-semibold text-stone-800">{t('elements.image')}</p>
           {element.description ? (

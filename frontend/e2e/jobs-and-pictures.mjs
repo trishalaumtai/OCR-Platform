@@ -128,6 +128,10 @@ check(
   JSON.stringify(images.slice(0, 2)),
 )
 check(
+  'pictures: no placeholder icon beside a picture that is shown',
+  (await page.$$('svg.lucide-image')).length === 0,
+)
+check(
   'pictures: image alt text is the description',
   images.every((i) => i.alt.length > 3),
 )
