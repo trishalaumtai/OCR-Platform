@@ -347,10 +347,9 @@ function PictureContent({ element, described }: { element: OcrElement; described
               <span className="text-stone-500">{t('elements.description')}</span>
               {element.description}
             </p>
-          ) : described ? (
-            <p className="mt-0.5 text-stone-500">{t('elements.noDescription')}</p>
           ) : (
-            <p className="mt-0.5 text-stone-500">{t('elements.notRequested')}</p>
+            // Descriptions not asked for: say nothing (only a requested one that failed is noted).
+            described && <p className="mt-0.5 text-stone-500">{t('elements.noDescription')}</p>
           )}
           {element.text && (
             <p className="mt-1 text-xs whitespace-pre-wrap text-stone-600">
