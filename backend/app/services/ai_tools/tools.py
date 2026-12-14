@@ -8,14 +8,12 @@ validates the JSON reply, asks once more if it is invalid, and then gives up wit
 
 from __future__ import annotations
 
-import asyncio
 import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any, TypeVar
 
 from ...config import Settings
-from ..compare import compact_text, compare_jobs, page_count
 from ..fields import reviewed_fields
 from ..llm.base import LlmClient, LlmError, LlmMessage
 from . import prompts, results
@@ -62,7 +60,6 @@ class RunContext:
     report: Callable[[dict], Awaitable[None]]  # stores progress; raises if the task is gone
     done: int = 0
     total: int = 0
-    other: dict | None = None  # compare: the second document (the user's, finished)
 
     @property
     def tool(self) -> str:
@@ -359,34 +356,6 @@ async def run_fields(ctx: RunContext) -> tuple[dict, list[int]]:
     return {"suggestions": found}, used
 
 
-# ── compare ─────────────────────────────────────────────────────────────────
-
-
-async def run_compare(ctx: RunContext) -> tuple[dict, list[int]]:
-    """Explain the deterministic comparison of this document with ``params.other``. The model
-    reads the comparison compacted to AI_CHUNK_CHARS (the changes with page numbers), never the
-    whole documents."""
-    if ctx.other is None:
-        raise ValueError("compare needs the other document")
-    comparison = await asyncio.to_thread(compare_jobs, ctx.job, ctx.other)
-    text, _cut = compact_text(comparison, ctx.settings.ai_chunk_chars)
-    first_pages, second_pages = page_count(ctx.job), page_count(ctx.other)
-    await ctx.plan(1)
-
-    def parser(reply: str) -> dict:
-        return results.compare_result(parse_reply(reply, results.CompareReply), first_pages, second_pages)
-
-    task = prompts.compare_task(language=ctx.language, max_differences=results.MAX_DIFFERENCES)
-    description = "a list of differences computed between two OCR-recognised documents of the user"
-    result = await ctx.ask(
-        prompts.build_messages("compare", text, task, description=description), prompts.COMPARE_SCHEMA, parser
-    )
-    used = sorted(
-        {c["first"]["page"] for c in comparison["changes"] if c["op"] in ("removed", "changed")}
-    )
-    return result, used
-
-
 RUNNERS: dict[str, Callable[[RunContext], Awaitable[tuple[dict, list[int]]]]] = {
     "summary": run_summary,
     "translation": run_translation,
@@ -394,7 +363,6 @@ RUNNERS: dict[str, Callable[[RunContext], Awaitable[tuple[dict, list[int]]]]] = 
     "find": run_find,
     "review": run_review,
     "fields": run_fields,
-    "compare": run_compare,
 }
 
 

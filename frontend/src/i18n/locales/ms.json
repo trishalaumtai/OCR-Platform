@@ -87,7 +87,7 @@
     "hero": {
       "badge": "Dokumen baharu",
       "title": "Ekstrak teks, jadual dan banyak lagi daripada sebarang dokumen",
-      "subtitle": "Muat naik fail, semak pratonton, kemudian pilih apa yang anda perlukan daripadanya."
+      "subtitle": "Muat naik fail, semak pratonton, kemudian tekan Proses."
     },
     "dropzone": {
       "drag": "Seret dan lepaskan dokumen di sini",
@@ -178,7 +178,8 @@
         "hint": "Menambah huraian bertulis bagi setiap gambar. Lebih perlahan (kira-kira 2 saat bagi setiap gambar)."
       },
       "batchLine": "Setiap dokumen: {{options}}"
-    }
+    },
+    "processHint": "Tekan Proses untuk membaca dokumen. Anda memilih format fail kemudian, semasa mengeksport: Word, PDF, Excel, teks dan lain-lain."
   },
   "fileProblems": {
     "unsupported": "Format fail ini tidak disokong. Sila pilih PDF atau imej ({{formats}}).",

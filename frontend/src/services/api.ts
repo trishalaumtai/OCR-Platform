@@ -14,7 +14,6 @@ import type {
   BatchDetail,
   BatchExportFormat,
   BatchSummary,
-  Comparison,
   CurrentUser,
   ErrorDetails,
   ExpertOverrides,
@@ -533,24 +532,6 @@ export function saveFieldCorrections(
 }
 
 // ── Comparing two documents ───────────────────────────────────────────────
-
-/**
- * Compares two of the user's finished documents (their reviewed text, corrections applied).
- * Computed by the server on each request and never stored. Rejects with e.g. same_document,
- * job_not_found or job_not_done.
- */
-export function compareDocuments(
-  first: string,
-  second: string,
-  signal?: AbortSignal,
-): Promise<Comparison> {
-  return request<Comparison>('/ocr/compare', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ first, second }),
-    signal,
-  })
-}
 
 // ── AI document tools ─────────────────────────────────────────────────────
 // Run in the background on the server. Document text is sent to the model only for a request

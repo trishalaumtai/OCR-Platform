@@ -13,7 +13,6 @@ import { PRIMARY_BUTTON, SECONDARY_BUTTON } from '../components/common/buttonSty
 import { Panel } from '../components/common/Panel'
 import { ExpertOptionsPanel } from '../components/upload/ExpertOptionsPanel'
 import { FileDropzone } from '../components/upload/FileDropzone'
-import { GoalPicker } from '../components/upload/GoalPicker'
 import { PdfPasswordField } from '../components/upload/PdfPasswordField'
 import { PictureOptionsPanel } from '../components/upload/PictureOptionsPanel'
 import { PrivacyNotice } from '../components/upload/PrivacyNotice'
@@ -100,7 +99,10 @@ export function UploadPage() {
     if (session.correctionsSync === 'saved') return true
     return window.confirm(t('upload.discardConfirm'))
   }
-  const goalId = settings.goal ?? capabilities?.default_goal ?? null
+  // No goal is chosen on this page any more (client decision, 14 Dec 2026): every document is
+  // processed with the default goal (Editable document, which keeps text, tables, formulas and
+  // picture images), and the format is chosen afterwards in the review page's Export menu.
+  const goalId = capabilities?.default_goal ?? null
   const goal = capabilities?.goals.find((g) => g.id === goalId) ?? null
 
   async function handleFiles(files: File[]) {
@@ -311,15 +313,7 @@ export function UploadPage() {
           <div className="space-y-4">
             <Panel>
               <div className="p-5">
-                <GoalPicker
-                  goals={capabilities.goals}
-                  value={goal.id}
-                  recommended={capabilities.default_goal}
-                  onChange={(next) => updateSettings({ goal: next })}
-                  disabled={isProcessing || startingBatch}
-                  fieldRequest={settings.fields}
-                  onFieldRequestChange={(fields) => updateSettings({ fields })}
-                />
+                <p className="text-sm text-stone-600">{t('upload.processHint')}</p>
                 {goal.picture_options && (
                   <div className="mt-4">
                     <PictureOptionsPanel

@@ -6,7 +6,6 @@ import {
   FileSearch,
   LoaderCircle,
   PencilLine,
-  ScanText,
   Trash2,
   Undo2,
 } from 'lucide-react'
@@ -34,7 +33,7 @@ import { useOcrSession } from '../context/ocrSessionContext'
 import { useAiTasks, useAssistantStatus } from '../hooks/useAiTasks'
 import { useOcrCapabilities } from '../hooks/useOcrCapabilities'
 import { errorText, goalLabel } from '../i18n/i18n'
-import { ApiError, extractFields } from '../services/api'
+import { ApiError } from '../services/api'
 import type { ResultView } from '../types/ocr'
 import { applyEdits } from '../utils/edits'
 import { resultViews, viewOrDefault } from '../utils/fields'
@@ -167,8 +166,6 @@ function ReviewResult() {
   const navigate = useNavigate()
   const assistant = useAssistantStatus()
   const aiTasks = useAiTasks(response?.job_id ?? '')
-  const [findingFields, setFindingFields] = useState(false)
-  const [findFieldsError, setFindFieldsError] = useState<ApiError | null>(null)
   const { capabilities } = useOcrCapabilities()
   const [deleting, setDeleting] = useState(false)
   const [deleteFailed, setDeleteFailed] = useState(false)
@@ -237,20 +234,6 @@ function ReviewResult() {
     document
       .getElementById('review-original')
       ?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
-  }
-
-  /** "Find key information" for documents processed with another goal (rules, no AI). */
-  async function findKeyInformation() {
-    setFindingFields(true)
-    setFindFieldsError(null)
-    try {
-      setFields(jobId, await extractFields(jobId, { category: 'general', custom_fields: [] }))
-      setView('fields')
-    } catch (err) {
-      setFindFieldsError(err instanceof ApiError ? err : new ApiError(0, 'unexpected', String(err)))
-    } finally {
-      setFindingFields(false)
-    }
   }
 
   return (
@@ -450,22 +433,6 @@ function ReviewResult() {
                   </button>
                 ))}
               </div>
-              {!response.fields && (
-                <button
-                  type="button"
-                  onClick={() => void findKeyInformation()}
-                  disabled={findingFields}
-                  aria-busy={findingFields}
-                  className={`${SECONDARY_BUTTON} px-3 py-1 text-xs`}
-                >
-                  {findingFields ? (
-                    <LoaderCircle className="size-3.5 animate-spin" aria-hidden />
-                  ) : (
-                    <ScanText className="size-3.5" aria-hidden />
-                  )}
-                  {t('review.findKeyInfo')}
-                </button>
-              )}
               {technicalAvailable && (
                 <label className="flex items-center gap-2 text-xs text-stone-600">
                   <input
@@ -478,12 +445,6 @@ function ReviewResult() {
                 </label>
               )}
             </div>
-
-            {findFieldsError && (
-              <Alert variant="error" title={t('keyInfo.extractFailed')}>
-                {errorText(t, i18n.language, findFieldsError)}
-              </Alert>
-            )}
 
             {detailsOn && (
               <Panel title={t('review.technicalDetails')}>

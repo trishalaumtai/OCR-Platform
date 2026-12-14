@@ -19,7 +19,7 @@ from __future__ import annotations
 from ..llm.base import LlmMessage
 from ..llm.prompt import DOC_END, DOC_START, LANGUAGE_NAMES, _neutralise_delimiters
 
-TOOLS = ("summary", "translation", "question", "find", "review", "fields", "compare")
+TOOLS = ("summary", "translation", "question", "find", "review", "fields")
 REVIEW_REASONS = ("spelling", "character", "broken_word", "spacing", "paragraph", "inconsistency")
 
 RULES = f"""Rules:
@@ -44,10 +44,6 @@ ROLES = {
         "inconsistent spellings). You never rewrite style or meaning."
     ),
     "fields": "You find the values of named fields (key information) in the document text.",
-    "compare": (
-        "You explain the differences between two versions of a document to the user, from a list of "
-        "differences that was computed beforehand. You only describe differences that are in the list."
-    ),
 }
 
 
@@ -152,20 +148,6 @@ def fields_task(fields: list[tuple[str, str, str]]) -> str:
     )
 
 
-def compare_task(*, language: str, max_differences: int) -> str:
-    return (
-        "The document block lists the differences between the user's first and second document: lines marked "
-        "[First pN] or [Second pN] (N = the page in that document), ADDED / REMOVED / CHANGED text, STRUCTURE and "
-        "KEY INFORMATION differences, and counts of unchanged lines. Explain what changed. overview = 2-4 "
-        f"sentences on the most important changes; differences = at most {max_differences} items, most important "
-        "first: text = one sentence describing a difference, first_pages = the page numbers N in the first document "
-        "it concerns, second_pages = the page numbers N in the second document, importance = high (amounts, dates, "
-        "names, obligations, totals), medium or low (wording, layout, typos). Only describe differences that are in "
-        "the list; never guess what unchanged text says. If the list shows no differences, say so in overview and "
-        f"return an empty differences list. Write in {language_name(language)}."
-    )
-
-
 # ── JSON schemas (Ollama structured outputs) ────────────────────────────────
 
 
@@ -212,14 +194,3 @@ def fields_schema(keys: list[str]) -> dict:
     return _obj(
         {"fields": _arr(_obj({"key": {"type": "string", "enum": keys}, "value": _STR, "page": _INT, "evidence": _STR}))}
     )
-
-
-COMPARE_SCHEMA = _obj(
-    {
-        "overview": _STR,
-        "differences": _arr(
-            _obj({"text": _STR, "first_pages": _PAGES, "second_pages": _PAGES,
-                  "importance": {"type": "string", "enum": ["high", "medium", "low"]}})
-        ),
-    }
-)

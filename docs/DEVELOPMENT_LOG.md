@@ -1566,3 +1566,16 @@ tested locally against the test fakes only.
 - The Compare documents page, its sidebar link and the "Compare with…" button are removed from the
   frontend. The backend endpoint `POST /api/ocr/compare` and the `compare` AI tool are still in place
   (tested, unused by the interface) and can be removed or re-enabled later.
+
+### Simpler upload and review pages; comparison deleted (14 December 2026)
+
+- Client decisions:
+  - **Comparison deleted** from the backend too: `services/compare.py`, `routes/compare.py`, the
+    `compare` AI tool and its deletion cascade, `tests/test_compare.py`. The AI tool files are back to
+    their Priority 1 state; `AiTaskStore.prepare` deletes any stored `compare` task left behind.
+  - **No goal choice on the upload page:** just the preview and **Process**. Every document uses the
+    default goal (Editable document: text, tables, formulas and picture images), so every export
+    format can be chosen afterwards in the review page's Export menu. *Additional options*
+    (extract/describe pictures) stays, collapsed. The API still accepts every goal id.
+  - **"Find key information" removed** from the review page. Documents processed earlier with the
+    key-information goal still show their Key information tab. The backend endpoints remain.

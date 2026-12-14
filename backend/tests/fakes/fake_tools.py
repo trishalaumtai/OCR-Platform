@@ -15,9 +15,6 @@ never followed (the fake only ever quotes them as text).
     review       known OCR slips: TYPOS below, a 0 inside a word ("D0cument"), double spaces
     fields       for each asked field, the first line containing its label (value after ":" or after
                  the label), else for e-mail / date / amount kinds the first matching pattern
-    compare      overview "Fake comparison ... N difference(s)" (Malay when asked); one difference per
-                 ADDED / REMOVED / CHANGED line of the list (at most 15), citing its [First pN] /
-                 [Second pN] pages; CHANGED is high importance, the others medium
 """
 
 from __future__ import annotations
@@ -207,30 +204,6 @@ def _fields(lines: list[tuple[int, str]], task: str) -> dict:
     return {"fields": out}
 
 
-_CHANGE = re.compile(r"^\[(?:First p(\d+))?(?: \| )?(?:Second p(\d+))?\] (ADDED|REMOVED|CHANGED): (.*)$")
-
-
-def _compare(document: str, task: str) -> dict:
-    differences = []
-    for raw in document.splitlines():
-        match = _CHANGE.match(raw.strip())
-        if not match:
-            continue
-        first, second, op, text = match.groups()
-        differences.append({
-            "text": f"{op.capitalize()}: {text}"[:300],
-            "first_pages": [int(first)] if first else [],
-            "second_pages": [int(second)] if second else [],
-            "importance": "high" if op == "CHANGED" else "medium",
-        })
-    differences = differences[:15]
-    if _malay(task):
-        overview = f"Perbandingan palsu daripada pelayan model ujian: {len(differences)} perbezaan."
-    else:
-        overview = f"Fake comparison from the test model server: {len(differences)} difference(s)."
-    return {"overview": overview, "differences": differences}
-
-
 def structured_reply(messages: list[dict], schema: dict) -> dict:  # noqa: ARG001 (the schema is implied by the tool)
     tool, document, task = _parts(messages)
     lines = _page_lines(document)
@@ -246,6 +219,4 @@ def structured_reply(messages: list[dict], schema: dict) -> dict:  # noqa: ARG00
         return _review(document)
     if tool == "fields":
         return _fields(lines, task)
-    if tool == "compare":
-        return _compare(document, task)
     return {}

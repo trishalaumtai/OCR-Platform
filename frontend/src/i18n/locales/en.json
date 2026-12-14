@@ -87,7 +87,7 @@
     "hero": {
       "badge": "New document",
       "title": "Extract text, tables and more from any document",
-      "subtitle": "Upload a file, check the preview, then choose what you need from it."
+      "subtitle": "Upload a file, check the preview, then press Process."
     },
     "dropzone": {
       "drag": "Drag and drop a document here",
@@ -178,7 +178,8 @@
         "hint": "Adds a written description of each picture. Slower (about 2 seconds per picture)."
       },
       "batchLine": "Every document: {{options}}"
-    }
+    },
+    "processHint": "Press Process to read the document. You choose the file format afterwards, when you export: Word, PDF, Excel, text and more."
   },
   "fileProblems": {
     "unsupported": "This file format is not supported. Please choose a PDF or an image ({{formats}}).",

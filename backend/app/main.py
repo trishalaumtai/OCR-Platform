@@ -34,7 +34,7 @@ from fastapi.responses import JSONResponse
 from . import __version__
 from .config import Settings
 from .errors import PlatformError, register_error_handlers
-from .routes import ai_tools, assistant, auth, compare, exports, fields, health, ocr
+from .routes import ai_tools, assistant, auth, exports, fields, health, ocr
 from .services.identity import check_origin
 from .services.limits import UploadGate
 from .services.llm import build_llm_client
@@ -191,7 +191,6 @@ def create_app(
     app.include_router(ocr.router, prefix=API_PREFIX)
     app.include_router(exports.router, prefix=API_PREFIX)
     app.include_router(fields.router, prefix=API_PREFIX)
-    app.include_router(compare.router, prefix=API_PREFIX)
     app.include_router(assistant.router, prefix=API_PREFIX)
     app.include_router(ai_tools.router, prefix=API_PREFIX)
 

@@ -358,12 +358,6 @@ def _find_dates(text: str) -> list[tuple[int, int, str, str | None]]:
     return sorted(found)
 
 
-def find_dates(text: str) -> list[tuple[int, int, str, str | None]]:
-    """Public view of the date detector (used by document comparison): (start, end, text, ISO date
-    or None when ambiguous) for every date in ``text``."""
-    return _find_dates(text)
-
-
 def _plain_decimal(number: str) -> str:
     return number.replace(",", "")
 

@@ -1,5 +1,4 @@
-"""AI document tools (contract §3): summary, translation, question, find, OCR review, missing fields,
-and the explanation of a document comparison (P2 contract §C2).
+"""AI document tools (contract §3): summary, translation, question, find, OCR review, missing fields.
 
 ``text``     the reviewed document text per page, chunking, retrieval, language detection
 ``prompts``  the messages (``TOOL: <name>``, untrusted document block, task last) and JSON schemas
