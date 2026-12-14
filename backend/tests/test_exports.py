@@ -152,7 +152,7 @@ CROPS = {PIC_URL: png((240, 120))}
 
 
 def test_formats_and_contract_shape():
-    assert FORMATS == ("docx", "pdf", "xlsx", "txt", "md", "csv", "json", "html", "tex", "jsonl", "images")
+    assert FORMATS == ("docx", "pdf", "xlsx", "txt", "md", "csv", "json", "html", "tex", "images")
     assert BATCH_FORMATS == FORMATS
     job = rich_job()
     assert set(availability(job, original_available=True)) == set(BATCH_FORMATS)
@@ -184,7 +184,6 @@ def test_filenames():
     assert export_filename(job_of([], name=".pdf"), "md") == "document-ocr.md"
     assert export_filename(job, "images") == "Laporan Jualan-ocr-images.zip"
     assert export_filename(job, "tex") == "Laporan Jualan-ocr.tex"
-    assert export_filename(job, "jsonl") == "Laporan Jualan-ocr-knowledge-base.jsonl"
     with pytest.raises(ValueError):
         export_filename(job, "exe")
 
@@ -240,7 +239,7 @@ def test_availability_reasons():
     empty = job_of([page(0, [])])
     reasons = availability(empty, original_available=True)
     assert reasons["txt"] == reasons["md"] == reasons["docx"] == reasons["html"] == "no_text"
-    assert reasons["tex"] == reasons["jsonl"] == "no_text"
+    assert reasons["tex"] == "no_text"
     assert reasons["images"] == "no_images"
     assert reasons["pdf"] == "no_text"
     assert reasons["json"] is None

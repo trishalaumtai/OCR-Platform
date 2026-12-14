@@ -1,5 +1,5 @@
 /**
- * Priority 2 in the real app: the "More formats" exports (LaTeX, AI knowledge base, pictures ZIP),
+ * Priority 2 in the real app: the "More formats" exports (LaTeX, pictures ZIP),
  * the picture options at upload reaching the backend, form checkboxes corrected and kept after a
  * reload. (The Compare documents page was removed on 14 Dec 2026.) Needs the fake OCR and model servers (see e2e/lib.mjs).
  */
@@ -82,12 +82,11 @@ await wait(150)
 const items = await menuItems()
 const labels = items.map((i) => i.label)
 check(
-  'export menu: the eight formats, then LaTeX, AI knowledge base and Pictures',
-  labels.length === 11 &&
+  'export menu: the eight formats, then LaTeX and Pictures (no AI knowledge base)',
+  labels.length === 10 &&
     labels[0].startsWith('Word') &&
     labels[8] === 'LaTeX (.tex)' &&
-    labels[9] === 'AI knowledge base (.jsonl)' &&
-    labels[10] === 'Pictures (.zip)',
+    labels[9] === 'Pictures (.zip)',
   JSON.stringify(labels),
 )
 
@@ -111,34 +110,6 @@ check(
     texText.includes('\\end{document}'),
   tex?.name,
 )
-const jsonl = await download('AI knowledge base')
-const records = jsonl
-  ? jsonl.content
-      .toString('utf8')
-      .split('\n')
-      .filter(Boolean)
-      .map((line) => {
-        try {
-          return JSON.parse(line)
-        } catch {
-          return null
-        }
-      })
-  : []
-check(
-  'knowledge base: one JSON record per line, document first, then chunks',
-  Boolean(jsonl) &&
-    jsonl.name.endsWith('-ocr-knowledge-base.jsonl') &&
-    records.length > 1 &&
-    records.every(Boolean) &&
-    records[0].record === 'document' &&
-    records.slice(1).every((r) => r.record === 'chunk' && typeof r.text === 'string'),
-  `${jsonl?.name} ${records.length}`,
-)
-check(
-  'knowledge base: no owner or user ids',
-  !/"(owner|user_id)"/.test(jsonl?.content.toString('utf8') ?? ''),
-)
 const pictures = await download('Pictures')
 check(
   'pictures: downloaded as a ZIP',
@@ -155,8 +126,8 @@ const zipFormats = await page.$$eval('[data-testid=zip-export] select option', (
   options.map((o) => o.value),
 )
 check(
-  'ZIP export: LaTeX, knowledge base and pictures offered',
-  ['tex', 'jsonl', 'images'].every((f) => zipFormats.includes(f)),
+  'ZIP export: LaTeX and pictures offered, no knowledge base',
+  ['tex', 'images'].every((f) => zipFormats.includes(f)) && !zipFormats.includes('jsonl'),
   zipFormats.join(','),
 )
 

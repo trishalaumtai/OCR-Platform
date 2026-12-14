@@ -7,7 +7,7 @@ information (``fields_of`` returns None) the exports behave exactly as they did 
 
 Form fields and checkboxes (Priority 2 §B2): ``form_rows``/``checkbox_rows`` for the tables of each
 format, and ``form_lines``/``checkbox_lines`` as plain "Label: value" / "Group: ☒ Label" lines (used
-by the LaTeX and knowledge-base exports). Their labels are in ``FORM_LABELS`` (English and Malay).
+by the LaTeX export). Their labels are in ``FORM_LABELS`` (English and Malay).
 """
 
 from __future__ import annotations

@@ -39,7 +39,7 @@ export interface ExportOption {
   /** null when the format can be downloaded; else the translation key of the reason. */
   unavailable: string | null
   recommended: boolean
-  /** Shown under "More formats" (LaTeX, knowledge base, pictures) rather than in the main list. */
+  /** Shown under "More formats" (LaTeX, pictures) rather than in the main list. */
   more: boolean
 }
 
@@ -137,7 +137,6 @@ export const BATCH_EXPORT_FORMATS: readonly BatchExportFormat[] = [
   'html',
   'csv',
   'tex',
-  'jsonl',
   'images',
 ]
 

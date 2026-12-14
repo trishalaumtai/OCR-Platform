@@ -27,6 +27,7 @@ import { useOcrCapabilities } from '../hooks/useOcrCapabilities'
 import { errorText, translate, type Message } from '../i18n/i18n'
 import type { OcrCapabilities } from '../types/ocr'
 import { previewKind, validateSelectedFile } from '../utils/fileValidation'
+import { randomId } from '../utils/randomId'
 import {
   canProcessWith,
   NO_PASSWORD,
@@ -134,7 +135,7 @@ export function UploadPage() {
   }
 
   async function addToBatch(added: File, caps: OcrCapabilities) {
-    const id = `${fileId(added)}-${crypto.randomUUID()}`
+    const id = `${fileId(added)}-${randomId()}`
     const sameFile = (f: BatchFile) =>
       f.file.name === added.name &&
       f.file.size === added.size &&

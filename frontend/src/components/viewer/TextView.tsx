@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { OcrResult } from '../../types/ocr'
 import { documentToPlainText } from '../../utils/resultText'
+import { copyText } from '../../utils/copyText'
 
 /** The whole document as plain text (with the reviewer's corrections), ready to copy. */
 export function TextView({
@@ -17,13 +18,9 @@ export function TextView({
   const [copied, setCopied] = useState(false)
 
   async function copy() {
-    try {
-      await navigator.clipboard.writeText(text)
-      setCopied(true)
-      window.setTimeout(() => setCopied(false), 2000)
-    } catch {
-      setCopied(false) // clipboard blocked (e.g. insecure context); the text can still be selected
-    }
+    const ok = await copyText(text)
+    setCopied(ok)
+    if (ok) window.setTimeout(() => setCopied(false), 2000)
   }
 
   if (!text) {

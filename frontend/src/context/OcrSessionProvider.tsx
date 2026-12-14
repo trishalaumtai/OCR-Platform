@@ -26,6 +26,7 @@ import {
   type ProcessOutcome,
 } from './ocrSessionContext'
 import { INITIAL_STATE, reducer, toProcessingError } from './sessionReducer'
+import { randomId } from '../utils/randomId'
 
 export function OcrSessionProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(reducer, INITIAL_STATE)
@@ -303,10 +304,4 @@ function sameEdits(a: ElementEdits, b: ElementEdits): boolean {
   return keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key])
 }
 
-function newSubmissionKey(): string {
-  return typeof crypto.randomUUID === 'function'
-    ? crypto.randomUUID()
-    : Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
-        b.toString(16).padStart(2, '0'),
-      ).join('')
-}
+const newSubmissionKey = randomId

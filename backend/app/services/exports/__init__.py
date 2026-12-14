@@ -3,8 +3,7 @@ other than reading the stored upload (searchable PDF) and writing to the given s
 ``write_export`` in a worker thread. Corrections are applied here; the job is never mutated. Nothing
 here logs document content or file names.
 
-Formats: docx, pdf, xlsx, txt, md, csv, json, html, tex (LaTeX), jsonl (knowledge-base chunks) and
-images (a ZIP of the picture crops). See each module's docstring for what the format contains and
+Formats: docx, pdf, xlsx, txt, md, csv, json, html, tex (LaTeX) and images (a ZIP of the picture crops). See each module's docstring for what the format contains and
 its known limits.
 """
 
@@ -26,7 +25,7 @@ from .common import (
     safe_base,
 )
 
-FORMATS = ("docx", "pdf", "xlsx", "txt", "md", "csv", "json", "html", "tex", "jsonl", "images")
+FORMATS = ("docx", "pdf", "xlsx", "txt", "md", "csv", "json", "html", "tex", "images")
 BATCH_FORMATS = FORMATS
 
 MEDIA_TYPES = {
@@ -39,7 +38,6 @@ MEDIA_TYPES = {
     "json": "application/json",
     "html": "text/html; charset=utf-8",
     "tex": "application/x-tex; charset=utf-8",
-    "jsonl": "application/x-ndjson; charset=utf-8",
     "zip": "application/zip",
     "images": "application/zip",
 }
@@ -124,7 +122,7 @@ def availability(job: dict, *, original_available: bool) -> dict[str, str | None
             out[fmt] = None if fields is not None or any(t.parsed for t in tables) else "no_tables"
         elif fmt == "txt":
             out[fmt] = None if to_plain_text(result) else "no_text"
-        elif fmt in ("docx", "md", "html", "tex", "jsonl"):
+        elif fmt in ("docx", "md", "html", "tex"):
             out[fmt] = None if content else "no_text"
         elif fmt == "pdf":
             out[fmt] = pdf_reason(job, result, original_available)
@@ -150,8 +148,6 @@ def export_filename(job: dict, fmt: str, *, table: int | None = None) -> str:
             return f"{base}-ocr-tables.zip"
     if fmt == "images":
         return f"{base}-ocr-images.zip"
-    if fmt == "jsonl":
-        return f"{base}-ocr-knowledge-base.jsonl"
     return f"{base}-ocr.{fmt}"
 
 
@@ -251,12 +247,6 @@ def write_export(source: ExportSource, fmt: str, out: BinaryIO, *, table: int | 
         if not content:
             raise ExportUnavailable("no_text")
         write_tex(job, result, name, out, language, fields)
-    elif fmt == "jsonl":
-        from .knowledge_base import write_jsonl
-
-        if not content:
-            raise ExportUnavailable("no_text")
-        write_jsonl(job, result, out, language, fields)
     elif fmt == "images":
         from .images import write_images
 

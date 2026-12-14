@@ -504,10 +504,6 @@
         "label": "LaTeX (.tex)",
         "hint": "Untuk matematik dan dokumen akademik"
       },
-      "jsonl": {
-        "label": "Pangkalan pengetahuan AI (.jsonl)",
-        "hint": "Teks dalam bahagian, sedia untuk carian atau alat AI"
-      },
       "images": {
         "label": "Gambar (.zip)",
         "hint": "Imej gambar bersama kapsyen dan huraiannya"
@@ -523,8 +519,7 @@
       "json": "JSON",
       "html": "HTML",
       "images": "Imej",
-      "tex": "LaTeX",
-      "jsonl": "Pangkalan pengetahuan AI"
+      "tex": "LaTeX"
     },
     "reasons": {
       "no_tables": "Tiada jadual ditemui",
@@ -542,7 +537,7 @@
     "saveFailed": "Pembetulan terkini anda tidak dapat disimpan, jadi tiada apa-apa dimuat turun. Sila cuba lagi.",
     "more": {
       "label": "Lebih banyak format",
-      "hint": "LaTeX, pangkalan pengetahuan AI dan gambar"
+      "hint": "LaTeX dan gambar"
     }
   },
   "assistant": {

@@ -1,6 +1,7 @@
 import { Check, Copy } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { copyText } from '../../utils/copyText'
 
 /**
  * Developer view of the raw OCR data, collapsed by default and shown only with "Technical
@@ -13,13 +14,9 @@ export function RawJsonPanel({ label, data }: { label: string; data: unknown }) 
   const json = JSON.stringify(data, null, 2)
 
   async function copy() {
-    try {
-      await navigator.clipboard.writeText(json)
-      setCopied(true)
-      window.setTimeout(() => setCopied(false), 2000)
-    } catch {
-      setCopied(false) // clipboard blocked; the text can still be selected
-    }
+    const ok = await copyText(json)
+    setCopied(ok)
+    if (ok) window.setTimeout(() => setCopied(false), 2000)
   }
 
   return (

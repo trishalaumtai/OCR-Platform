@@ -90,7 +90,7 @@ export type ResultView = 'document' | 'text' | 'tables' | 'fields'
  * preferred formats best first; the review page marks the first available one as "Recommended".
  */
 export type ExportFormat =
-  'docx' | 'pdf' | 'xlsx' | 'txt' | 'md' | 'csv' | 'json' | 'html' | 'tex' | 'jsonl' | 'images'
+  'docx' | 'pdf' | 'xlsx' | 'txt' | 'md' | 'csv' | 'json' | 'html' | 'tex' | 'images'
 /** The eight everyday formats, shown first in the Export menu. */
 export const MAIN_EXPORT_FORMATS: readonly ExportFormat[] = [
   'docx',
@@ -103,7 +103,7 @@ export const MAIN_EXPORT_FORMATS: readonly ExportFormat[] = [
   'html',
 ]
 /** Formats for special uses, under "More formats" in the Export menu. */
-export const MORE_EXPORT_FORMATS: readonly ExportFormat[] = ['tex', 'jsonl', 'images']
+export const MORE_EXPORT_FORMATS: readonly ExportFormat[] = ['tex', 'images']
 /** Every export format, in the order the server lists them. */
 export const EXPORT_FORMATS: readonly ExportFormat[] = [
   ...MAIN_EXPORT_FORMATS,

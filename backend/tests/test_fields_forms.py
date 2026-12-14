@@ -1,6 +1,6 @@
 """Form fields and checkboxes (Priority 2 contract §B): the deterministic rules (services/fields/forms.py),
 the reviewed view with checkbox corrections, ``PUT .../fields/corrections`` with ``checkboxes``, and the
-exports (json, xlsx, csv, md, html, docx, plus the line helpers for the LaTeX and knowledge-base exports).
+exports (json, xlsx, csv, md, html, docx, plus the line helpers for the LaTeX export).
 
 The checkbox strings are the exact ones the live OCR model returned for a synthetic form. All documents
 here are synthetic (made-up people only)."""

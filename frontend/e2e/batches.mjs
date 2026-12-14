@@ -13,6 +13,14 @@ const s = await start('batches')
 const { page, check, text, waitText, clickByText, scenarioFile, out, downloads } = s
 const shot = (name) => page.screenshot({ path: path.join(out, name) })
 
+// Behave like the real site, which is served over plain HTTP (not a secure context): there,
+// crypto.randomUUID and navigator.clipboard do not exist. Calling randomUUID used to drop every
+// chosen file ("0 documents"); localhost has both, so the tests never saw it.
+await page.evaluateOnNewDocument(() => {
+  delete Object.getPrototypeOf(crypto).randomUUID
+  Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true })
+})
+
 page.on('dialog', async (dialog) => {
   if (dialog.type() !== 'beforeunload') await dialog.accept() // delete confirmations
 })
@@ -51,6 +59,10 @@ await page
   .waitForFunction(() => !document.body.innerText.includes('counting pages'), { timeout: 15000 })
   .catch(() => null)
 let listed = await rows()
+check(
+  'plain-HTTP conditions: no crypto.randomUUID, no clipboard API',
+  await page.evaluate(() => typeof crypto.randomUUID === 'undefined' && !navigator.clipboard),
+)
 check('batch: every chosen file is listed', listed.length === 6, String(listed.length))
 check(
   'batch: type, size and pages per file',

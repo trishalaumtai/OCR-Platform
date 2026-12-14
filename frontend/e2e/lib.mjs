@@ -426,7 +426,7 @@ export async function start(suite) {
       await page.click('button[aria-haspopup=menu]')
       await page.waitForSelector('[role=menu]')
       if (!(await helpers.clickByText('[role=menuitem]:not([aria-expanded])', label))) {
-        // LaTeX, the knowledge base and the pictures ZIP are under "More formats".
+        // LaTeX and the pictures ZIP are under "More formats".
         await page.click('[role=menu] [data-testid=more-formats]').catch(() => null)
         await wait(100)
         await helpers.clickByText('[role=menuitem]:not([aria-expanded])', label)

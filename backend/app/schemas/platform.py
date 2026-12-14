@@ -17,7 +17,7 @@ from .ocr_service import Engine, Mode, OcrResult
 ResultView = Literal["document", "text", "tables", "fields"]
 # Export formats, all generated on the server (services/exports/). The first one listed for a goal
 # is the one it recommends; users may pick any available format.
-ExportFormat = Literal["docx", "pdf", "xlsx", "txt", "md", "csv", "json", "html", "tex", "jsonl", "images"]
+ExportFormat = Literal["docx", "pdf", "xlsx", "txt", "md", "csv", "json", "html", "tex", "images"]
 # Background ZIP exports offer the same formats.
 BatchExportFormat = ExportFormat
 

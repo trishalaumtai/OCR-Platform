@@ -15,6 +15,7 @@ import type { OcrResult } from '../../types/ocr'
 import { orderSuggestions, suggestionEdit, translationText } from '../../utils/aiTools'
 import { SECONDARY_BUTTON } from '../common/buttonStyles'
 import { PageLink, type LocateFn } from './AiTaskParts'
+import { copyText } from '../../utils/copyText'
 
 /** AI text is shown as plain text (React escapes it), never as HTML or Markdown. */
 const AI_TEXT = 'break-words whitespace-pre-wrap text-sm text-stone-800'
@@ -103,13 +104,9 @@ export function TranslationView({
   const base = documentName.replace(/\.[^.]+$/, '') || 'document'
 
   async function copy() {
-    try {
-      await navigator.clipboard.writeText(text)
-      setCopied(true)
-      window.setTimeout(() => setCopied(false), 2000)
-    } catch {
-      setCopied(false)
-    }
+    const ok = await copyText(text)
+    setCopied(ok)
+    if (ok) window.setTimeout(() => setCopied(false), 2000)
   }
 
   return (

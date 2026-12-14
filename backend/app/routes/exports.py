@@ -80,7 +80,7 @@ def _generation_slots(request: Request, size: int) -> asyncio.Semaphore:
 async def export_job(
     request: Request,
     job_id: str = Path(pattern=ID),
-    format: str = Query(..., max_length=20, description="docx, pdf, xlsx, txt, md, csv, json, html, tex, jsonl or images"),
+    format: str = Query(..., max_length=20, description="docx, pdf, xlsx, txt, md, csv, json, html, tex or images"),
     table: int | None = Query(None, ge=1, le=100_000, description="csv only: just this table (1-based)"),
     language: Literal["en", "ms"] = Query("en", description="Language of the labels in the file"),
     settings: Settings = Depends(get_settings),

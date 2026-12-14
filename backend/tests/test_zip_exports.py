@@ -173,17 +173,19 @@ def test_images_are_unpacked_into_a_folder(client, fake_ocr):
     assert fake_ocr.media_requests
 
 
-@pytest.mark.parametrize("fmt", ["tex", "jsonl"])
-def test_latex_and_knowledge_base_in_a_zip(client, fmt):
+def test_latex_in_a_zip(client):
     job_id = done(client, "sheet-table.pdf")
-    _, archive = finished_zip(client, fmt, job_ids=[job_id])
-    name = f"sheet-table.{fmt}"
+    _, archive = finished_zip(client, "tex", job_ids=[job_id])
+    name = "sheet-table.tex"
     assert summary_of(archive)["items"][0] == {"job_id": job_id, "file": name, "status": "exported", "reason": None}
     data = archive.read(f"{ROOT}/{name}").decode("utf-8")
-    if fmt == "tex":
-        assert data.rstrip().endswith("\\end{document}")
-    else:
-        assert json.loads(data.splitlines()[0])["document"]["job_id"] == job_id
+    assert data.rstrip().endswith("\\end{document}")
+
+
+def test_the_knowledge_base_format_is_gone(client):
+    job_id = done(client, "sheet-table.pdf")
+    response = client.get(f"/api/ocr/jobs/{job_id}/export", params={"format": "jsonl"})
+    assert response.status_code == 422
 
 
 def test_duplicate_names_get_a_number(client):

@@ -43,10 +43,9 @@ describe('export menu options', () => {
       'json',
       'html',
       'tex',
-      'jsonl',
       'images',
     ])
-    expect(options.filter((o) => o.more).map((o) => o.format)).toEqual(['tex', 'jsonl', 'images'])
+    expect(options.filter((o) => o.more).map((o) => o.format)).toEqual(['tex', 'images'])
   })
 
   it('handles the extra formats like the others (availability and reasons)', () => {
@@ -54,9 +53,8 @@ describe('export menu options', () => {
     const byFormat = Object.fromEntries(options.map((o) => [o.format, o.unavailable]))
     expect(byFormat.images).toBe('export.reasons.no_images')
     expect(byFormat.tex).toBe('export.reasons.no_text')
-    expect(byFormat.jsonl).toBeNull()
     // A backend that does not list the new formats yet: they are offered, and it explains a refusal.
-    const older = allAvailable.filter((e) => !['tex', 'jsonl', 'images'].includes(e.format))
+    const older = allAvailable.filter((e) => !['tex', 'images'].includes(e.format))
     expect(
       exportOptions(older, [])
         .filter((o) => o.more)
@@ -260,7 +258,6 @@ describe('ZIP exports', () => {
       'html',
       'csv',
       'tex',
-      'jsonl',
       'images',
     ])
     for (const format of BATCH_EXPORT_FORMATS) {

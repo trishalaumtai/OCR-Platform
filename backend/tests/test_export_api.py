@@ -18,7 +18,7 @@ from app.services.export_support import content_disposition
 
 from .conftest import SAMPLE_BYTES, UserClient, follow, make_settings
 
-FORMATS = ["docx", "pdf", "xlsx", "txt", "md", "csv", "json", "html", "tex", "jsonl", "images"]
+FORMATS = ["docx", "pdf", "xlsx", "txt", "md", "csv", "json", "html", "tex", "images"]
 # Formats a document with text and a table (no pictures) can be downloaded in.
 DOCUMENT_FORMATS = [f for f in FORMATS if f != "images"]
 
@@ -100,11 +100,6 @@ def test_each_format_downloads_a_real_file(client, fmt):
         assert "Notebook" in reader.pages[0].extract_text()
     elif fmt == "json":
         assert json.loads(content)
-    elif fmt == "jsonl":
-        assert response.headers["content-type"].startswith("application/x-ndjson")
-        records = [json.loads(line) for line in content.decode("utf-8").splitlines()]
-        assert records[0]["record"] == "document" and records[0]["document"]["job_id"] == job["job_id"]
-        assert any(r.get("kind") == "table" and "Notebook" in r["text"] for r in records[1:])
     elif fmt == "csv":
         rows = list(csv.reader(io.StringIO(content.decode("utf-8-sig"))))
         assert ["Notebook", "12", "2.50"] in rows

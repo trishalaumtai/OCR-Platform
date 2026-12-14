@@ -26,7 +26,7 @@ interface ExportMenuProps {
  * "Export" button with a menu of every format. The server makes each file from the stored result
  * and the saved corrections, so pending corrections are saved first; formats the server cannot make
  * for this document stay in the menu, disabled, with the reason. The eight everyday formats come
- * first; LaTeX, the AI knowledge base and the pictures ZIP sit under "More formats", collapsed
+ * first; LaTeX and the pictures ZIP sit under "More formats", collapsed
  * until opened (it is a menu item too, so the arrow keys reach it).
  */
 export function ExportMenu({ response, edits, goalFormats }: ExportMenuProps) {

@@ -504,10 +504,6 @@
         "label": "LaTeX (.tex)",
         "hint": "For maths and academic documents"
       },
-      "jsonl": {
-        "label": "AI knowledge base (.jsonl)",
-        "hint": "Text in sections, ready for search or AI tools"
-      },
       "images": {
         "label": "Pictures (.zip)",
         "hint": "Picture images with their captions and descriptions"
@@ -523,8 +519,7 @@
       "json": "JSON",
       "html": "HTML",
       "images": "Images",
-      "tex": "LaTeX",
-      "jsonl": "AI knowledge base"
+      "tex": "LaTeX"
     },
     "reasons": {
       "no_tables": "No tables were found",
@@ -542,7 +537,7 @@
     "saveFailed": "Your latest corrections could not be saved, so nothing was downloaded. Please try again.",
     "more": {
       "label": "More formats",
-      "hint": "LaTeX, AI knowledge base and pictures"
+      "hint": "LaTeX and pictures"
     }
   },
   "assistant": {
