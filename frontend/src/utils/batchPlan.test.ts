@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { batchTotals, pageProblem, type BatchFile } from './batchPlan'
+import { batchTotals, pageProblem, planBatches, type BatchFile } from './batchPlan'
 
 const limits = {
   max_pages_per_document: 50,
@@ -32,28 +32,45 @@ describe('batch plan', () => {
       sizeBytes: 3000,
       pages: 11,
       ready: true,
-      problems: [],
     })
+    expect(totals.groups.map((g) => g.map((f) => f.id))).toEqual([['a.pdf', 'b.png']])
   })
 
-  it('is not ready while pages are being counted, or with an invalid file', () => {
+  it('is not ready while pages are being counted, or with no usable file', () => {
     expect(batchTotals([item('a.pdf', 10, null, { counting: true })], limits).ready).toBe(false)
     const invalid = item('b.pdf', 10, 60, { problem: { key: 'batch.problems.tooManyPages' } })
     expect(batchTotals([invalid], limits)).toMatchObject({ ready: false, invalidFiles: 1 })
   })
 
-  it('names every batch limit that is exceeded', () => {
-    const files = [
-      item('a.pdf', 600_000, 40),
-      item('b.pdf', 600_000, 40),
-      item('c.pdf', 10, 30),
-      item('d.pdf', 10, 1),
-    ]
-    const keys = batchTotals(files, limits).problems.map((p) => p.key)
-    expect(keys).toEqual([
-      'batch.problems.tooManyFiles',
-      'batch.problems.tooLarge',
-      'batch.problems.tooManyPagesTotal',
+  it('skips files that cannot be used instead of blocking the rest', () => {
+    const invalid = item('b.pdf', 10, 60, { problem: { key: 'batch.problems.tooManyPages' } })
+    const totals = batchTotals([item('a.pdf', 10, 1), invalid, item('c.pdf', 10, 1)], limits)
+    expect(totals).toMatchObject({ ready: true, invalidFiles: 1 })
+    expect(totals.groups.map((g) => g.map((f) => f.id))).toEqual([['a.pdf', 'c.pdf']])
+  })
+
+  it('splits a selection over the batch limits into batches that each fit', () => {
+    const ids = (files: BatchFile[]) => planBatches(files, limits).map((g) => g.map((f) => f.id))
+    // At most 3 files per batch.
+    expect(ids(['a', 'b', 'c', 'd', 'e'].map((n) => item(n, 1, 1)))).toEqual([
+      ['a', 'b', 'c'],
+      ['d', 'e'],
+    ])
+    // At most 1 MB per batch.
+    expect(ids([item('a', 600_000, 1), item('b', 600_000, 1), item('c', 10, 1)])).toEqual([
+      ['a'],
+      ['b', 'c'],
+    ])
+    // At most 100 pages per batch; an unknown count is taken as the per-document maximum (50).
+    expect(ids([item('a', 1, 40), item('b', 1, 40), item('c', 1, 30), item('d', 1, null)])).toEqual(
+      [
+        ['a', 'b'],
+        ['c', 'd'],
+      ],
+    )
+    expect(ids([item('a', 1, null), item('b', 1, null), item('c', 1, null)])).toEqual([
+      ['a', 'b'],
+      ['c'],
     ])
   })
 
@@ -73,8 +90,6 @@ describe('batch plan', () => {
 
   it('uses the documented defaults with an older backend', () => {
     const many = Array.from({ length: 11 }, (_, n) => item(`${n}.png`, 1, 1))
-    expect(batchTotals(many, {}).problems.map((p) => p.key)).toEqual([
-      'batch.problems.tooManyFiles',
-    ])
+    expect(planBatches(many, {}).map((g) => g.length)).toEqual([10, 1])
   })
 })

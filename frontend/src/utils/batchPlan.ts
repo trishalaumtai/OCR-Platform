@@ -55,35 +55,54 @@ export interface BatchTotals {
   /** Some counts are still being read (or could not be read). */
   pagesUncertain: boolean
   counting: boolean
+  /** Files that cannot be used: they are skipped when the batch is sent. */
   invalidFiles: number
-  /** Batch-wide problems: too many files, too large, too many pages. */
-  problems: Message[]
-  /** Ready to send: at least one file, every file valid, every count read, within every limit. */
+  /** The usable files, grouped into batches that each fit the server's limits. */
+  groups: BatchFile[][]
+  /** Ready to send: every count read and at least one usable file. */
   ready: boolean
 }
 
+/**
+ * Splits the usable files (no problem), in order, into batches that each stay within the batch
+ * limits: at most maxFiles documents, maxMb megabytes and maxBatchPages pages. A file whose page
+ * count is unknown is counted at the per-document maximum, so the server never refuses a group.
+ * The server's limits are not raised: a large selection simply becomes several batches.
+ */
+export function planBatches(files: BatchFile[], capabilities: BatchLimits): BatchFile[][] {
+  const { maxFiles, maxMb, maxBatchPages, maxPages } = limitsOf(capabilities)
+  const maxBytes = maxMb * 1024 * 1024
+  const groups: BatchFile[][] = []
+  let current: BatchFile[] = []
+  let bytes = 0
+  let pages = 0
+  for (const f of files) {
+    if (f.problem) continue
+    const filePages = f.pages ?? maxPages
+    const fits =
+      current.length < maxFiles &&
+      bytes + f.file.size <= maxBytes &&
+      pages + filePages <= maxBatchPages
+    if (!fits && current.length > 0) {
+      groups.push(current)
+      current = []
+      bytes = 0
+      pages = 0
+    }
+    current.push(f)
+    bytes += f.file.size
+    pages += filePages
+  }
+  if (current.length > 0) groups.push(current)
+  return groups
+}
+
 export function batchTotals(files: BatchFile[], capabilities: BatchLimits): BatchTotals {
-  const { maxFiles, maxMb, maxBatchPages } = limitsOf(capabilities)
   const sizeBytes = files.reduce((sum, f) => sum + f.file.size, 0)
   const pages = files.reduce((sum, f) => sum + (f.pages ?? 0), 0)
   const counting = files.some((f) => f.counting)
   const invalidFiles = files.filter((f) => f.problem).length
-  const problems: Message[] = []
-  if (files.length > maxFiles) {
-    problems.push({
-      key: 'batch.problems.tooManyFiles',
-      values: { count: files.length, max: maxFiles },
-    })
-  }
-  if (sizeBytes > maxMb * 1024 * 1024) {
-    problems.push({ key: 'batch.problems.tooLarge', values: { max: maxMb } })
-  }
-  if (pages > maxBatchPages) {
-    problems.push({
-      key: 'batch.problems.tooManyPagesTotal',
-      values: { pages, max: maxBatchPages },
-    })
-  }
+  const groups = planBatches(files, capabilities)
   return {
     files: files.length,
     sizeBytes,
@@ -91,7 +110,7 @@ export function batchTotals(files: BatchFile[], capabilities: BatchLimits): Batc
     pagesUncertain: files.some((f) => f.pages === null && !f.problem),
     counting,
     invalidFiles,
-    problems,
-    ready: files.length > 0 && !counting && invalidFiles === 0 && problems.length === 0,
+    groups,
+    ready: !counting && groups.length > 0,
   }
 }

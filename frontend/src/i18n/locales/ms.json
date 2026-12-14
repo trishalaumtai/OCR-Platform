@@ -757,20 +757,21 @@
     "someUnknown": "Sesetengah bilangan halaman disemak semasa fail dimuat naik.",
     "perDocument": "Setiap dokumen: sehingga {{maxMb}} MB dan {{maxPages}} halaman.",
     "problems": {
-      "tooManyPages": "Dokumen ini mempunyai {{pages}} halaman; hadnya {{max}} halaman setiap dokumen.",
-      "tooManyFiles": "Sesebuah kelompok boleh mempunyai paling banyak {{max}} dokumen (yang ini ada {{count}}). Buang sebahagiannya.",
-      "tooLarge": "Jumlah saiz fail ini melebihi {{max}} MB. Buang sebahagiannya.",
-      "tooManyPagesTotal": "Jumlah halaman dokumen ini ialah {{pages}}; sesebuah kelompok boleh mempunyai paling banyak {{max}}. Buang sebahagiannya."
+      "tooManyPages": "Dokumen ini mempunyai {{pages}} halaman; hadnya {{max}} halaman setiap dokumen."
     },
     "process_one": "Proses {{count}} dokumen",
     "process_other": "Proses {{count}} dokumen",
     "empty": "Tambah dokumen ke dalam kelompok dahulu.",
     "checkingAll": "Menyemak dokumen…",
-    "removeInvalid_one": "Buang fail yang tidak boleh digunakan dahulu.",
-    "removeInvalid_other": "Buang {{count}} fail yang tidak boleh digunakan dahulu.",
-    "overLimits": "Kelompok ini melebihi had: buang sebahagian dokumen.",
     "oneGoal": "Setiap dokumen dalam kelompok menggunakan matlamat yang dipilih di atas.",
-    "startFailed": "Kelompok tidak dapat dimulakan"
+    "startFailed": "Kelompok tidak dapat dimulakan",
+    "nothingUsable": "Tiada fail ini yang boleh digunakan.",
+    "skipInvalid_one": "Fail yang tidak boleh digunakan akan dilangkau.",
+    "skipInvalid_other": "{{count}} fail yang tidak boleh digunakan akan dilangkau.",
+    "splitInto_one": "Dihantar sebagai {{count}} kelompok.",
+    "splitInto_other": "Dihantar sebagai {{count}} kelompok, satu demi satu.",
+    "splitNote_one": "Ini dihantar sebagai {{count}} kelompok.",
+    "splitNote_other": "Melebihi had kelompok ({{maxFiles}} dokumen, {{maxMb}} MB, {{maxPages}} halaman), jadi ini dihantar sebagai {{count}} kelompok, satu demi satu. Biarkan tab ini terbuka sehingga setiap fail diterima."
   },
   "batchPage": {
     "title": "Kelompok",

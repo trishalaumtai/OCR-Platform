@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { BatchFile } from '../utils/batchPlan'
-import { getUploads, resetBatchUploads, startBatchUpload } from './batchUploads'
+import { getUploads, resetBatchUploads, startBatchUpload, startSplitUpload } from './batchUploads'
 
 const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), {
@@ -144,5 +144,53 @@ describe('batch uploads', () => {
     const [refused, accepted] = getUploads(batchId)!.items
     expect(refused).toMatchObject({ state: 'refused', error: { code: 'too_many_pages' } })
     expect(accepted.state).toBe('accepted')
+  })
+
+  it('sends a split selection as one batch after another', async () => {
+    const events: string[] = []
+    let created = 0
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url.endsWith('/ocr/batches')) {
+          created++
+          events.push(`create b${created}`)
+          return json(201, { ...batch, batch_id: `b${created}` })
+        }
+        if (url.endsWith('/uploads-finished')) return json(200, batch)
+        const form = init?.body as FormData
+        events.push(`upload ${form.get('batch_id')}`)
+        await new Promise((resolve) => setTimeout(resolve, 5))
+        return json(202, { status: 'queued', job_id: `job-${events.length}`, poll_url: '' })
+      }),
+    )
+    const first = await startSplitUpload([[file('a.pdf'), file('b.pdf')], [file('c.pdf')]], {
+      goal: 'text_only',
+    })
+    expect(first).toBe('b1')
+    await vi.waitFor(() => expect(getUploads('b2')?.done).toBe(true), { timeout: 3000 })
+    // The second batch is created only once both files of the first have an answer.
+    expect(events).toEqual(['create b1', 'upload b1', 'upload b1', 'create b2', 'upload b2'])
+  })
+
+  it('waits while the queue is full instead of refusing the file', async () => {
+    let n = 0
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url.endsWith('/ocr/batches')) return json(201, batch)
+        if (url.endsWith('/uploads-finished')) return json(200, batch)
+        n++
+        return n <= 6
+          ? json(429, {
+              error: { code: 'queue_full', message: 'Full', details: { retry_after_seconds: 0 } },
+            })
+          : json(202, { status: 'queued', job_id: 'job-1', poll_url: '' })
+      }),
+    )
+    const batchId = await startBatchUpload([file('a.pdf')], { goal: 'text_only' })
+    await settled(batchId)
+    expect(n).toBe(7)
+    expect(getUploads(batchId)?.items[0]).toMatchObject({ state: 'accepted', jobId: 'job-1' })
   })
 })

@@ -10,7 +10,8 @@
  * At most MAX_CONCURRENT_UPLOADS (from /ocr/options, default 2) files are sent at the same time,
  * matching the server's own per-user limit. A file refused with "too many uploads" or a rate limit
  * is sent again after the wait the server asks for, with the same Idempotency-Key, so a retry can
- * never create or charge a second document.
+ * never create or charge a second document. When the user's queue is full, the file waits (much
+ * longer) until earlier documents have finished.
  */
 import { useSyncExternalStore } from 'react'
 import type { ErrorDetails, ExtractionGoal, FieldRequest, PictureOptions } from '../types/ocr'
@@ -51,6 +52,12 @@ export interface BatchUploadState {
 const DEFAULT_CONCURRENCY = 2
 /** Waiting files are retried after "too many uploads" / rate limits, at most this often. */
 const MAX_WAITS = 5
+/**
+ * "Your queue is full" (too many of the user's documents waiting): a large selection is sent as
+ * the earlier documents finish, so the file waits much longer before it is given up (about two
+ * hours at the server's 30-second hint).
+ */
+const MAX_QUEUE_WAITS = 240
 
 const uploads = new Map<string, BatchUploadState>()
 /**
@@ -98,24 +105,61 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 /** Codes after which the same file is simply sent again later. */
 const WAIT_CODES = new Set(['too_many_uploads', 'user_rate_limited', 'ip_rate_limited'])
 
+interface BatchOptions {
+  goal: ExtractionGoal
+  fields?: FieldRequest
+  pictures?: PictureOptions
+  concurrency?: number
+}
+
 /**
  * Creates the batch on the server, then starts sending its files in the background. Resolves with
  * the batch id as soon as the batch exists (the caller can show the dashboard straight away).
  */
-export async function startBatchUpload(
-  files: BatchFile[],
-  {
-    goal,
-    fields,
-    pictures,
-    concurrency = DEFAULT_CONCURRENCY,
-  }: {
-    goal: ExtractionGoal
-    fields?: FieldRequest
-    pictures?: PictureOptions
-    concurrency?: number
-  },
+export async function startBatchUpload(files: BatchFile[], options: BatchOptions): Promise<string> {
+  return (await createAndSend(files, options)).batchId
+}
+
+/**
+ * Sends a selection split into several batches (see planBatches), one batch after another: the
+ * next batch is created once every file of the one before has an answer. Resolves with the first
+ * batch's id as soon as it exists; the others follow in the background.
+ */
+export async function startSplitUpload(
+  groups: BatchFile[][],
+  options: BatchOptions,
 ): Promise<string> {
+  const [first, ...rest] = groups
+  const started = await createAndSend(first, options)
+  void (async () => {
+    let previous = started.sent
+    for (const group of rest) {
+      await previous
+      const next = await createWhenAllowed(group, options)
+      if (!next) return
+      previous = next.sent
+    }
+  })()
+  return started.batchId
+}
+
+/** Creates a later batch, waiting while the server asks to (rate limits); null if it refuses. */
+async function createWhenAllowed(files: BatchFile[], options: BatchOptions) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await createAndSend(files, options)
+    } catch (error) {
+      const code = error instanceof ApiError ? error.code : ''
+      if (!WAIT_CODES.has(code) || attempt >= MAX_WAITS) return null
+      await sleep(((error as ApiError).details?.retry_after_seconds ?? 2) * 1000)
+    }
+  }
+}
+
+async function createAndSend(
+  files: BatchFile[],
+  { goal, fields, pictures, concurrency = DEFAULT_CONCURRENCY }: BatchOptions,
+): Promise<{ batchId: string; sent: Promise<void> }> {
   const batch = await createBatch({
     goal,
     planned_documents: files.length,
@@ -135,8 +179,8 @@ export async function startBatchUpload(
     })),
   })
   emit()
-  void sendAll(batchId, files, Math.max(1, concurrency))
-  return batchId
+  const sent = sendAll(batchId, files, Math.max(1, concurrency))
+  return { batchId, sent }
 }
 
 async function sendAll(batchId: string, files: BatchFile[], concurrency: number) {
@@ -218,9 +262,13 @@ async function sendOne(batchId: string, { id, file }: BatchFile) {
     } catch (error) {
       const apiError =
         error instanceof ApiError ? error : new ApiError(0, 'unexpected', 'The upload failed.')
-      if (WAIT_CODES.has(apiError.code) && attempt < MAX_WAITS) {
+      const mayWait =
+        (WAIT_CODES.has(apiError.code) && attempt < MAX_WAITS) ||
+        (apiError.code === 'queue_full' && attempt < MAX_QUEUE_WAITS)
+      if (mayWait) {
         setItem(batchId, id, { state: 'waiting' })
-        await sleep((apiError.details?.retry_after_seconds ?? 2) * 1000)
+        const fallback = apiError.code === 'queue_full' ? 30 : 2
+        await sleep((apiError.details?.retry_after_seconds ?? fallback) * 1000)
         continue
       }
       // A PDF that needs a password: keep the file (memory only) so it can be sent with one.

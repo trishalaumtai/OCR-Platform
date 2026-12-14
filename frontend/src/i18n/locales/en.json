@@ -653,20 +653,21 @@
     "someUnknown": "Some page counts are checked when the files are uploaded.",
     "perDocument": "Each document: up to {{maxMb}} MB and {{maxPages}} pages.",
     "problems": {
-      "tooManyPages": "This document has {{pages}} pages; the limit is {{max}} pages per document.",
-      "tooManyFiles": "A batch can have at most {{max}} documents (this one has {{count}}). Remove some.",
-      "tooLarge": "Together these files are larger than {{max}} MB. Remove some.",
-      "tooManyPagesTotal": "Together these documents have {{pages}} pages; a batch can have at most {{max}}. Remove some."
+      "tooManyPages": "This document has {{pages}} pages; the limit is {{max}} pages per document."
     },
     "process_one": "Process {{count}} document",
     "process_other": "Process {{count}} documents",
     "empty": "Add documents to the batch first.",
     "checkingAll": "Checking the documents…",
-    "removeInvalid_one": "Remove the file that can't be used first.",
-    "removeInvalid_other": "Remove the {{count}} files that can't be used first.",
-    "overLimits": "The batch is over a limit: remove some documents.",
     "oneGoal": "Every document in the batch uses the goal chosen above.",
-    "startFailed": "The batch could not be started"
+    "startFailed": "The batch could not be started",
+    "nothingUsable": "None of these files can be used.",
+    "skipInvalid_one": "The file that can't be used is skipped.",
+    "skipInvalid_other": "The {{count}} files that can't be used are skipped.",
+    "splitInto_one": "Sent as {{count}} batch.",
+    "splitInto_other": "Sent as {{count}} batches, one after another.",
+    "splitNote_one": "This is sent as {{count}} batch.",
+    "splitNote_other": "Over the batch limit ({{maxFiles}} documents, {{maxMb}} MB, {{maxPages}} pages), so this is sent as {{count}} batches, one after another. Keep this tab open until every file is received."
   },
   "batchPage": {
     "title": "Batch",

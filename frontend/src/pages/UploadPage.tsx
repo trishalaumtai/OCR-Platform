@@ -2,7 +2,7 @@ import { ArrowRight, FilePlus2, Layers, LoaderCircle, RefreshCw } from 'lucide-r
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import { BatchBuilder } from '../components/upload/BatchBuilder'
 import { ApiError } from '../services/api'
-import { startBatchUpload } from '../services/batchUploads'
+import { startSplitUpload } from '../services/batchUploads'
 import { batchTotals, limitsOf, pageProblem, type BatchFile } from '../utils/batchPlan'
 import { countPages } from '../utils/pageCount'
 import { fileId } from '../utils/fileIdentity'
@@ -161,14 +161,17 @@ export function UploadPage() {
     setStartingBatch(true)
     setBatchError(null)
     try {
-      const batchId = await startBatchUpload(batch, {
+      // Over the batch limits, the selection is sent as several batches, one after another; files
+      // that can't be used are left out.
+      const { groups } = batchTotals(batch, capabilities)
+      const batchId = await startSplitUpload(groups, {
         goal: goal.id,
         fields: goal.id === 'key_information' ? settings.fields : undefined,
         pictures: goal.picture_options ? settings.pictures : undefined,
         concurrency: capabilities.max_concurrent_uploads,
       })
       setBatch(null)
-      navigate(`/batches/${batchId}`)
+      navigate(groups.length > 1 ? '/documents' : `/batches/${batchId}`)
     } catch (err) {
       setBatchError(err instanceof ApiError ? err : new ApiError(0, 'unexpected', String(err)))
     } finally {
@@ -420,7 +423,10 @@ function UsageLine() {
   )
 }
 
-/** "Process 4 documents": enabled only when every file is valid and the batch is within its limits. */
+/**
+ * "Process 4 documents": enabled once every page count is read and at least one file can be used.
+ * Files that can't be used are skipped; a selection over the batch limits is sent as several batches.
+ */
 function BatchProcessButton({
   files,
   capabilities,
@@ -450,18 +456,21 @@ function BatchProcessButton({
         ) : (
           <Layers className="size-4" aria-hidden />
         )}
-        {t('batch.process', { count: files.length })}
+        {t('batch.process', { count: totals.files - totals.invalidFiles })}
       </button>
       <p className="text-center text-xs text-stone-500">
         {files.length === 0
           ? t('batch.empty')
           : totals.counting
             ? t('batch.checkingAll')
-            : totals.invalidFiles > 0
-              ? t('batch.removeInvalid', { count: totals.invalidFiles })
-              : totals.problems.length > 0
-                ? t('batch.overLimits')
-                : t('batch.oneGoal')}
+            : totals.groups.length === 0
+              ? t('batch.nothingUsable')
+              : [
+                  totals.invalidFiles > 0 && t('batch.skipInvalid', { count: totals.invalidFiles }),
+                  totals.groups.length > 1 && t('batch.splitInto', { count: totals.groups.length }),
+                ]
+                  .filter(Boolean)
+                  .join(' ') || t('batch.oneGoal')}
       </p>
     </>
   )

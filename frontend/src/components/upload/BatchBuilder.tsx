@@ -171,11 +171,16 @@ export function BatchBuilder({
         <p>
           {t('batch.perDocument', { maxMb: capabilities.max_upload_mb, maxPages: limits.maxPages })}
         </p>
-        {totals.problems.map((problem) => (
-          <p key={problem.key} className="font-medium text-red-700" role="alert">
-            {translate(t, problem)}
+        {totals.groups.length > 1 && (
+          <p className="font-medium text-stone-800" data-testid="batch-split">
+            {t('batch.splitNote', {
+              count: totals.groups.length,
+              maxFiles: limits.maxFiles,
+              maxMb: limits.maxMb,
+              maxPages: limits.maxBatchPages,
+            })}
           </p>
-        ))}
+        )}
       </footer>
       <FileInput
         inputRef={inputRef}
