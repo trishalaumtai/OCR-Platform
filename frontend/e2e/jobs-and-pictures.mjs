@@ -137,12 +137,4 @@ check(
 )
 await shot('pictures.png')
 
-await s.processScenario('pictures', { file: 'photo.png', goal: 'Just the text' })
-await page.click('#result-tab-document').catch(() => null)
-await wait(500)
-check(
-  'pictures: no crops when the goal does not keep them',
-  (await page.$$('img[src*="/ocr/media/"]')).length === 0,
-)
-
 await s.finish()

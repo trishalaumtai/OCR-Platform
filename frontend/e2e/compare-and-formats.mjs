@@ -3,7 +3,6 @@
  * the picture options at upload reaching the backend, form checkboxes corrected and kept after a
  * reload. (The Compare documents page was removed on 14 Dec 2026.) Needs the fake OCR and model servers (see e2e/lib.mjs).
  */
-import fs from 'node:fs'
 import path from 'node:path'
 import { apiFetch, BASE, start, wait } from './lib.mjs'
 
@@ -26,16 +25,9 @@ const enabledProcess = () =>
 await page.goto(`${BASE}/upload`, { waitUntil: 'networkidle0' })
 const picturesName = s.scenarioFile('pictures', 'three-pages.pdf')
 await s.upload(picturesName)
-await clickByText('label', 'Searchable PDF')
-await wait(200)
-check(
-  'picture options: not offered for a searchable PDF',
-  (await page.$('[data-testid=picture-options]')) === null,
-)
-await clickByText('label', 'Just the text')
-await wait(200)
+await s.waitProcessEnabled()
 const panel = await page.$('[data-testid=picture-options]')
-check('picture options: offered for "Just the text"', Boolean(panel))
+check('picture options: offered at upload', Boolean(panel))
 check(
   'picture options: collapsed, both unticked',
   await page.evaluate(() => {
@@ -168,13 +160,32 @@ check(
   zipFormats.join(','),
 )
 
+/**
+ * The review page no longer has a "Find key information" button; documents that already have key
+ * information still show it. Find it through the API, then reopen the page on that tab.
+ */
+async function findKeyInformationViaApi(jobId, category) {
+  const answer = await apiFetch(`/ocr/jobs/${encodeURIComponent(jobId)}/fields/extract`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: BASE },
+    body: JSON.stringify({ category, custom_fields: [] }),
+  })
+  await page.reload({ waitUntil: 'networkidle0' })
+  await waitText('Key information', 8000)
+  await clickByText('[role=tab], button', 'Key information')
+  return answer.ok
+}
+
 // ── Form checkboxes: toggle one, reload, still toggled ──────────────────────
 await page.goto(`${BASE}/upload`, { waitUntil: 'networkidle0' })
 await s.upload(s.scenarioFile('checkbox_form', 'three-pages.pdf'))
 await enabledProcess()
 check('checkboxes: processed', await processScenario('checkbox_form', { fresh: false }))
-check('checkboxes: Find key information', await clickByText('button', 'Find key information'))
 const formJob = await currentJob()
+check(
+  'checkboxes: key information found through the API',
+  await findKeyInformationViaApi(formJob, 'application_form'),
+)
 check('checkboxes: section shown', await waitText('Checkboxes', 8000))
 let t = await text()
 check(

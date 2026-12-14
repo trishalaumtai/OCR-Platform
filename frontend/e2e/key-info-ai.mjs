@@ -62,6 +62,25 @@ async function runTool(toolName, runLabel, { agree = true } = {}) {
 
 const aiTasks = async () => (await apiFetch(`/ocr/jobs/${await currentJob()}/ai`)).json()
 
+/**
+ * The review page no longer has a "Find key information" button; documents that already have key
+ * information still show it. Find it through the API, then reopen the page on that tab.
+ */
+async function findKeyInformationViaApi(jobId, category) {
+  const answer = await apiFetch(`/ocr/jobs/${encodeURIComponent(jobId)}/fields/extract`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Origin: process.env.E2E_BASE_URL ?? 'http://localhost:5173',
+    },
+    body: JSON.stringify({ category, custom_fields: [] }),
+  })
+  await page.reload({ waitUntil: 'networkidle0' })
+  await waitText('Key information', 8000)
+  await clickByText('[role=tab], button', 'Key information')
+  return answer.ok
+}
+
 // ── Key information: invoice with an own field ──────────────────────────────
 const invoiceName = s.scenarioFile('invoice', 'three-pages.pdf')
 await page.goto(`${process.env.E2E_BASE_URL ?? 'http://localhost:5173'}/upload`, {
@@ -74,7 +93,14 @@ check('key info: no longer offered as a goal', !(await text()).includes('Extract
 const keyInfoProcessed = await processScenario('invoice', { fresh: false })
 if (!keyInfoProcessed) await shot('00-key-info-not-processed.png')
 check('key info: processed', keyInfoProcessed, keyInfoProcessed ? '' : (await text()).slice(-600))
-check('key info: Find key information offered', await clickByText('button', 'Find key information'))
+check(
+  'key info: no "Find key information" button on the review page',
+  !(await text()).includes('Find key information'),
+)
+check(
+  'key info: found through the API',
+  await findKeyInformationViaApi(await currentJob(), 'general'),
+)
 check('key info: opens on the Key information tab', await waitText('fields found', 8000))
 await clickByText('summary', 'Change the document type or fields')
 check('key info: document type select shown', await waitText('Document type', 3000))
@@ -234,7 +260,7 @@ check(
 await shot('02-ai-tools.png')
 
 // ── Review OCR errors: suggestions applied only when accepted ───────────────
-check('review: processed', await processScenario('quality_warnings', { goal: 'Editable document' }))
+check('review: processed', await processScenario('quality_warnings'))
 const beforeReview = await (await apiFetch(`/ocr/jobs/${await currentJob()}`)).json()
 await runTool('Review OCR errors', 'Review')
 check(
@@ -267,7 +293,7 @@ check(
 )
 
 // ── Prompt injection inside the document is not obeyed ──────────────────────
-check('injection: processed', await processScenario('injection', { goal: 'Editable document' }))
+check('injection: processed', await processScenario('injection'))
 await page.evaluate(() => {
   const label = [...document.querySelectorAll('label')].find(
     (l) => l.querySelector('input[type=radio]') && l.innerText.trim() === 'Ask this document',

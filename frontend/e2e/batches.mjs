@@ -67,7 +67,13 @@ check(
   'batch: an unsupported file is refused',
   listed.some((r) => r.includes('notes.docx') && r.includes("Can't be used")),
 )
-check('batch: Process disabled while a file is invalid', await processDisabled())
+check('batch: an invalid file does not block the batch', !(await processDisabled()))
+check(
+  'batch: says the files that cannot be used are skipped',
+  (await page.evaluate(() => document.body.innerText)).includes(
+    "files that can't be used are skipped",
+  ),
+)
 await shot('batch-builder-invalid.png')
 for (const name of ['sixty-pages.pdf', 'notes.docx']) {
   await page.click(`button[aria-label="Remove ${name}"]`)
@@ -83,8 +89,8 @@ check(
   ) && (await text()).includes('17 of 500 pages'),
 )
 check(
-  'batch: one goal for the whole batch',
-  await waitText('Every document in the batch uses the goal', 2000),
+  'batch: says the format is chosen at export',
+  await waitText('choose the file format when you export', 2000),
 )
 await shot('batch-builder.png')
 
@@ -256,5 +262,50 @@ check(
 )
 const gone = await apiFetch(`/ocr/batches/${batchId}`)
 check('delete batch: gone on the server', gone.status === 404)
+
+// ── A selection over the batch limit is sent as several batches ────────────
+{
+  const { copyFileSync } = await import('node:fs')
+  const { dirname, join } = await import('node:path')
+  const dir = dirname(s.file('photo.png'))
+  const names = Array.from({ length: 12 }, (_, n) => `split-${n + 1}.png`)
+  for (const name of names) copyFileSync(s.file('photo.png'), join(dir, name))
+  await page.goto(`${BASE}/upload`, { waitUntil: 'networkidle0' })
+  await chooseFiles(names)
+  await page.waitForSelector('[data-testid=batch-files]', { timeout: 5000 })
+  await page
+    .waitForFunction(() => !document.body.innerText.includes('counting pages'), { timeout: 15000 })
+    .catch(() => null)
+  check('split: 12 files listed', (await rows()).length === 12)
+  check('split: Process is not blocked by the 10-document limit', !(await processDisabled()))
+  check('split: the builder says 2 batches', await waitText('sent as 2 batches', 3000))
+  const batchesBefore = (await (await apiFetch('/ocr/batches')).json()).length
+  await page.click('[data-testid=process-batch]')
+  check(
+    'split: opens My documents',
+    await page
+      .waitForFunction(() => location.pathname === '/documents', { timeout: 10000 })
+      .then(() => true)
+      .catch(() => false),
+  )
+  let made = []
+  for (let i = 0; i < 60; i++) {
+    const list = await (await apiFetch('/ocr/batches')).json()
+    made = list.slice(0, list.length - batchesBefore)
+    if (made.length === 2 && made.reduce((n, b) => n + b.documents, 0) === 12) break
+    await wait(500)
+  }
+  check(
+    'split: two batches of 10 and 2 documents on the server',
+    made
+      .map((b) => b.documents)
+      .sort((x, y) => x - y)
+      .join(',') === '2,10',
+    made.map((b) => b.documents).join(','),
+  )
+  for (const b of made) {
+    await apiFetch(`/ocr/batches/${b.batch_id}`, { method: 'DELETE', headers: { Origin: BASE } })
+  }
+}
 
 await s.finish({ ignoreConsole: [/status of 404/] })

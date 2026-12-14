@@ -659,7 +659,7 @@
     "process_other": "Process {{count}} documents",
     "empty": "Add documents to the batch first.",
     "checkingAll": "Checking the documents…",
-    "oneGoal": "Every document in the batch uses the goal chosen above.",
+    "oneGoal": "Every document is processed the same way; choose the file format when you export.",
     "startFailed": "The batch could not be started",
     "nothingUsable": "None of these files can be used.",
     "skipInvalid_one": "The file that can't be used is skipped.",

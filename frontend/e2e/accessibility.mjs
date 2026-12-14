@@ -162,17 +162,6 @@ check('Enter on "Browse files" opens the file picker', Boolean(chooser))
 await chooser?.accept([s.file('three-pages.pdf')])
 await wait(800)
 
-await page.focus('input[name=goal]:checked')
-const goalBefore = await page.$eval('input[name=goal]:checked', (r) => r.value)
-await page.keyboard.press('ArrowDown')
-const goalAfter = await page.$eval('input[name=goal]:checked', (r) => r.value)
-check('goals change with the arrow keys', goalBefore !== goalAfter, `${goalBefore} → ${goalAfter}`)
-const ringOnGoal = await page.evaluate(() => {
-  const label = document.activeElement?.closest('label')
-  return label ? getComputedStyle(label).boxShadow !== 'none' : false
-})
-check('focused goal card shows a focus ring', ringOnGoal)
-
 f = await tabUntil((x) => x.text.startsWith('Process document'))
 check('"Process document" reachable by Tab', Boolean(f))
 await page.keyboard.press('Enter')
@@ -186,7 +175,7 @@ await wait(800)
 // Result view tabs, page chips, pencil buttons
 f = await tabUntil((x) => x.role === 'tab')
 check('result view tabs reachable (one Tab stop)', Boolean(f))
-// "Just the text" opens on the Text view: switch to Document with the arrow keys (tabs pattern).
+// Switch between the result views with the arrow keys (tabs pattern).
 await page.keyboard.press('Home')
 await wait(200)
 f = await focused()

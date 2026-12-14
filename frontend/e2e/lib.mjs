@@ -381,20 +381,20 @@ export async function start(suite) {
       await wait(400)
     },
     /**
-     * Upload page → upload a copy of `file` named for `scenario` (and choose the goal) → Process →
+     * Upload page → upload a copy of `file` named for `scenario` → Process (the upload page has no
+     * goal choice any more: every document uses the default goal) →
      * wait for the review page. With `fresh: false` the file already chosen is processed as it is
      * (its name decides the scenario), so `scenario` must match it.
      */
     async processScenario(
       scenario,
-      { file = 'three-pages.pdf', goal = null, fresh = true, describePictures = false } = {},
+      { file = 'three-pages.pdf', fresh = true, describePictures = false } = {},
     ) {
       if (fresh) {
         await page.goto(`${BASE}/upload`, { waitUntil: 'networkidle0' })
         await helpers.upload(helpers.scenarioFile(scenario, file))
         await page.waitForSelector('canvas, img[alt]', { timeout: 8000 }).catch(() => null)
       }
-      if (goal) await helpers.clickByText('label', goal)
       if (describePictures) {
         // Additional options → "Describe pictures in words" (what Screen-reader friendly did).
         await page.evaluate(() => {

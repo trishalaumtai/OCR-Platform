@@ -140,7 +140,7 @@ await page.goto(`${BASE}/upload`, { waitUntil: 'networkidle0' })
 const usedBefore = await pagesUsed()
 
 // ── Process, correct, reload ────────────────────────────────────────────────
-check('process: review opened', await processScenario('multi_page', { goal: 'Just the text' }))
+check('process: review opened', await processScenario('multi_page'))
 const reviewUrl = page.url()
 const jobId = new URL(reviewUrl).pathname.split('/').pop()
 check('process: the URL names the document', /^[A-Za-z0-9_-]{8,}$/.test(jobId ?? ''), reviewUrl)

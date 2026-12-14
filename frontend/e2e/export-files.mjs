@@ -28,7 +28,7 @@ const docx = (file) => {
 }
 
 // ── Word, recommended for "Editable document" ──────────────────────────────
-await processScenario('standard', { goal: 'Editable document' })
+await processScenario('standard')
 const items = await menuItems()
 check(
   'menu offers Word and Searchable PDF first',
@@ -97,7 +97,7 @@ check(
 )
 
 // ── Searchable PDF from an image ────────────────────────────────────────────
-await processScenario('table', { file: 'photo.png', goal: 'Editable document' })
+await processScenario('table', { file: 'photo.png' })
 const fromImage = await exportAs('Searchable PDF')
 const imagePages = fromImage ? await pdfText(fromImage.content) : []
 check(

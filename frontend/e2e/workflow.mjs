@@ -57,14 +57,11 @@ check(
 )
 
 // ── Upload, preview, goal, process (multi-page) ─────────────────────────────
-check(
-  'multi-page: processed and review opened',
-  await processScenario('multi_page', { goal: 'Just the text' }),
-)
+check('multi-page: processed and review opened', await processScenario('multi_page'))
 t = await text()
 check(
-  'review: opens on the Text view, with no "simulated" label',
-  t.includes('Copy text') && !/Simulated/i.test(t),
+  'review: opens with the result views, with no "simulated" label',
+  Boolean(await page.$('[role=tab]')) && !/Simulated/i.test(t),
 )
 check('review: export button present', Boolean(await page.$('button[aria-haspopup=menu]')))
 await shot('01-review.png')
@@ -185,12 +182,11 @@ check('save: Process again does not ask once corrections are saved', dialogs.len
 check('save: the new result starts without corrections', !(await text()).includes('KEEP ME'))
 
 // ── Another file: tables ────────────────────────────────────────────────────
-check(
-  'table: processed',
-  await processScenario('table', { file: 'photo.png', goal: 'Tables to a spreadsheet' }),
-)
+check('table: processed', await processScenario('table', { file: 'photo.png' }))
+await clickByText('[role=tab]', 'Tables')
+await wait(300)
 t = await text()
-check('table: opens on Tables view', /Table 1/.test(t) && t.includes('Download CSV'))
+check('table: Tables view shows the table', /Table 1/.test(t) && t.includes('Download CSV'))
 const csvItems = await menuItems()
 check(
   'table: CSV export enabled',

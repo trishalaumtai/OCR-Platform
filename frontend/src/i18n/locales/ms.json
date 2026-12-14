@@ -763,7 +763,7 @@
     "process_other": "Proses {{count}} dokumen",
     "empty": "Tambah dokumen ke dalam kelompok dahulu.",
     "checkingAll": "Menyemak dokumen…",
-    "oneGoal": "Setiap dokumen dalam kelompok menggunakan matlamat yang dipilih di atas.",
+    "oneGoal": "Setiap dokumen diproses dengan cara yang sama; pilih format fail semasa mengeksport.",
     "startFailed": "Kelompok tidak dapat dimulakan",
     "nothingUsable": "Tiada fail ini yang boleh digunakan.",
     "skipInvalid_one": "Fail yang tidak boleh digunakan akan dilangkau.",
