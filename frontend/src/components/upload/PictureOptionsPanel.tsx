@@ -29,7 +29,7 @@ export function PictureOptionsPanel({ value, onChange, disabled }: PictureOption
       className="group rounded-panel border border-lilac-mid/30 bg-wash-lilac shadow-soft-sm"
       data-testid="picture-options"
     >
-      <summary className="flex cursor-pointer items-center gap-2 rounded-panel px-4 py-3 text-sm font-bold text-ink select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bronze">
+      <summary className="flex cursor-pointer items-center gap-2 rounded-panel px-4 py-3 text-sm font-bold text-ink select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber">
         <span className="flex size-6 items-center justify-center rounded-[8px] bg-surface/80 text-lilac-ink ring-1 ring-lilac-mid/50">
           <ImagePlus className="size-4" aria-hidden />
         </span>
@@ -53,7 +53,7 @@ export function PictureOptionsPanel({ value, onChange, disabled }: PictureOption
               checked={value[key]}
               onChange={(event) => onChange({ ...value, [key]: event.target.checked })}
               aria-describedby={`${id}-${key}-hint`}
-              className="mt-0.5 size-4 shrink-0 cursor-pointer accent-bronze"
+              className="mt-0.5 size-4 shrink-0 cursor-pointer accent-amber"
               data-option={key}
             />
             <div className="min-w-0">

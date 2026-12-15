@@ -213,7 +213,7 @@ export function ExportMenu({ response, edits, goalFormats }: ExportMenuProps) {
                   if (event.key === 'ArrowRight' && !moreOpen) setMoreOpen(true)
                   else if (event.key === 'ArrowLeft' && moreOpen) setMoreOpen(false)
                 }}
-                className="hover:bg-pastel-sky/30 focus-visible:bg-pastel-sky/40 flex w-full items-start gap-2 px-4 py-2 text-left outline-none focus-visible:outline-2 focus-visible:outline-bronze"
+                className="hover:bg-pastel-sky/30 focus-visible:bg-pastel-sky/40 flex w-full items-start gap-2 px-4 py-2 text-left outline-none focus-visible:outline-2 focus-visible:outline-amber"
                 data-testid="more-formats"
               >
                 <ChevronRight
@@ -257,7 +257,7 @@ export function ExportMenu({ response, edits, goalFormats }: ExportMenuProps) {
                   tabIndex={-1}
                   title={t(`export.style.${option}Hint`)}
                   onClick={() => chooseStyle(option)}
-                  className={`flex-1 rounded-full border px-2.5 py-1 text-xs font-bold outline-none focus-visible:outline-2 focus-visible:outline-bronze ${
+                  className={`flex-1 rounded-full border px-2.5 py-1 text-xs font-bold outline-none focus-visible:outline-2 focus-visible:outline-amber ${
                     style === option
                       ? 'border-sky-mid/70 bg-pastel-sky text-sky-ink'
                       : 'border-sand-mid/50 text-body hover:bg-pastel-butter/40'
@@ -297,7 +297,7 @@ function FormatItem({
       // Unavailable formats stay focusable so screen readers can say why (ARIA menu pattern).
       aria-disabled={unavailable !== null}
       onClick={() => void onChoose(format)}
-      className={`hover:bg-pastel-sky/30 focus-visible:bg-pastel-sky/40 flex w-full flex-col items-start py-2 pr-4 text-left outline-none focus-visible:outline-2 focus-visible:outline-bronze aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-disabled:hover:bg-transparent ${indented ? 'pl-10' : 'pl-4'}`}
+      className={`hover:bg-pastel-sky/30 focus-visible:bg-pastel-sky/40 flex w-full flex-col items-start py-2 pr-4 text-left outline-none focus-visible:outline-2 focus-visible:outline-amber aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-disabled:hover:bg-transparent ${indented ? 'pl-10' : 'pl-4'}`}
     >
       <span className="flex items-center gap-2 text-sm font-bold text-ink">
         {t(`export.formats.${format}.label`)}

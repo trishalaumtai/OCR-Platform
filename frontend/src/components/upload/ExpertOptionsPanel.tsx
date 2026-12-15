@@ -22,7 +22,7 @@ interface ExpertOptionsPanelProps {
 }
 
 const selectClass =
-  'mt-1 block w-full rounded-input border border-line bg-paper px-3.5 py-2.5 text-sm text-ink focus:border-bronze focus:ring-2 focus:ring-bronze/20 focus:outline-none disabled:bg-cream disabled:text-muted'
+  'mt-1 block w-full rounded-input border border-line bg-paper px-3.5 py-2.5 text-sm text-ink focus:border-amber focus:ring-2 focus:ring-amber/20 focus:outline-none disabled:bg-cream disabled:text-muted'
 
 /** Translation keys (upload.advanced.*) for the two picture options. */
 const PICTURE_OPTIONS = {

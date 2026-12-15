@@ -74,7 +74,7 @@ export function ElementBlock({
           : highlighted
             ? 'bg-cream'
             : ''
-      } ${canLocate ? 'cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-bronze' : ''}`}
+      } ${canLocate ? 'cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-amber' : ''}`}
       onClick={canLocate ? onSelect : undefined}
       onKeyDown={
         canLocate

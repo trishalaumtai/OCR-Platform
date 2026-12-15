@@ -155,7 +155,7 @@ export function AiToolsPanel({
             {TOOLS.map((id, index) => (
               <label
                 key={id}
-                className={`has-[:focus-visible]:ring-bronze/40 cursor-pointer rounded-full border px-3.5 py-1.5 text-sm font-bold transition has-[:focus-visible]:ring-2 ${
+                className={`has-[:focus-visible]:ring-amber/40 cursor-pointer rounded-full border px-3.5 py-1.5 text-sm font-bold transition has-[:focus-visible]:ring-2 ${
                   tool === id
                     ? `${TOOL_TONES[index]} shadow-soft-sm`
                     : 'border-line bg-surface text-body hover:bg-cream'
@@ -319,7 +319,7 @@ function TaskResult({
 }
 
 const INPUT =
-  'block w-full rounded-input border border-line bg-paper px-3.5 py-2.5 text-sm text-ink outline-none placeholder:text-muted focus:border-bronze focus:bg-surface focus:ring-2 focus:ring-bronze/20 disabled:bg-cream disabled:text-muted'
+  'block w-full rounded-input border border-line bg-paper px-3.5 py-2.5 text-sm text-ink outline-none placeholder:text-muted focus:border-amber focus:bg-surface focus:ring-2 focus:ring-amber/20 disabled:bg-cream disabled:text-muted'
 
 function ToolOptions(props: {
   tool: AiToolName
@@ -362,7 +362,7 @@ function ToolOptions(props: {
             id={`${id}-target`}
             value={props.target}
             onChange={(e) => props.setTarget(e.target.value as 'en' | 'ms')}
-            className="block rounded-full border border-line bg-surface px-3.5 py-2 text-sm font-medium text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bronze"
+            className="block rounded-full border border-line bg-surface px-3.5 py-2 text-sm font-medium text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber"
           >
             <option value="en">{t('aiTools.languages.en')}</option>
             <option value="ms">{t('aiTools.languages.ms')}</option>
@@ -435,7 +435,7 @@ function RadioRow<T extends string>({
               value={option}
               checked={value === option}
               onChange={() => onChange(option)}
-              className="accent-bronze"
+              className="accent-amber"
             />
             {label}
           </label>

@@ -20,30 +20,34 @@ interface NavItem {
 }
 
 /**
- * Per-destination pastels: peach for a new document, sky for review, lilac for the document
- * library, sage for privacy. The icon tile keeps its colour when inactive; the active pill adds
- * the matching soft surface, ink text and a 1px mid-tone ring.
+ * Inactive destinations keep a faint pastel icon so they stay recognisable (peach for a new
+ * document, sky for review, lilac for the document library, sage for privacy). The active item is
+ * unified in AKAL amber: an amber tint pill, an amber icon tile and a brown-deep label.
  */
+const ACTIVE_NAV =
+  'bg-amber-light font-bold text-brown-deep ring-1 ring-amber/60 shadow-soft-sm'
+const ACTIVE_TILE = 'bg-amber text-on-amber ring-1 ring-gold/60'
+
 const NAV_TONES = {
   peach: {
-    active: 'bg-pastel-peach font-bold text-peach-ink ring-1 ring-peach-mid/60 shadow-soft-sm',
+    active: ACTIVE_NAV,
     tile: 'bg-pastel-apricot text-apricot-ink ring-1 ring-apricot-mid/50',
-    tileActive: 'bg-surface/80 text-peach-ink ring-1 ring-white/70',
+    tileActive: ACTIVE_TILE,
   },
   sky: {
-    active: 'bg-pastel-sky font-bold text-sky-ink ring-1 ring-sky-mid/60 shadow-soft-sm',
+    active: ACTIVE_NAV,
     tile: 'bg-pastel-sky text-sky-ink ring-1 ring-sky-mid/50',
-    tileActive: 'bg-surface/80 text-sky-ink ring-1 ring-white/70',
+    tileActive: ACTIVE_TILE,
   },
   lilac: {
-    active: 'bg-pastel-lilac font-bold text-lilac-ink ring-1 ring-lilac-mid/60 shadow-soft-sm',
+    active: ACTIVE_NAV,
     tile: 'bg-pastel-periwinkle text-periwinkle-ink ring-1 ring-periwinkle-mid/50',
-    tileActive: 'bg-surface/80 text-lilac-ink ring-1 ring-white/70',
+    tileActive: ACTIVE_TILE,
   },
   sage: {
-    active: 'bg-pastel-sage font-bold text-sage-ink ring-1 ring-sage-mid/60 shadow-soft-sm',
+    active: ACTIVE_NAV,
     tile: 'bg-pastel-mint text-mint-ink ring-1 ring-mint-mid/50',
-    tileActive: 'bg-surface/80 text-sage-ink ring-1 ring-white/70',
+    tileActive: ACTIVE_TILE,
   },
 } as const
 

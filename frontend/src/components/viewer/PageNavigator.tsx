@@ -45,12 +45,12 @@ export function PageNavigator({
   const { t } = useTranslation()
   if (pageCount <= 1) return null
   const arrow =
-    'inline-flex size-8 items-center justify-center rounded-full text-body transition hover:bg-pastel-sky hover:text-sky-ink disabled:pointer-events-none disabled:opacity-40'
+    'inline-flex size-8 items-center justify-center rounded-full text-body transition hover:bg-amber-light hover:text-brown-deep disabled:pointer-events-none disabled:opacity-40'
 
   return (
     <nav
       aria-label={t('review.navigator.label')}
-      className="flex items-center gap-1 rounded-full border border-sky-mid/30 bg-wash-sky p-1 shadow-soft-sm"
+      className="flex items-center gap-1 rounded-full border border-amber/30 bg-surface p-1 shadow-soft-sm"
     >
       <button
         type="button"
@@ -78,7 +78,7 @@ export function PageNavigator({
                   title={t('review.navigator.chipTitle', { page: index + 1, status: statusLabel })}
                   className={`relative inline-flex h-8 min-w-8 items-center justify-center gap-1 rounded-full px-2.5 text-sm font-semibold tabular-nums transition ${
                     current
-                      ? 'bg-pastel-sky font-bold text-sky-ink shadow-soft-sm ring-1 ring-sky-mid/60'
+                      ? 'bg-amber font-bold text-on-amber shadow-soft-sm ring-1 ring-gold/60'
                       : needsAttention.has(index)
                         ? 'bg-pastel-butter/40 text-butter-ink ring-1 ring-butter-ink/30 hover:bg-pastel-butter'
                         : CHIP_WASH[status]

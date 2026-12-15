@@ -109,8 +109,8 @@ export function GoalPicker({
                 !available
                   ? 'cursor-not-allowed border-dashed border-line bg-cream/60'
                   : selected
-                    ? `cursor-pointer ${tone.selected} has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-bronze/40`
-                    : 'cursor-pointer border-line-soft bg-surface hover:border-peach-mid/60 hover:bg-cream/60 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-bronze/40'
+                    ? `cursor-pointer ${tone.selected} has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-amber/40`
+                    : 'cursor-pointer border-line-soft bg-surface hover:border-peach-mid/60 hover:bg-cream/60 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-amber/40'
               }`}
             >
               <input

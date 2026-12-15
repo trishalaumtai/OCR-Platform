@@ -40,12 +40,15 @@ import { resultViews, viewOrDefault } from '../utils/fields'
 import { formatDateTime } from '../utils/format'
 import { pageAt, pagesNeedingAttention, sortWarnings, totalPages } from '../utils/resultPages'
 
-/** Each result view has its own pastel when active, so the workspace is easy to navigate. */
+/**
+ * The Document view (the default) is the main tab and carries the AKAL amber accent; the other
+ * views stay neutral when active so amber is the one thing that reads as "selected" here.
+ */
 const TAB_TONES: Record<ResultView, string> = {
-  document: 'bg-pastel-peach text-peach-ink ring-1 ring-peach-mid/60 shadow-soft-sm',
-  text: 'bg-pastel-sky text-sky-ink ring-1 ring-sky-mid/60 shadow-soft-sm',
-  tables: 'bg-pastel-sage text-sage-ink ring-1 ring-sage-mid/60 shadow-soft-sm',
-  fields: 'bg-pastel-lilac text-lilac-ink ring-1 ring-lilac-mid/60 shadow-soft-sm',
+  document: 'bg-amber text-on-amber ring-1 ring-gold/60 shadow-soft-sm',
+  text: 'bg-cream text-ink ring-1 ring-line',
+  tables: 'bg-cream text-ink ring-1 ring-line',
+  fields: 'bg-cream text-ink ring-1 ring-line',
 }
 
 /**
@@ -165,7 +168,7 @@ function StoredDocumentLoader({ jobId }: { jobId: string }) {
   }
   return (
     <div className="flex h-full items-center justify-center p-16" role="status">
-      <LoaderCircle className="size-8 animate-spin text-bronze" aria-hidden />
+      <LoaderCircle className="size-8 animate-spin text-amber" aria-hidden />
       <span className="sr-only">{t('review.loading')}</span>
     </div>
   )
@@ -465,7 +468,7 @@ function ReviewResult() {
                     type="checkbox"
                     checked={showDetails}
                     onChange={(e) => setShowDetails(e.target.checked)}
-                    className="size-3.5 accent-bronze"
+                    className="size-3.5 accent-amber"
                   />
                   {t('review.technicalDetails')}
                 </label>

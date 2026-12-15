@@ -100,7 +100,7 @@ export function ConsentDialog({
           type="checkbox"
           checked={flow.agreed}
           onChange={(event) => onAgree(event.target.checked)}
-          className="accent-bronze mt-0.5 size-4 shrink-0"
+          className="accent-amber mt-0.5 size-4 shrink-0"
           data-testid="consent-checkbox"
         />
         <span className="font-semibold">{t('aiTools.consent.agree')}</span>

@@ -13,8 +13,8 @@ export function PageHeader({
     // Wraps on narrow screens so the actions move under the title instead of off the screen.
     <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
       <div className="min-w-0">
-        {/* One thin pastel rule: calm colour, no decorative gradient. */}
-        <span aria-hidden className="mb-2.5 block h-[3px] w-16 rounded-full bg-peach-mid" />
+        {/* One thin AKAL amber rule: flat colour, no decorative gradient. */}
+        <span aria-hidden className="mb-2.5 block h-[3px] w-16 rounded-full bg-amber" />
         <h1 className="text-[30px] font-extrabold tracking-[-0.02em] break-words text-ink sm:text-[34px]">
           {title}
         </h1>

@@ -86,7 +86,7 @@ export function Dialog({ title, onClose, children, footer, initialFocus }: Dialo
           onClick={onClose}
           aria-label={t('common.close')}
           title={t('common.close')}
-          className="rounded-full p-1.5 text-body hover:bg-pastel-rose hover:text-rose-ink focus-visible:outline-2 focus-visible:outline-bronze"
+          className="rounded-full p-1.5 text-body hover:bg-pastel-rose hover:text-rose-ink focus-visible:outline-2 focus-visible:outline-amber"
         >
           <X className="size-4" />
         </button>

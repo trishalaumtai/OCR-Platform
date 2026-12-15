@@ -135,7 +135,7 @@ export function BatchPage() {
   if (!batch) {
     return (
       <div className="flex justify-center p-16" role="status">
-        <LoaderCircle className="size-8 animate-spin text-bronze" aria-hidden />
+        <LoaderCircle className="size-8 animate-spin text-amber" aria-hidden />
         <span className="sr-only">{t('common.loading')}</span>
       </div>
     )
@@ -189,7 +189,7 @@ export function BatchPage() {
       )}
 
       <Panel className="overflow-hidden">
-        <div aria-hidden className="h-[3px] bg-butter-mid" />
+        <div aria-hidden className="h-[3px] bg-amber" />
         <div className="space-y-4 p-5 sm:p-6" data-testid="batch-progress">
           <div className="flex flex-wrap items-end justify-between gap-2">
             <p className="text-sm text-body">
@@ -215,7 +215,7 @@ export function BatchPage() {
             aria-label={t('batchPage.progressLabel')}
           >
             <div
-              className="h-full rounded-full bg-butter-mid transition-all"
+              className="h-full rounded-full bg-amber transition-all"
               style={{ width: `${percent}%` }}
             />
           </div>
@@ -370,7 +370,7 @@ export function BatchPage() {
 
 const STATUS_STYLE = {
   queued: 'bg-pastel-sand text-sand-ink ring-sand-mid/60',
-  processing: 'bg-pastel-butter text-butter-ink ring-butter-mid/70',
+  processing: 'bg-amber-light text-brown-deep ring-amber/60',
   done: 'bg-pastel-sage text-sage-ink ring-sage-mid/60',
   failed: 'bg-pastel-rose text-rose-ink ring-rose-mid/60',
 } as const
@@ -378,7 +378,7 @@ const STATUS_STYLE = {
 /** A pastel edge per document row, matching its status. */
 const ROW_TINT = {
   queued: 'border-l-sand-mid/70 hover:bg-wash-sand',
-  processing: 'border-l-butter-mid hover:bg-wash-butter',
+  processing: 'border-l-amber hover:bg-wash-butter',
   done: 'border-l-sage-mid hover:bg-wash-sage',
   failed: 'border-l-rose-mid hover:bg-wash-rose',
 } as const

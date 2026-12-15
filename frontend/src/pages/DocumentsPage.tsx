@@ -38,7 +38,7 @@ const REFRESH_WHILE_PROCESSING_MS = 5000
 /** A 3px pastel edge on each row, so the list is colour-coded without tinted rows. */
 const DOCUMENT_ROW_TINT: Record<StoredDocument['status'], string> = {
   queued: 'border-l-sand-mid/70 hover:bg-wash-sand',
-  processing: 'border-l-butter-mid hover:bg-wash-butter',
+  processing: 'border-l-amber hover:bg-wash-butter',
   done: 'border-l-sage-mid hover:bg-wash-sage',
   failed: 'border-l-rose-mid hover:bg-wash-rose',
 }
@@ -265,11 +265,11 @@ export function DocumentsPage() {
       )}
 
       <Panel className="overflow-hidden">
-        <div aria-hidden className="h-[3px] bg-lilac-mid" />
+        <div aria-hidden className="h-[3px] bg-amber" />
         {documents === null ? (
           !loadError && (
             <div className="flex justify-center p-12" role="status">
-              <LoaderCircle className="size-7 animate-spin text-bronze" aria-hidden />
+              <LoaderCircle className="size-7 animate-spin text-amber" aria-hidden />
               <span className="sr-only">{t('common.loading')}</span>
             </div>
           )
@@ -386,7 +386,7 @@ function StatusBadge({ document }: { document: StoredDocument }) {
   const { t } = useTranslation()
   const style = {
     queued: 'bg-pastel-sand text-sand-ink ring-sand-mid/60',
-    processing: 'bg-pastel-butter text-butter-ink ring-butter-mid/70',
+    processing: 'bg-amber-light text-brown-deep ring-amber/60',
     done: 'bg-pastel-sage text-sage-ink ring-sage-mid/60',
     failed: 'bg-pastel-rose text-rose-ink ring-rose-mid/60',
   }[document.status]

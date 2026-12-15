@@ -39,7 +39,7 @@ export function PageLink({
       type="button"
       onClick={() => onLocate(page, element)}
       aria-label={t('aiTools.showPage', { page: page + 1 })}
-      className="text-bronze hover:bg-cream inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-bold underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-bronze"
+      className="text-bronze hover:bg-cream inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-bold underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-amber"
     >
       <MapPin className="size-3" aria-hidden />
       {t('aiTools.pageShort', { page: page + 1 })}
@@ -64,7 +64,7 @@ export function TaskProgress({ task, label }: { task: AiTask; label: string }) {
         role="status"
         aria-live="polite"
       >
-        <LoaderCircle className="size-3.5 animate-spin text-bronze" aria-hidden />
+        <LoaderCircle className="size-3.5 animate-spin text-amber" aria-hidden />
         {text}
       </p>
       {task.status === 'running' && total > 0 && (
@@ -78,7 +78,7 @@ export function TaskProgress({ task, label }: { task: AiTask; label: string }) {
           aria-label={label}
         >
           <div
-            className="h-full rounded-full bg-lilac-mid transition-all"
+            className="h-full rounded-full bg-amber transition-all"
             style={{ width: `${(done / total) * 100}%` }}
           />
         </div>

@@ -235,7 +235,7 @@ function ExtractAgain({
 
   return (
     <details className="group rounded-panel border border-line bg-surface shadow-soft-sm">
-      <summary className="cursor-pointer rounded-panel px-4 py-3 text-sm font-bold text-ink select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bronze">
+      <summary className="cursor-pointer rounded-panel px-4 py-3 text-sm font-bold text-ink select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber">
         {t('keyInfo.changeRequest')}
       </summary>
       <div className="space-y-3 border-t border-line-soft p-4">
@@ -467,7 +467,7 @@ function ValueEditor({
             maxLength={MAX_VALUE_CHARS}
             autoFocus={i === 0}
             onChange={(e) => setTexts((list) => list.map((v, j) => (j === i ? e.target.value : v)))}
-            className="block min-w-0 flex-1 rounded-input border border-line bg-paper px-3 py-2 text-sm text-ink outline-none focus:border-bronze focus:bg-surface focus:ring-2 focus:ring-bronze/20"
+            className="block min-w-0 flex-1 rounded-input border border-line bg-paper px-3 py-2 text-sm text-ink outline-none focus:border-amber focus:bg-surface focus:ring-2 focus:ring-amber/20"
           />
           {field.multiple && texts.length > 1 && (
             <button
@@ -575,7 +575,7 @@ function LineItemsEditor({
                           list.map((r, j) => (j === i ? { ...r, [column]: e.target.value } : r)),
                         )
                       }
-                      className="block w-full min-w-20 rounded-[12px] border border-line bg-paper px-2 py-1.5 text-sm text-ink outline-none focus:border-bronze focus:bg-surface focus:ring-2 focus:ring-bronze/20"
+                      className="block w-full min-w-20 rounded-[12px] border border-line bg-paper px-2 py-1.5 text-sm text-ink outline-none focus:border-amber focus:bg-surface focus:ring-2 focus:ring-amber/20"
                     />
                   </td>
                 ))}
@@ -758,7 +758,7 @@ function CheckboxList({
                     disabled={busy}
                     aria-describedby={stateId}
                     onChange={(event) => onToggle(box, event.target.checked)}
-                    className="accent-bronze size-4 shrink-0 cursor-pointer disabled:cursor-wait"
+                    className="accent-amber size-4 shrink-0 cursor-pointer disabled:cursor-wait"
                   />
                   <label
                     htmlFor={inputId}

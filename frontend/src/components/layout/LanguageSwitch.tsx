@@ -1,11 +1,8 @@
 import { useTranslation } from 'react-i18next'
 import { setLanguage, SUPPORTED_LANGUAGES, type Language } from '../../i18n/i18n'
 
-/** Each language gets its own pastel when selected. */
-const LANGUAGE_TONES: Record<Language, string> = {
-  en: 'bg-pastel-peach text-peach-ink',
-  ms: 'bg-pastel-sky text-sky-ink',
-}
+/** The selected language uses the AKAL amber accent; ink-on-amber is AA (6.4:1). */
+const SELECTED_LANGUAGE = 'bg-amber text-on-amber ring-1 ring-gold/60 shadow-soft-sm'
 
 /**
  * EN | BM switch in the header. Changes the interface language instantly (no reload) and
@@ -31,9 +28,9 @@ export function LanguageSwitch() {
             onClick={() => void setLanguage(language)}
             aria-pressed={selected}
             title={t(`language.${language}`)}
-            className={`rounded-full px-2.5 py-1 transition focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-bronze ${
+            className={`rounded-full px-2.5 py-1 transition focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-amber ${
               selected
-                ? `${LANGUAGE_TONES[language]} shadow-soft-sm`
+                ? SELECTED_LANGUAGE
                 : 'text-muted hover:bg-surface hover:text-ink'
             }`}
           >

@@ -332,8 +332,8 @@ export function UploadPage() {
           {/* Processing settings. */}
           <div className="space-y-4">
             <Panel className="overflow-hidden">
-              {/* One thin butter rule, so the action panel is not a plain white card. */}
-              <div aria-hidden className="h-[3px] bg-butter-mid" />
+              {/* One thin amber rule, so the action panel is not a plain white card. */}
+              <div aria-hidden className="h-[3px] bg-amber" />
               <div className="p-5">
                 <p className="text-sm text-body">{t('upload.processHint')}</p>
                 {goal.picture_options && (

@@ -83,11 +83,25 @@
   --color-muted: #766f65;
 
   /*
-   * Accent. Bronze is the flat primary-button fill: white text on it is AA (5.6:1).
-   * Gold is decorative only (small icons, rings, hairlines).
+   * AKAL accent: warm amber/gold for the main things (browse, active nav, active tab, page chips,
+   * progress, focus, assistant). Dark brown stays the strong, grounding fill and text colour.
+   *
+   *   amber-light    faint tint behind active pills and chips; brown-deep text is AA (6.0:1)
+   *   amber / gold   flat fills for the primary accent; ink-on-amber #3A2A12 is AA (6.4:1 / 5.7:1)
+   *   bronze-strong  borders, rules and small icons on white (3.7:1, non-text AA)
+   *   brown-deep     primary text, strong borders and primary-button fill (white text 8.0:1)
+   *
+   * Never put amber/gold text on white (2.1–2.4:1): use brown-deep text or an amber tint chip.
    */
-  --color-bronze: #8a5f2b;
-  --color-gold: #b98e4f;
+  --color-amber-light: #f7dda8;
+  --color-amber: #e8a33d;
+  --color-gold: #d99a3e;
+  --color-bronze-strong: #b3742a;
+  --color-brown-deep: #6b4a22;
+  --color-on-amber: #3a2a12;
+
+  /* Primary-button fill: dark brown (white text is AA, 8.0:1). */
+  --color-bronze: #6b4a22;
   --color-on-accent: #ffffff;
 
   /* Neutral hairlines: 1px structure, no warm beige */
@@ -109,9 +123,9 @@
   @apply rounded-card border border-line bg-surface shadow-soft;
 }
 
-/* Bronze eyebrow: small uppercase labels above headings. */
+/* Amber eyebrow chip: small uppercase labels above headings, AA with brown-deep ink. */
 @utility eyebrow {
-  @apply text-[11px] font-bold tracking-[0.14em] text-bronze uppercase;
+  @apply inline-flex items-center rounded-full bg-amber-light px-2.5 py-1 text-[11px] font-bold tracking-[0.14em] text-brown-deep uppercase;
 }
 
 html,
@@ -133,10 +147,10 @@ h4 {
   letter-spacing: -0.02em;
 }
 
-/* Bronze focus rings everywhere (keyboard-only; >= 5:1 against paper and cream). */
+/* Amber focus rings everywhere (keyboard-only). */
 @layer base {
   :focus-visible {
-    outline-color: var(--color-bronze);
+    outline-color: var(--color-amber);
   }
 }
 

@@ -197,7 +197,7 @@ export function ZipExportPanel({
               id={formatId}
               value={format}
               onChange={(event) => setFormat(event.target.value as BatchExportFormat)}
-              className="rounded-full border border-sand-mid/60 bg-paper px-3.5 py-2 text-sm font-medium text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bronze"
+              className="rounded-full border border-sand-mid/60 bg-paper px-3.5 py-2 text-sm font-medium text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber"
             >
               {BATCH_EXPORT_FORMATS.map((f) => (
                 <option key={f} value={f}>
@@ -328,7 +328,7 @@ function ExportRow({
             aria-label={t('zipExport.progressLabel', { name })}
           >
             <div
-              className="h-full rounded-full bg-sage-mid transition-all"
+              className="h-full rounded-full bg-amber transition-all"
               style={{ width: `${(handled / total) * 100}%` }}
             />
           </div>

@@ -12,8 +12,8 @@ export function UploadHero() {
     <section className="relative overflow-hidden rounded-card border border-line bg-wash-peach px-6 py-7 text-ink shadow-soft sm:px-8 sm:py-9">
       <div className="relative flex items-center gap-6">
         <div className="max-w-xl">
-          <p className="inline-flex items-center gap-1.5 rounded-full bg-surface px-3 py-1 text-[11px] font-bold tracking-[0.14em] text-peach-ink uppercase ring-1 ring-peach-mid/50">
-            <Sparkles className="size-3.5 text-peach-ink" aria-hidden /> {t('upload.hero.badge')}
+          <p className="inline-flex items-center gap-1.5 rounded-full bg-amber-light px-3 py-1 text-[11px] font-bold tracking-[0.14em] text-brown-deep uppercase ring-1 ring-amber/50">
+            <Sparkles className="size-3.5 text-bronze-strong" aria-hidden /> {t('upload.hero.badge')}
           </p>
           <h1 className="mt-3 text-[28px] leading-[1.12] font-extrabold tracking-[-0.02em] text-ink sm:text-[34px]">
             {t('upload.hero.title')}

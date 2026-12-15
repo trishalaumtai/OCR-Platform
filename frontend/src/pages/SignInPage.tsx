@@ -38,7 +38,7 @@ export function SignInPage() {
   if (status === 'loading') {
     return (
       <div className="flex h-full items-center justify-center" role="status">
-        <LoaderCircle className="size-8 animate-spin text-bronze" aria-hidden />
+        <LoaderCircle className="size-8 animate-spin text-amber" aria-hidden />
         <span className="sr-only">{t('common.loading')}</span>
       </div>
     )
@@ -55,7 +55,7 @@ export function SignInPage() {
       >
         <div className="card relative w-full max-w-sm overflow-hidden p-6 ring-1 ring-line sm:p-8">
           {/* One thin sage rule along the top of the white card. */}
-          <div aria-hidden className="absolute inset-x-0 top-0 h-[3px] bg-sage-mid" />
+          <div aria-hidden className="absolute inset-x-0 top-0 h-[3px] bg-amber" />
           <div className="relative flex items-center gap-2.5 pt-1">
             <span className="flex size-10 items-center justify-center rounded-[14px] bg-pastel-peach shadow-soft-sm ring-1 ring-white/70">
               <ScanText className="size-5 text-peach-ink" aria-hidden />
@@ -104,7 +104,7 @@ export function SignInPage() {
                 required
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                className="rounded-input mt-1 w-full border border-line bg-paper px-3.5 py-2.5 text-sm text-ink outline-none placeholder:text-muted focus:border-bronze focus:bg-surface focus:ring-2 focus:ring-bronze/20"
+                className="rounded-input mt-1 w-full border border-line bg-paper px-3.5 py-2.5 text-sm text-ink outline-none placeholder:text-muted focus:border-amber focus:bg-surface focus:ring-2 focus:ring-amber/20"
               />
             </label>
             <label className="block">
@@ -116,7 +116,7 @@ export function SignInPage() {
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="rounded-input mt-1 w-full border border-line bg-paper px-3.5 py-2.5 text-sm text-ink outline-none placeholder:text-muted focus:border-bronze focus:bg-surface focus:ring-2 focus:ring-bronze/20"
+                className="rounded-input mt-1 w-full border border-line bg-paper px-3.5 py-2.5 text-sm text-ink outline-none placeholder:text-muted focus:border-amber focus:bg-surface focus:ring-2 focus:ring-amber/20"
               />
             </label>
             <button
