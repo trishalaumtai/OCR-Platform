@@ -46,7 +46,7 @@ export function FieldRequestEditor({
   return (
     <div className="min-w-0 space-y-3" data-testid="field-request">
       <div className="space-y-1">
-        <label htmlFor={`${id}-category`} className="text-xs font-semibold text-stone-700">
+        <label htmlFor={`${id}-category`} className="text-xs font-bold text-body">
           {t('keyInfo.categoryLabel')}
         </label>
         <select
@@ -55,7 +55,7 @@ export function FieldRequestEditor({
           disabled={disabled}
           onChange={(e) => onChange({ ...value, category: e.target.value as FieldCategory })}
           aria-describedby={`${id}-category-hint`}
-          className="focus-visible:outline-brand-500 block w-full max-w-xs rounded-full border border-stone-300 bg-white px-3 py-1.5 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 disabled:bg-stone-50"
+          className="block w-full max-w-xs rounded-full border border-line bg-surface px-3.5 py-2 text-sm font-medium text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold disabled:bg-cream disabled:text-muted"
         >
           {FIELD_CATEGORIES.map((category) => (
             <option key={category} value={category}>
@@ -63,13 +63,13 @@ export function FieldRequestEditor({
             </option>
           ))}
         </select>
-        <p id={`${id}-category-hint`} className="text-xs text-stone-500">
+        <p id={`${id}-category-hint`} className="text-xs text-body">
           {t(`keyInfo.categoryHints.${value.category}`)}
         </p>
       </div>
 
       <div className="space-y-1">
-        <label htmlFor={`${id}-custom`} className="text-xs font-semibold text-stone-700">
+        <label htmlFor={`${id}-custom`} className="text-xs font-bold text-body">
           {t('keyInfo.custom.label')}
         </label>
         <div className="flex min-w-0 gap-2">
@@ -92,7 +92,7 @@ export function FieldRequestEditor({
                 add()
               }
             }}
-            className="focus:border-brand-400 focus:ring-brand-200 block min-w-0 flex-1 rounded-full border border-stone-300 bg-white px-3 py-1.5 text-sm outline-none focus:ring-2 disabled:bg-stone-50"
+            className="block min-w-0 flex-1 rounded-full border border-line bg-surface px-3.5 py-2 text-sm text-ink outline-none placeholder:text-muted focus:border-gold focus:ring-2 focus:ring-gold/25 disabled:bg-cream disabled:text-muted"
           />
           <button
             type="button"
@@ -103,7 +103,7 @@ export function FieldRequestEditor({
             <Plus className="size-3.5" aria-hidden /> {t('keyInfo.custom.add')}
           </button>
         </div>
-        <p id={`${id}-custom-hint`} className="text-xs text-stone-500">
+        <p id={`${id}-custom-hint`} className="text-xs text-body">
           {t('keyInfo.custom.hint', {
             count: value.custom_fields.length,
             max: MAX_CUSTOM_FIELDS,
@@ -111,19 +111,19 @@ export function FieldRequestEditor({
           })}
         </p>
         {problem && (
-          <p className="text-xs font-medium text-red-700" role="alert">
+          <p className="text-xs font-bold text-rose-ink" role="alert">
             {translate(t, problem)}
           </p>
         )}
         {value.category === 'custom' && value.custom_fields.length === 0 && (
-          <p className="text-xs font-medium text-orange-900">{t('keyInfo.custom.needOne')}</p>
+          <p className="text-xs font-bold text-butter-ink">{t('keyInfo.custom.needOne')}</p>
         )}
         {value.custom_fields.length > 0 && (
           <ul className="flex flex-wrap gap-1.5 pt-1" aria-label={t('keyInfo.custom.listLabel')}>
             {value.custom_fields.map((label) => (
               <li
                 key={label}
-                className="bg-brand-50 text-brand-900 border-brand-200 inline-flex max-w-full items-center gap-1 rounded-full border py-0.5 pr-1 pl-2.5 text-xs font-semibold"
+                className="inline-flex max-w-full items-center gap-1 rounded-full border border-line bg-pastel-sand py-0.5 pr-1 pl-2.5 text-xs font-bold text-sand-ink"
               >
                 <span className="truncate">{label}</span>
                 <button
@@ -137,7 +137,7 @@ export function FieldRequestEditor({
                   }
                   aria-label={t('keyInfo.custom.remove', { name: label })}
                   title={t('keyInfo.custom.remove', { name: label })}
-                  className="rounded-full p-0.5 hover:bg-white disabled:opacity-50"
+                  className="rounded-full p-0.5 hover:bg-surface disabled:opacity-50"
                 >
                   <X className="size-3" />
                 </button>

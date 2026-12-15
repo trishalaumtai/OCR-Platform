@@ -33,7 +33,7 @@ export function DataTable({ rows, merges = [] }: { rows: string[][]; merges?: Me
           key={c}
           scope={span && span.colSpan > 1 ? 'colgroup' : 'col'}
           {...spanProps}
-          className="border-b border-stone-200 bg-stone-50 px-3 py-2 text-left font-semibold text-stone-800"
+          className="border-b border-line bg-cream px-3 py-2 text-left font-bold text-ink"
         >
           {cell}
         </th>
@@ -41,7 +41,7 @@ export function DataTable({ rows, merges = [] }: { rows: string[][]; merges?: Me
         <td
           key={c}
           {...spanProps}
-          className={`border-t border-stone-100 px-3 py-1.5 text-stone-800 ${span ? 'border-x border-x-stone-100 text-center align-middle' : ''}`}
+          className={`border-t border-line-soft px-3 py-1.5 text-body ${span ? 'border-x border-x-line-soft text-center align-middle' : ''}`}
         >
           {cell}
         </td>
@@ -49,12 +49,12 @@ export function DataTable({ rows, merges = [] }: { rows: string[][]; merges?: Me
     })
   const [header, ...body] = padded
   return (
-    <div className="overflow-x-auto rounded-lg border border-stone-200">
+    <div className="overflow-x-auto rounded-panel border border-line">
       <table className="min-w-full border-collapse text-sm">
         {headerSpansDown ? (
           <tbody>
             {padded.map((row, r) => (
-              <tr key={r} className={r > 0 ? 'even:bg-stone-50/50' : undefined}>
+              <tr key={r} className={r > 0 ? 'even:bg-cream/50' : undefined}>
                 {cells(row, r, r === 0)}
               </tr>
             ))}
@@ -66,7 +66,7 @@ export function DataTable({ rows, merges = [] }: { rows: string[][]; merges?: Me
             </thead>
             <tbody>
               {body.map((row, r) => (
-                <tr key={r} className="even:bg-stone-50/50">
+                <tr key={r} className="even:bg-cream/50">
                   {cells(row, r + 1, false)}
                 </tr>
               ))}

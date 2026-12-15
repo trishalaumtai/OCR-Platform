@@ -29,7 +29,7 @@ export function SelectBox({
           : t('zipExport.notSelectableNamed', { name: document.filename })
       }
       title={selectable ? undefined : t('zipExport.notSelectable')}
-      className="accent-brand-600 size-4 shrink-0 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
+      className="size-4 shrink-0 cursor-pointer accent-bronze disabled:cursor-not-allowed disabled:opacity-40"
       data-testid="select-document"
     />
   )

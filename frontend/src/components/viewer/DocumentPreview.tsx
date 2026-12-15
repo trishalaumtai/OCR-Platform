@@ -74,7 +74,10 @@ export function DocumentPreview({
   const { t } = useTranslation()
   if (!file) {
     return (
-      <PreviewMessage className={className} icon={<FileImage className="size-8 text-stone-300" />}>
+      <PreviewMessage
+        className={className}
+        icon={<FileImage className="size-8 text-pastel-sand" />}
+      >
         {t('preview.selectDocument')}
       </PreviewMessage>
     )
@@ -222,7 +225,7 @@ function PdfPreview({
     return (
       <PreviewMessage
         className={className}
-        icon={<LoaderCircle className="size-6 animate-spin text-stone-400" />}
+        icon={<LoaderCircle className="size-6 animate-spin text-muted" />}
       >
         {t('preview.openingPdf')}
       </PreviewMessage>
@@ -233,11 +236,9 @@ function PdfPreview({
       return (
         <PreviewMessage
           className={className}
-          icon={<FileWarning className="size-8 text-orange-500" />}
+          icon={<FileWarning className="size-8 text-butter-ink" />}
         >
-          <span className="font-medium text-stone-800">
-            {t('preview.pdfErrors.password.title')}
-          </span>
+          <span className="font-bold text-ink">{t('preview.pdfErrors.password.title')}</span>
           <span className="max-w-sm">{t('pdfPassword.previewOnly')}</span>
           <span className="w-full max-w-sm">
             <PdfPasswordField
@@ -310,11 +311,11 @@ function PdfPages({
             return <PageNotInPreview pageIndex={requested} pageCount={count} />
           }
           if (page === 'loading') {
-            return <LoaderCircle className="m-auto size-6 animate-spin text-stone-400" />
+            return <LoaderCircle className="m-auto size-6 animate-spin text-muted" />
           }
           if (page === 'error' || renderFailed) {
             return (
-              <p className="m-auto max-w-xs text-center text-sm text-stone-600">
+              <p className="m-auto max-w-xs text-center text-sm text-body">
                 {t('preview.pageFailed', { page: pageIndex + 1 })}
               </p>
             )
@@ -351,8 +352,8 @@ function PdfError({
 }) {
   const { t } = useTranslation()
   return (
-    <PreviewMessage className={className} icon={<FileWarning className="size-8 text-orange-500" />}>
-      <span className="font-medium text-stone-800">{t(`preview.pdfErrors.${reason}.title`)}</span>
+    <PreviewMessage className={className} icon={<FileWarning className="size-8 text-butter-ink" />}>
+      <span className="font-bold text-ink">{t(`preview.pdfErrors.${reason}.title`)}</span>
       <span className="max-w-sm">{t(`preview.pdfErrors.${reason}.body`)}</span>
     </PreviewMessage>
   )
@@ -364,14 +365,14 @@ function PdfError({
 function PageNotInPreview({ pageIndex, pageCount }: { pageIndex: number; pageCount: number }) {
   const { t } = useTranslation()
   return (
-    <p className="m-auto max-w-xs text-center text-sm text-stone-600">
+    <p className="m-auto max-w-xs text-center text-sm text-body">
       {t('preview.notInPreview', { count: pageCount, page: pageIndex + 1 })}
     </p>
   )
 }
 
 /**
- * The scrollable grey workspace. Measures its own size so pages can be fitted to it,
+ * The scrollable cream workspace. Measures its own size so pages can be fitted to it,
  * and centres content that is smaller than the viewport (margin:auto keeps a zoomed-in
  * page scrollable to every edge, unlike justify-content:center).
  */
@@ -389,7 +390,7 @@ function PreviewViewport({
     height: Math.max(size.height - PADDING * 2, 0),
   }
   return (
-    <div ref={ref} className={`relative flex overflow-auto bg-stone-100 p-4 ${className}`}>
+    <div ref={ref} className={`relative flex overflow-auto bg-cream p-4 ${className}`}>
       {size.width > 0 && children(available)}
     </div>
   )
@@ -411,7 +412,7 @@ function PageFrame({
 }) {
   return (
     <div
-      className={`m-auto shrink-0 border border-stone-200 bg-white shadow-sm ${hidden ? 'invisible absolute' : 'relative'}`}
+      className={`m-auto shrink-0 rounded-[6px] border border-line bg-surface shadow-soft-sm ${hidden ? 'invisible absolute' : 'relative'}`}
       style={hidden ? undefined : { width, height }}
     >
       {children}
@@ -426,22 +427,25 @@ function PreviewUnavailable({ file, className }: { file: File; className: string
   const typeMessage = describeFileType(file.name)
   const type = translate(t, typeMessage)
   return (
-    <PreviewMessage className={className} icon={<FileImage className="size-8 text-stone-300" />}>
-      <span className="font-medium text-stone-800">{t('preview.unavailableTitle')}</span>
+    <PreviewMessage
+      className={className}
+      icon={<FileImage className="size-8 text-pastel-sand" />}
+    >
+      <span className="font-bold text-ink">{t('preview.unavailableTitle')}</span>
       <span className="max-w-sm">
         {typeMessage.key === 'fileTypes.tiff'
           ? t('preview.unavailableTiff')
           : t('preview.unavailableOther')}
       </span>
-      <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 rounded-xl border border-stone-200 bg-white px-3 py-2 text-left text-xs">
-        <dt className="text-stone-500">{t('preview.name')}</dt>
-        <dd className="max-w-56 truncate text-stone-800" title={file.name}>
+      <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 rounded-panel border border-line bg-surface px-3 py-2 text-left text-xs">
+        <dt className="text-muted">{t('preview.name')}</dt>
+        <dd className="max-w-56 truncate font-semibold text-ink" title={file.name}>
           {file.name}
         </dd>
-        <dt className="text-stone-500">{t('preview.type')}</dt>
-        <dd className="text-stone-800">{type}</dd>
-        <dt className="text-stone-500">{t('preview.size')}</dt>
-        <dd className="text-stone-800">{formatBytes(file.size)}</dd>
+        <dt className="text-muted">{t('preview.type')}</dt>
+        <dd className="font-semibold text-ink">{type}</dd>
+        <dt className="text-muted">{t('preview.size')}</dt>
+        <dd className="font-semibold text-ink">{formatBytes(file.size)}</dd>
       </dl>
     </PreviewMessage>
   )
@@ -458,7 +462,7 @@ function PreviewMessage({
 }) {
   return (
     <div
-      className={`flex flex-col items-center justify-center gap-2 bg-stone-50 p-6 text-center text-sm text-stone-500 ${className}`}
+      className={`flex flex-col items-center justify-center gap-2 bg-cream/60 p-6 text-center text-sm text-body ${className}`}
       role="status"
     >
       {icon}

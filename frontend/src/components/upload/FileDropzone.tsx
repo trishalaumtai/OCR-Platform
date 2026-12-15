@@ -30,23 +30,23 @@ export function FileDropzone({
   return (
     <div
       {...handlers}
-      className={`flex flex-col items-center justify-center rounded-3xl border-2 border-dashed px-6 py-12 text-center transition-colors ${
+      className={`flex flex-col items-center justify-center rounded-card border-2 border-dashed px-6 py-12 text-center transition-colors ${
         isDragging
-          ? 'border-brand-500 bg-brand-50'
-          : 'border-brand-200 hover:border-brand-300 bg-white'
+          ? 'border-gold bg-pastel-butter'
+          : 'border-pastel-sand bg-cream/50 hover:border-gold/60 hover:bg-cream'
       }`}
     >
       <span
-        className={`flex size-14 items-center justify-center rounded-full transition-colors ${
-          isDragging ? 'bg-brand-100' : 'bg-brand-50'
+        className={`flex size-16 items-center justify-center rounded-full transition-colors ${
+          isDragging ? 'bg-pastel-butter' : 'bg-pastel-peach'
         }`}
       >
-        <CloudUpload className="text-brand-600 size-7" aria-hidden />
+        <CloudUpload className="size-7 text-bronze" aria-hidden />
       </span>
-      <p className="mt-4 text-base font-bold text-stone-800">
+      <p className="mt-4 text-base font-bold text-ink">
         {isDragging ? t('upload.dropzone.drop') : t('upload.dropzone.drag')}
       </p>
-      <p className="mt-1 text-sm text-stone-500">{t('upload.dropzone.or')}</p>
+      <p className="mt-1 text-sm text-body">{t('upload.dropzone.or')}</p>
       <button
         type="button"
         disabled={disabled}
@@ -61,7 +61,7 @@ export function FileDropzone({
         onFiles={onFiles}
         multiple
       />
-      <p className="mt-4 text-xs text-stone-500">
+      <p className="mt-4 text-xs text-body">
         {t('upload.dropzone.limits', {
           formats: supportedFormatsLabel(acceptedExtensions),
           max: maxUploadMb,

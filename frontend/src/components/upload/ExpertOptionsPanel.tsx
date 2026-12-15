@@ -22,7 +22,7 @@ interface ExpertOptionsPanelProps {
 }
 
 const selectClass =
-  'mt-1 block w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm text-stone-800 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 focus:outline-none disabled:bg-stone-50 disabled:text-stone-500'
+  'mt-1 block w-full rounded-input border border-line bg-paper px-3.5 py-2.5 text-sm text-ink focus:border-gold focus:ring-2 focus:ring-gold/25 focus:outline-none disabled:bg-cream disabled:text-muted'
 
 /** Translation keys (upload.advanced.*) for the two picture options. */
 const PICTURE_OPTIONS = {
@@ -52,21 +52,21 @@ export function ExpertOptionsPanel({
 
   return (
     <details className="group card">
-      <summary className="flex cursor-pointer items-center gap-2 px-4 py-2.5 text-sm font-medium text-stone-800 select-none">
-        <SlidersHorizontal className="size-4 text-stone-500" aria-hidden />
+      <summary className="flex cursor-pointer items-center gap-2 rounded-card px-4 py-3 text-sm font-bold text-ink select-none">
+        <SlidersHorizontal className="size-4 text-bronze" aria-hidden />
         {t('upload.advanced.title')}
         {changed > 0 && (
-          <span className="bg-brand-100 text-brand-800 rounded px-1.5 py-0.5 text-[11px] font-medium">
+          <span className="rounded-full bg-pastel-sand px-2.5 py-0.5 text-[11px] font-bold text-sand-ink">
             {t('upload.advanced.changed', { count: changed })}
           </span>
         )}
-        <span className="ml-auto text-xs font-normal text-stone-500 group-open:hidden">
+        <span className="ml-auto text-xs font-medium text-body group-open:hidden">
           {t('common.optional')}
         </span>
       </summary>
 
-      <fieldset disabled={disabled} className="space-y-4 border-t border-stone-200 px-4 py-3">
-        <p className="text-xs text-stone-600">{t('upload.advanced.intro')}</p>
+      <fieldset disabled={disabled} className="space-y-4 border-t border-line-soft px-4 py-4">
+        <p className="text-xs text-body">{t('upload.advanced.intro')}</p>
 
         <Field
           label={t('upload.advanced.readingMode')}
@@ -141,13 +141,13 @@ export function ExpertOptionsPanel({
           <button
             type="button"
             onClick={() => onChange({})}
-            className="text-brand-700 text-xs font-medium hover:underline"
+            className="text-xs font-bold text-bronze hover:text-ink hover:underline"
           >
             {t('upload.advanced.reset')}
           </button>
         )}
 
-        <p className="flex gap-1.5 border-t border-stone-100 pt-3 text-xs text-stone-500">
+        <p className="flex gap-1.5 border-t border-line-soft pt-3 text-xs text-body">
           <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden />
           {t('upload.advanced.preprocessingNote')}
         </p>
@@ -168,11 +168,11 @@ function Field({
   children: ReactNode
 }) {
   return (
-    <label className="block text-xs font-medium text-stone-700">
+    <label className="block text-xs font-bold text-body">
       {label}
       {children}
-      <span className="mt-1 block font-normal text-stone-500">{hint}</span>
-      {note && <span className="mt-0.5 block font-normal text-orange-800">{note}</span>}
+      <span className="mt-1 block font-medium text-muted">{hint}</span>
+      {note && <span className="mt-0.5 block font-medium text-butter-ink">{note}</span>}
     </label>
   )
 }

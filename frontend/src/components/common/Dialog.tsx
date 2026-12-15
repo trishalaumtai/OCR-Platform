@@ -74,10 +74,10 @@ export function Dialog({ title, onClose, children, footer, initialFocus }: Dialo
           first.focus()
         }
       }}
-      className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-2xl border border-stone-200 bg-white p-0 text-stone-800 shadow-2xl backdrop:bg-stone-900/40"
+      className="rounded-panel m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto border border-line bg-surface p-0 text-ink shadow-soft backdrop:bg-ink/30"
     >
-      <div className="flex items-start gap-3 border-b border-stone-100 px-5 py-3">
-        <h2 id={titleId} className="min-w-0 flex-1 text-[15px] font-bold tracking-tight">
+      <div className="flex items-start gap-3 border-b border-line-soft px-5 py-3.5">
+        <h2 id={titleId} className="min-w-0 flex-1 text-lg font-bold tracking-tight">
           {title}
         </h2>
         <button
@@ -85,14 +85,14 @@ export function Dialog({ title, onClose, children, footer, initialFocus }: Dialo
           onClick={onClose}
           aria-label={t('common.close')}
           title={t('common.close')}
-          className="rounded-full p-1.5 text-stone-500 hover:bg-stone-100 hover:text-stone-800 focus-visible:outline-2 focus-visible:outline-stone-500"
+          className="rounded-full p-1.5 text-body hover:bg-cream hover:text-ink focus-visible:outline-2 focus-visible:outline-gold"
         >
           <X className="size-4" />
         </button>
       </div>
       <div className="space-y-3 px-5 py-4 text-sm">{children}</div>
       {footer && (
-        <div className="flex flex-wrap justify-end gap-2 border-t border-stone-100 px-5 py-3">
+        <div className="flex flex-wrap justify-end gap-2 border-t border-line-soft px-5 py-3">
           {footer}
         </div>
       )}

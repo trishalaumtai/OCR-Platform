@@ -20,10 +20,10 @@ export function RawJsonPanel({ label, data }: { label: string; data: unknown }) 
   }
 
   return (
-    <details className="group border-t border-stone-100">
-      <summary className="flex cursor-pointer items-center justify-between gap-2 px-4 py-2.5 text-sm font-semibold text-stone-700 select-none">
+    <details className="group border-t border-line-soft">
+      <summary className="flex cursor-pointer items-center justify-between gap-2 px-4 py-3 text-sm font-bold text-ink select-none">
         {label}
-        <span className="text-xs font-normal text-stone-500 group-open:hidden">
+        <span className="text-xs font-medium text-body group-open:hidden">
           {t('common.show')}
         </span>
       </summary>
@@ -32,17 +32,17 @@ export function RawJsonPanel({ label, data }: { label: string; data: unknown }) 
           <button
             type="button"
             onClick={copy}
-            className="border-brand-200 text-brand-700 hover:bg-brand-50 inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold"
+            className="border-line bg-surface text-bronze hover:bg-cream inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold shadow-soft-sm"
           >
             {copied ? (
-              <Check className="size-3.5 text-emerald-600" />
+              <Check className="size-3.5 text-sage-ink" />
             ) : (
               <Copy className="size-3.5" />
             )}
             {copied ? t('common.copied') : t('review.copyJson')}
           </button>
         </div>
-        <pre className="max-h-96 overflow-auto rounded-xl bg-stone-50 p-3 font-mono text-[11px] leading-relaxed text-stone-700">
+        <pre className="max-h-96 overflow-auto rounded-panel bg-cream p-3.5 font-mono text-[11px] leading-relaxed text-body">
           {json}
         </pre>
       </div>

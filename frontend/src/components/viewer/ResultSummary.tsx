@@ -33,8 +33,8 @@ export function ResultSummary({ response }: { response: ProcessDocumentResponse 
     <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1.5 px-4 py-3 text-sm">
       {rows.map(([label, value]) => (
         <div key={label} className="contents">
-          <dt className="text-stone-500">{label}</dt>
-          <dd className="min-w-0 truncate text-stone-800" title={value}>
+          <dt className="text-muted">{label}</dt>
+          <dd className="min-w-0 truncate font-semibold text-ink" title={value}>
             {value}
           </dd>
         </div>

@@ -120,10 +120,10 @@ export function AiToolsPanel({
   return (
     <Panel
       title={t('aiTools.title')}
-      actions={<Sparkles className="size-4 text-violet-700" aria-hidden />}
+      actions={<Sparkles className="size-4 text-lilac-ink" aria-hidden />}
     >
       <div className="space-y-4 p-5" data-testid="ai-tools">
-        <p className="text-sm text-stone-600">{t('aiTools.intro')}</p>
+        <p className="text-sm text-body">{t('aiTools.intro')}</p>
 
         {unavailable && (
           <Alert variant="info" title={t('aiTools.unavailable.title')}>
@@ -146,10 +146,10 @@ export function AiToolsPanel({
             {TOOLS.map((id) => (
               <label
                 key={id}
-                className={`has-[:focus-visible]:ring-brand-500/40 cursor-pointer rounded-full border px-3 py-1.5 text-sm font-semibold transition has-[:focus-visible]:ring-2 ${
+                className={`has-[:focus-visible]:ring-gold/40 cursor-pointer rounded-full border px-3.5 py-1.5 text-sm font-bold transition has-[:focus-visible]:ring-2 ${
                   tool === id
-                    ? 'border-brand-400 bg-brand-50 text-brand-900'
-                    : 'border-stone-200 bg-white text-stone-600 hover:bg-stone-50'
+                    ? 'border-bronze/50 bg-pastel-sand text-sand-ink shadow-soft-sm'
+                    : 'border-line bg-surface text-body hover:bg-cream'
                 }`}
               >
                 <input
@@ -164,7 +164,7 @@ export function AiToolsPanel({
               </label>
             ))}
           </div>
-          <p className="text-xs text-stone-600">{t(`aiTools.tools.${tool}.description`)}</p>
+          <p className="text-xs text-body">{t(`aiTools.tools.${tool}.description`)}</p>
 
           <ToolOptions
             tool={tool}
@@ -310,7 +310,7 @@ function TaskResult({
 }
 
 const INPUT =
-  'focus:border-brand-400 focus:ring-brand-200 block w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm text-stone-800 outline-none focus:ring-2 disabled:bg-stone-50'
+  'block w-full rounded-input border border-line bg-paper px-3.5 py-2.5 text-sm text-ink outline-none placeholder:text-muted focus:border-gold focus:bg-surface focus:ring-2 focus:ring-gold/25 disabled:bg-cream disabled:text-muted'
 
 function ToolOptions(props: {
   tool: AiToolName
@@ -346,19 +346,19 @@ function ToolOptions(props: {
     case 'translation':
       return (
         <div className="space-y-1">
-          <label htmlFor={`${id}-target`} className="text-xs font-semibold text-stone-700">
+          <label htmlFor={`${id}-target`} className="text-xs font-bold text-body">
             {t('aiTools.translation.targetLabel')}
           </label>
           <select
             id={`${id}-target`}
             value={props.target}
             onChange={(e) => props.setTarget(e.target.value as 'en' | 'ms')}
-            className="focus-visible:outline-brand-500 block rounded-full border border-stone-300 bg-white px-3 py-1.5 text-sm focus-visible:outline-2 focus-visible:outline-offset-2"
+            className="block rounded-full border border-line bg-surface px-3.5 py-2 text-sm font-medium text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold"
           >
             <option value="en">{t('aiTools.languages.en')}</option>
             <option value="ms">{t('aiTools.languages.ms')}</option>
           </select>
-          <p className="text-xs text-stone-500">{t('aiTools.translation.sourceAuto')}</p>
+          <p className="text-xs text-body">{t('aiTools.translation.sourceAuto')}</p>
         </div>
       )
     case 'question':
@@ -416,17 +416,17 @@ function RadioRow<T extends string>({
 }) {
   return (
     <fieldset className="min-w-0">
-      <legend className="text-xs font-semibold text-stone-700">{legend}</legend>
+      <legend className="text-xs font-bold text-body">{legend}</legend>
       <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
         {options.map(([option, label]) => (
-          <label key={option} className="flex items-center gap-1.5 text-sm text-stone-700">
+          <label key={option} className="flex items-center gap-1.5 text-sm text-body">
             <input
               type="radio"
               name={name}
               value={option}
               checked={value === option}
               onChange={() => onChange(option)}
-              className="accent-brand-600"
+              className="accent-bronze"
             />
             {label}
           </label>
@@ -457,7 +457,7 @@ function TextInput({
   const tooLong = value.trim().length > max
   return (
     <div className="space-y-1">
-      <label htmlFor={id} className="text-xs font-semibold text-stone-700">
+      <label htmlFor={id} className="text-xs font-bold text-body">
         {label}
       </label>
       {multiline ? (
@@ -481,7 +481,7 @@ function TextInput({
           className={INPUT}
         />
       )}
-      <p id={`${id}-count`} className={`text-xs ${tooLong ? 'text-red-700' : 'text-stone-500'}`}>
+      <p id={`${id}-count`} className={`text-xs ${tooLong ? 'text-rose-ink' : 'text-body'}`}>
         {hint ? `${hint} ` : ''}
         {t('aiTools.charCount', { count: value.trim().length, max })}
       </p>

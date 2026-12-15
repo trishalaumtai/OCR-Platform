@@ -24,27 +24,27 @@ export function TextView({
   }
 
   if (!text) {
-    return <p className="p-6 text-center text-sm text-stone-500">{t('textView.empty')}</p>
+    return <p className="p-6 text-center text-sm text-body">{t('textView.empty')}</p>
   }
 
   return (
     <div className="card">
-      <div className="flex items-center justify-end gap-3 border-b border-stone-200 px-3 py-2">
+      <div className="flex items-center justify-end gap-3 border-b border-line px-3 py-2.5">
         {correctionCount > 0 && (
-          <span className="mr-auto text-xs text-stone-500">
+          <span className="mr-auto text-xs text-body">
             {t('textView.includes', { count: correctionCount })}
           </span>
         )}
         <button
           type="button"
           onClick={copy}
-          className="border-brand-200 text-brand-700 hover:bg-brand-50 inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1 text-sm font-semibold"
+          className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 py-1.5 text-sm font-bold text-bronze shadow-soft-sm transition hover:border-gold/50 hover:bg-cream"
         >
-          {copied ? <Check className="size-4 text-emerald-600" /> : <Copy className="size-4" />}
+          {copied ? <Check className="size-4 text-sage-ink" /> : <Copy className="size-4" />}
           {copied ? t('common.copied') : t('textView.copy')}
         </button>
       </div>
-      <pre className="max-h-[70vh] overflow-auto p-4 font-sans text-sm whitespace-pre-wrap text-stone-800">
+      <pre className="max-h-[70vh] overflow-auto p-5 font-sans text-sm leading-relaxed whitespace-pre-wrap text-body">
         {text}
       </pre>
     </div>

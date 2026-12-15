@@ -77,7 +77,7 @@ export function ConsentDialog({
         </>
       }
     >
-      <ul className="list-disc space-y-1.5 pl-5 text-stone-700">
+      <ul className="list-disc space-y-1.5 pl-5 text-body">
         <li>
           <span className="font-semibold">{t('aiTools.consent.whatLabel')}</span> {what}{' '}
           {t('aiTools.consent.fileNever')}
@@ -92,7 +92,7 @@ export function ConsentDialog({
       </ul>
       <label
         htmlFor={checkboxId}
-        className="flex items-start gap-2 rounded-xl border border-stone-200 bg-stone-50 px-3 py-2.5 text-stone-800"
+        className="flex items-start gap-2 rounded-panel border border-line bg-cream px-3.5 py-3 text-ink"
       >
         <input
           ref={checkboxRef}
@@ -100,7 +100,7 @@ export function ConsentDialog({
           type="checkbox"
           checked={flow.agreed}
           onChange={(event) => onAgree(event.target.checked)}
-          className="accent-brand-600 mt-0.5 size-4 shrink-0"
+          className="accent-bronze mt-0.5 size-4 shrink-0"
           data-testid="consent-checkbox"
         />
         <span className="font-semibold">{t('aiTools.consent.agree')}</span>

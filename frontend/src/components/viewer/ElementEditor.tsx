@@ -56,7 +56,7 @@ function TextEditor({ element, onSave, onCancel }: ElementEditorProps) {
 
   return (
     <form onSubmit={submit} className="space-y-2 pr-6">
-      <label htmlFor={id} className="block text-xs font-semibold text-stone-600">
+      <label htmlFor={id} className="block text-xs font-bold text-body">
         {label}
       </label>
       <textarea
@@ -66,7 +66,7 @@ function TextEditor({ element, onSave, onCancel }: ElementEditorProps) {
         autoFocus
         onChange={(e) => setText(e.target.value)}
         onKeyDown={shortcuts(save, onCancel)}
-        className={`focus:border-brand-400 focus:ring-brand-200 block w-full resize-y rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm text-stone-800 outline-none focus:ring-2 ${
+        className={`block w-full resize-y rounded-input border border-line bg-paper px-3 py-2.5 text-sm text-ink outline-none focus:border-gold focus:bg-surface focus:ring-2 focus:ring-gold/25 ${
           element.type === 'Formula' || element.type === 'Table' ? 'font-mono text-xs' : ''
         }`}
       />
@@ -98,21 +98,21 @@ function TableEditor({
 
   return (
     <form onSubmit={submit} className="space-y-2 pr-6">
-      <p className="text-xs font-semibold text-stone-600">{t('correction.correctCells')}</p>
-      <div className="overflow-x-auto rounded-lg border border-stone-200">
+      <p className="text-xs font-bold text-body">{t('correction.correctCells')}</p>
+      <div className="overflow-x-auto rounded-panel border border-line">
         <table className="min-w-full border-collapse text-sm">
           <tbody>
             {rows.map((row, r) => (
-              <tr key={r} className={r === 0 ? 'bg-stone-50' : undefined}>
+              <tr key={r} className={r === 0 ? 'bg-cream' : undefined}>
                 {row.map((cell, c) => (
-                  <td key={c} className="border border-stone-100 p-0.5">
+                  <td key={c} className="border border-line-soft p-0.5">
                     <input
                       value={cell}
                       autoFocus={r === 0 && c === 0}
                       aria-label={t('correction.cell', { row: r + 1, column: c + 1 })}
                       onChange={(e) => setCell(r, c, e.target.value)}
                       onKeyDown={shortcuts(save, onCancel)}
-                      className={`focus:ring-brand-300 w-full min-w-24 rounded-md bg-transparent px-2 py-1 text-stone-800 outline-none focus:bg-white focus:ring-2 ${
+                      className={`w-full min-w-24 rounded-[10px] bg-transparent px-2 py-1 text-ink outline-none focus:bg-surface focus:ring-2 focus:ring-gold/30 ${
                         r === 0 ? 'font-semibold' : ''
                       }`}
                     />
@@ -134,18 +134,18 @@ function EditorActions({ onCancel }: { onCancel: () => void }) {
     <div className="flex flex-wrap items-center gap-2">
       <button
         type="submit"
-        className="from-brand-300 to-brand-500 text-brand-950 hover:from-brand-400 hover:to-brand-600 focus-visible:outline-brand-500 inline-flex items-center gap-1 rounded-full bg-linear-to-r px-3.5 py-1 text-sm font-bold shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2"
+        className="from-gold to-bronze text-on-accent hover:brightness-[1.04] inline-flex items-center gap-1 rounded-full bg-linear-to-r px-3.5 py-1.5 text-sm font-bold shadow-soft-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold"
       >
         <Check className="size-3.5" aria-hidden /> {t('correction.save')}
       </button>
       <button
         type="button"
         onClick={onCancel}
-        className="inline-flex items-center gap-1 rounded-full px-3 py-1 text-sm font-semibold text-stone-600 hover:bg-stone-100 hover:text-stone-800"
+        className="inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-sm font-bold text-body hover:bg-cream hover:text-ink"
       >
         <X className="size-3.5" aria-hidden /> {t('common.cancel')}
       </button>
-      <span className="text-xs text-stone-500">{t('correction.shortcuts')}</span>
+      <span className="text-xs text-body">{t('correction.shortcuts')}</span>
     </div>
   )
 }

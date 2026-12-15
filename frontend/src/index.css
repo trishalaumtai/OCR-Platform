@@ -1,34 +1,74 @@
 @import 'tailwindcss';
 
 @theme {
-  --font-sans:
-    ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  /*
+   * Aras Integrasi (AKAL) — pastel interpretation.
+   * Warm paper grounds, soft pastel surfaces, bronze/gold used sparingly.
+   * Arial/system only: bold sans is the brand voice (no serif display, no network fonts).
+   */
+  --font-sans: Arial, 'Helvetica Neue', Helvetica, ui-sans-serif, system-ui, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
-  /*
-   * Brand golden orange-yellow, from the MTAI website's gold logo and orange accents.
-   * Yellow is too light for white text, so text ON yellow surfaces (buttons, banner,
-   * active tabs) is brand-950, a dark brown. Text in brand colour on white uses 700+.
-   */
-  --color-brand-50: #fffaeb;
-  --color-brand-100: #fff0c6;
-  --color-brand-200: #ffdf88;
-  --color-brand-300: #ffc94a;
-  --color-brand-400: #fdb22a;
-  --color-brand-500: #f59a12;
-  --color-brand-600: #d9770a;
-  --color-brand-700: #a95a09;
-  --color-brand-800: #87450d;
-  --color-brand-900: #6e3910;
-  --color-brand-950: #401c04;
+  /* Grounds */
+  --color-paper: #fdfaf6;
+  --color-surface: #ffffff;
+  --color-cream: #faf3e7;
 
-  /* Warm cream page background instead of grey. */
-  --color-canvas: #faf5ee;
+  /* Pastels (semantic surfaces, chips, icon tiles, empty states, hero panels) */
+  --color-pastel-sand: #f4e3c3;
+  --color-pastel-peach: #f9e0d2;
+  --color-pastel-rose: #f7e4e4;
+  --color-pastel-sage: #e2eedd;
+  --color-pastel-sky: #e3ecf6;
+  --color-pastel-lilac: #e8e3f3;
+  --color-pastel-butter: #fbf2d5;
+
+  /* Readable label inks on each pastel (kept distinguishable, not neon) */
+  --color-sand-ink: #6b5636;
+  --color-peach-ink: #7c4f3b;
+  --color-rose-ink: #7a4a44;
+  --color-sage-ink: #4c6340;
+  --color-sky-ink: #3f5a72;
+  --color-lilac-ink: #574a72;
+  --color-butter-ink: #7a6326;
+
+  /* Text */
+  --color-ink: #2e2a25;
+  --color-body: #5f594f;
+  --color-muted: #948c80;
+
+  /* Accent */
+  --color-bronze: #a97a3c;
+  --color-gold: #c89a52;
+  --color-on-accent: #fff8ea;
+
+  /* Warm hairlines */
+  --color-line: #efe4d2;
+  --color-line-soft: #f6eedf;
+
+  /* Radii */
+  --radius-card: 28px;
+  --radius-panel: 24px;
+  --radius-input: 16px;
+
+  /* Soft, warm shadows */
+  --shadow-soft: 0 10px 30px rgb(140 105 55 / 0.1);
+  --shadow-soft-sm: 0 4px 14px rgb(140 105 55 / 0.08);
 }
 
 /* White rounded card with a soft warm shadow: panels, result pages, settings. */
 @utility card {
-  @apply rounded-2xl border border-stone-200/70 bg-white shadow-[0_6px_24px_-12px_rgb(146_64_14/0.18)];
+  @apply rounded-card border border-line bg-surface shadow-soft;
+}
+
+/* The AKAL accent wash: hero and feature panels instead of any dark background. */
+@utility accent-wash {
+  background-image: linear-gradient(135deg, #f4e3c3 0%, #f9e0d2 100%);
+}
+
+/* Bronze eyebrow: small uppercase labels above headings. */
+@utility eyebrow {
+  @apply text-[11px] font-bold tracking-[0.14em] text-bronze uppercase;
 }
 
 html,
@@ -38,7 +78,22 @@ body,
 }
 
 body {
-  @apply bg-canvas text-stone-800 antialiased;
+  @apply bg-paper font-sans text-body antialiased;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  @apply text-ink;
+  letter-spacing: -0.02em;
+}
+
+/* Gold focus rings everywhere (keyboard-only, as outline is never shown on mouse use). */
+@layer base {
+  :focus-visible {
+    outline-color: var(--color-gold);
+  }
 }
 
 /* Indeterminate progress bar: "working", without inventing a percentage. */

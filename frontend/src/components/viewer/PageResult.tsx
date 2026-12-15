@@ -66,14 +66,16 @@ export function PageResult({
       className="card overflow-hidden"
       aria-label={t('review.page.resultFor', { page: pageIndex + 1 })}
     >
-      <header className="flex flex-wrap items-center gap-2 border-b border-stone-100 px-5 py-3">
-        <h3 className="text-[15px] font-bold">{t('common.page', { page: pageIndex + 1 })}</h3>
+      <header className="flex flex-wrap items-center gap-2 border-b border-line-soft bg-cream/40 px-5 py-3">
+        <h3 className="text-[17px] font-bold tracking-tight text-ink">
+          {t('common.page', { page: pageIndex + 1 })}
+        </h3>
         {page && <QualityBadge quality={page.quality} />}
         {page && page.quality !== 'ok' && (
-          <span className="text-xs text-stone-500">{t(`quality.${page.quality}.hint`)}</span>
+          <span className="text-xs text-body">{t(`quality.${page.quality}.hint`)}</span>
         )}
         {showDetails && page && (
-          <span className="ml-auto font-mono text-[11px] text-stone-500">
+          <span className="ml-auto font-mono text-[11px] text-body">
             quality:{page.quality} · text_layer:{String(page.text_layer_available)} · elements:
             {page.elements.length}
             {page.trimmed && ` · trimmed:${page.trimmed.rule}/${page.trimmed.mode}`}
@@ -82,14 +84,14 @@ export function PageResult({
       </header>
 
       {canEdit && (
-        <p className="flex items-center gap-1.5 border-b border-stone-100 bg-stone-50/60 px-5 py-2 text-xs text-stone-600">
-          <PencilLine className="size-3.5 shrink-0 text-stone-400" aria-hidden />
+        <p className="flex items-center gap-1.5 border-b border-line-soft bg-pastel-sand/30 px-5 py-2 text-xs text-body">
+          <PencilLine className="size-3.5 shrink-0 text-bronze" aria-hidden />
           {t('review.page.editHint')}
         </p>
       )}
 
       {warnings.length > 0 && (
-        <ul className="space-y-1 border-b border-orange-100 bg-orange-50/60 px-5 py-2.5 text-sm text-orange-900">
+        <ul className="space-y-1 border-b border-[#ecdfb6] bg-pastel-butter/60 px-5 py-2.5 text-sm text-butter-ink">
           {warnings.map((warning, i) => (
             <li key={i} className="flex gap-2">
               <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
@@ -105,15 +107,15 @@ export function PageResult({
       )}
 
       {!page ? (
-        <EmptyPage icon={<FileQuestion className="size-7 text-stone-300" aria-hidden />}>
+        <EmptyPage icon={<FileQuestion className="size-7 text-bronze" aria-hidden />}>
           {t('review.page.noData')}
         </EmptyPage>
       ) : page.elements.length === 0 ? (
-        <EmptyPage icon={<CircleMinus className="size-7 text-stone-300" aria-hidden />}>
+        <EmptyPage icon={<CircleMinus className="size-7 text-bronze" aria-hidden />}>
           {t('review.page.nothingFound')}
         </EmptyPage>
       ) : (
-        <div ref={listRef} className="divide-y divide-stone-100">
+        <div ref={listRef} className="divide-y divide-line-soft">
           {page.elements.map((element, index) => {
             const key = elementKey(page.page_number, index)
             return (
@@ -145,8 +147,8 @@ export function PageResult({
 function EmptyPage({ icon, children }: { icon: ReactNode; children: ReactNode }) {
   return (
     <div className="flex flex-col items-center gap-2 px-6 py-10 text-center">
-      {icon}
-      <p className="max-w-sm text-sm text-stone-500">{children}</p>
+      <span className="flex size-14 items-center justify-center rounded-full bg-pastel-sand">{icon}</span>
+      <p className="max-w-sm text-sm text-body">{children}</p>
     </div>
   )
 }

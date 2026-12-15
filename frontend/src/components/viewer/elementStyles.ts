@@ -2,6 +2,9 @@
  * One look per OCR element type, shared by the bounding-box overlay and the result list so a box
  * and its text block are visibly the same thing. Labels are plain language for clients and are
  * translated: `elementLabelKey(type)` gives the translation key.
+ *
+ * Pastel palette: each type keeps its own distinguishable hue (gold, sky, taupe, sage, lilac,
+ * rose) as a soft fill with a firmer ink border, so boxes stay readable over a scanned page.
  */
 import type { ElementType } from '../../types/ocr'
 
@@ -22,46 +25,46 @@ interface ElementStyle {
 
 export const ELEMENT_STYLES: Record<ElementType, ElementStyle> = {
   Title: {
-    box: 'border-brand-500 bg-brand-400/10',
-    boxSelected: 'border-brand-600 bg-brand-400/30 ring-brand-500/50',
-    accent: 'bg-brand-500',
-    swatch: 'bg-brand-500',
+    box: 'border-gold bg-pastel-sand/35',
+    boxSelected: 'border-bronze bg-pastel-sand/70 ring-gold/35',
+    accent: 'bg-gold',
+    swatch: 'bg-gold',
   },
   'Section-header': {
-    box: 'border-brand-500 bg-brand-400/10',
-    boxSelected: 'border-brand-600 bg-brand-400/30 ring-brand-500/50',
-    accent: 'bg-brand-500',
-    swatch: 'bg-brand-500',
+    box: 'border-gold bg-pastel-sand/35',
+    boxSelected: 'border-bronze bg-pastel-sand/70 ring-gold/35',
+    accent: 'bg-gold',
+    swatch: 'bg-gold',
   },
   Text: {
-    box: 'border-sky-500 bg-sky-400/10',
-    boxSelected: 'border-sky-600 bg-sky-400/30 ring-sky-500/50',
-    accent: 'bg-sky-500',
-    swatch: 'bg-sky-500',
+    box: 'border-sky-ink/45 bg-pastel-sky/40',
+    boxSelected: 'border-sky-ink bg-pastel-sky/70 ring-sky-ink/25',
+    accent: 'bg-sky-ink',
+    swatch: 'bg-sky-ink',
   },
   Caption: {
-    box: 'border-stone-500 bg-stone-400/10',
-    boxSelected: 'border-stone-600 bg-stone-400/30 ring-stone-500/50',
-    accent: 'bg-stone-500',
-    swatch: 'bg-stone-500',
+    box: 'border-muted/70 bg-line-soft/50',
+    boxSelected: 'border-body bg-line/80 ring-body/20',
+    accent: 'bg-muted',
+    swatch: 'bg-muted',
   },
   Table: {
-    box: 'border-emerald-500 bg-emerald-400/10',
-    boxSelected: 'border-emerald-600 bg-emerald-400/30 ring-emerald-500/50',
-    accent: 'bg-emerald-500',
-    swatch: 'bg-emerald-500',
+    box: 'border-sage-ink/45 bg-pastel-sage/40',
+    boxSelected: 'border-sage-ink bg-pastel-sage/70 ring-sage-ink/25',
+    accent: 'bg-sage-ink',
+    swatch: 'bg-sage-ink',
   },
   Picture: {
-    box: 'border-violet-500 bg-violet-400/10',
-    boxSelected: 'border-violet-600 bg-violet-400/30 ring-violet-500/50',
-    accent: 'bg-violet-500',
-    swatch: 'bg-violet-500',
+    box: 'border-lilac-ink/45 bg-pastel-lilac/40',
+    boxSelected: 'border-lilac-ink bg-pastel-lilac/70 ring-lilac-ink/25',
+    accent: 'bg-lilac-ink',
+    swatch: 'bg-lilac-ink',
   },
   Formula: {
-    box: 'border-rose-500 bg-rose-400/10',
-    boxSelected: 'border-rose-600 bg-rose-400/30 ring-rose-500/50',
-    accent: 'bg-rose-500',
-    swatch: 'bg-rose-500',
+    box: 'border-rose-ink/45 bg-pastel-rose/40',
+    boxSelected: 'border-rose-ink bg-pastel-rose/70 ring-rose-ink/25',
+    accent: 'bg-rose-ink',
+    swatch: 'bg-rose-ink',
   },
 }
 

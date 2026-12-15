@@ -45,14 +45,14 @@ export function PdfPasswordField({
   return (
     <form
       onSubmit={submit}
-      className="space-y-2 rounded-2xl border border-orange-200 bg-orange-50/60 p-3 text-left"
+      className="space-y-2 rounded-panel border border-[#ecdfb6] bg-pastel-butter/70 p-3.5 text-left"
       data-testid="pdf-password"
     >
       <label
         htmlFor={`${id}-password`}
-        className="flex items-center gap-1.5 text-sm font-semibold text-stone-800"
+        className="flex items-center gap-1.5 text-sm font-bold text-ink"
       >
-        <LockKeyhole className="size-4 shrink-0 text-orange-700" aria-hidden />
+        <LockKeyhole className="size-4 shrink-0 text-butter-ink" aria-hidden />
         <span className="min-w-0 break-words">{t('pdfPassword.label', { name: fileName })}</span>
       </label>
       <div className="flex min-w-0 flex-wrap gap-2">
@@ -70,7 +70,7 @@ export function PdfPasswordField({
               .join(' ') || undefined
           }
           onChange={(e) => setValue(e.target.value)}
-          className="focus:border-brand-400 focus:ring-brand-200 block min-w-0 flex-1 basis-40 rounded-full border border-stone-300 bg-white px-3 py-1.5 text-sm outline-none focus:ring-2 disabled:bg-stone-50"
+          className="rounded-input block min-w-0 flex-1 basis-40 border border-line bg-surface px-3.5 py-2 text-sm text-ink outline-none placeholder:text-muted focus:border-gold focus:ring-2 focus:ring-gold/25 disabled:bg-cream disabled:text-muted"
         />
         <button
           type="submit"
@@ -83,12 +83,12 @@ export function PdfPasswordField({
         </button>
       </div>
       {problem && (
-        <p id={`${id}-problem`} className="text-xs font-medium text-red-700" role="alert">
+        <p id={`${id}-problem`} className="text-xs font-bold text-rose-ink" role="alert">
           {problem}
         </p>
       )}
       {privacyNote && (
-        <p id={`${id}-note`} className="text-xs text-stone-600">
+        <p id={`${id}-note`} className="text-xs text-body">
           {t('pdfPassword.privacy')}
         </p>
       )}

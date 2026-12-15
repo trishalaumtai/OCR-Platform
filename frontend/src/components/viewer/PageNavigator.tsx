@@ -7,10 +7,10 @@ export type PageStatus = PageQuality | 'missing'
 
 /** Dot style per status; the spoken label is review.navigator.status.* in the locales. */
 const DOTS: Record<PageStatus, string> = {
-  ok: 'bg-emerald-500',
-  review: 'bg-orange-500',
-  empty: 'bg-stone-400',
-  missing: 'border border-stone-400 bg-white',
+  ok: 'bg-sage-ink',
+  review: 'bg-butter-ink',
+  empty: 'bg-muted',
+  missing: 'border border-muted bg-surface',
 }
 
 /** Above this many pages the chips are replaced by a compact "Page x of N" with arrows only. */
@@ -37,12 +37,12 @@ export function PageNavigator({
   const { t } = useTranslation()
   if (pageCount <= 1) return null
   const arrow =
-    'inline-flex size-8 items-center justify-center rounded-full text-stone-600 transition hover:bg-brand-50 hover:text-stone-800 disabled:pointer-events-none disabled:opacity-40'
+    'inline-flex size-8 items-center justify-center rounded-full text-body transition hover:bg-pastel-sand hover:text-ink disabled:pointer-events-none disabled:opacity-40'
 
   return (
     <nav
       aria-label={t('review.navigator.label')}
-      className="flex items-center gap-1 rounded-full border border-stone-200/70 bg-white p-1 shadow-xs"
+      className="flex items-center gap-1 rounded-full border border-line bg-surface p-1 shadow-soft-sm"
     >
       <button
         type="button"
@@ -70,10 +70,10 @@ export function PageNavigator({
                   title={t('review.navigator.chipTitle', { page: index + 1, status: statusLabel })}
                   className={`relative inline-flex h-8 min-w-8 items-center justify-center gap-1 rounded-full px-2.5 text-sm font-semibold tabular-nums transition ${
                     current
-                      ? 'from-brand-300 to-brand-500 text-brand-950 bg-linear-to-r shadow-sm'
+                      ? 'bg-pastel-sand font-bold text-sand-ink shadow-soft-sm'
                       : needsAttention.has(index)
-                        ? 'text-stone-700 ring-1 ring-orange-300 hover:bg-orange-50'
-                        : 'hover:bg-brand-50 text-stone-600'
+                        ? 'text-butter-ink ring-1 ring-butter-ink/40 hover:bg-pastel-butter'
+                        : 'text-body hover:bg-cream hover:text-ink'
                   }`}
                 >
                   {index + 1}
@@ -84,7 +84,7 @@ export function PageNavigator({
           })}
         </ol>
       ) : (
-        <span className="px-2 text-sm font-semibold text-stone-700 tabular-nums" aria-live="polite">
+        <span className="px-2 text-sm font-bold text-ink tabular-nums" aria-live="polite">
           {t('common.pageOf', { page: pageIndex + 1, count: pageCount })}
         </span>
       )}

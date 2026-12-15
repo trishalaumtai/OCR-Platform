@@ -43,9 +43,11 @@ export function TablesView({ result, jobId }: { result: OcrResult; jobId: string
   if (tables.length === 0) {
     return (
       <div className="card flex flex-col items-center gap-2 p-10 text-center">
-        <Sheet className="size-8 text-stone-300" aria-hidden />
-        <p className="text-sm font-medium text-stone-800">{t('tablesView.emptyTitle')}</p>
-        <p className="text-sm text-stone-500">{t('tablesView.emptyBody')}</p>
+        <span className="mb-1 flex size-16 items-center justify-center rounded-full bg-pastel-sage">
+          <Sheet className="size-8 text-sage-ink" aria-hidden />
+        </span>
+        <p className="text-base font-bold text-ink">{t('tablesView.emptyTitle')}</p>
+        <p className="text-sm text-body">{t('tablesView.emptyBody')}</p>
       </div>
     )
   }
@@ -54,14 +56,14 @@ export function TablesView({ result, jobId }: { result: OcrResult; jobId: string
     <div className="space-y-4">
       {tables.map((table, i) => (
         <section key={i} className="card">
-          <header className="flex flex-wrap items-start justify-between gap-2 border-b border-stone-200 px-4 py-2.5 text-sm">
+          <header className="flex flex-wrap items-start justify-between gap-2 border-b border-line bg-cream/40 px-4 py-3 text-sm">
             <div className="min-w-0">
-              <span className="font-semibold">{t('tablesView.table', { number: i + 1 })}</span>
-              <span className="text-stone-500">
+              <span className="font-bold text-ink">{t('tablesView.table', { number: i + 1 })}</span>
+              <span className="text-muted">
                 {' · '}
                 {t('tablesView.onPage', { page: table.pageNumber })}
               </span>
-              {table.caption && <p className="mt-0.5 text-stone-600">{table.caption}</p>}
+              {table.caption && <p className="mt-0.5 text-body">{table.caption}</p>}
             </div>
             {table.rows && (
               <button
@@ -70,7 +72,7 @@ export function TablesView({ result, jobId }: { result: OcrResult; jobId: string
                 disabled={busy !== null}
                 aria-busy={busy === i + 1}
                 aria-label={t('tablesView.downloadCsvNamed', { number: i + 1 })}
-                className="border-brand-200 text-brand-700 hover:bg-brand-50 inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold disabled:opacity-60"
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1.5 text-xs font-bold text-bronze shadow-soft-sm transition hover:border-gold/50 hover:bg-cream disabled:opacity-60"
               >
                 {busy === i + 1 ? (
                   <LoaderCircle className="size-3.5 animate-spin" aria-hidden />
@@ -84,7 +86,7 @@ export function TablesView({ result, jobId }: { result: OcrResult; jobId: string
           {failure?.table === i + 1 && (
             <p
               role="alert"
-              className="flex items-start gap-1.5 border-b border-red-100 bg-red-50 px-4 py-2 text-xs text-red-800"
+              className="flex items-start gap-1.5 border-b border-[#eed3ce] bg-pastel-rose px-4 py-2 text-xs font-semibold text-rose-ink"
             >
               <CircleAlert className="mt-px size-3.5 shrink-0" aria-hidden /> {failure.text}
             </p>
@@ -94,8 +96,8 @@ export function TablesView({ result, jobId }: { result: OcrResult; jobId: string
               <DataTable rows={table.rows} merges={table.merges} />
             ) : (
               <>
-                <p className="mb-2 text-xs text-stone-500">{t('elements.tableComplex')}</p>
-                <pre className="overflow-x-auto rounded bg-stone-50 p-2 font-mono text-xs whitespace-pre-wrap">
+                <p className="mb-2 text-xs text-body">{t('elements.tableComplex')}</p>
+                <pre className="overflow-x-auto rounded-[14px] bg-cream p-3 font-mono text-xs whitespace-pre-wrap text-body">
                   {table.latex}
                 </pre>
               </>

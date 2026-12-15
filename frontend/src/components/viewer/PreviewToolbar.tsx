@@ -11,12 +11,12 @@ interface PreviewToolbarProps {
 }
 
 const buttonClass =
-  'inline-flex size-7 items-center justify-center rounded text-stone-600 hover:bg-stone-100 hover:text-stone-800 disabled:pointer-events-none disabled:opacity-40'
+  'inline-flex size-8 items-center justify-center rounded-full text-body transition hover:bg-pastel-sand hover:text-ink disabled:pointer-events-none disabled:opacity-40'
 
 export function PreviewToolbar({ zoom, onZoomChange, pages, disabled }: PreviewToolbarProps) {
   const { t } = useTranslation()
   return (
-    <div className="flex min-h-10 flex-wrap items-center justify-between gap-x-2 border-b border-stone-200 bg-white px-2 py-1 text-sm">
+    <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-2 border-b border-line bg-surface px-2.5 py-1 text-sm">
       <div className="flex items-center gap-1">
         {pages && (
           <>
@@ -30,7 +30,7 @@ export function PreviewToolbar({ zoom, onZoomChange, pages, disabled }: PreviewT
             >
               <ChevronLeft className="size-4" />
             </button>
-            <span className="min-w-24 text-center text-stone-700 tabular-nums" aria-live="polite">
+            <span className="min-w-24 text-center font-semibold text-ink tabular-nums" aria-live="polite">
               {t('common.pageOf', { page: pages.index + 1, count: pages.count })}
             </span>
             <button
@@ -58,7 +58,7 @@ export function PreviewToolbar({ zoom, onZoomChange, pages, disabled }: PreviewT
           <ZoomOut className="size-4" />
         </button>
         <span
-          className="w-12 text-center text-stone-700 tabular-nums"
+          className="w-12 text-center font-semibold text-ink tabular-nums"
           title={t('preview.zoomTitle')}
         >
           {Math.round(zoom * 100)}%
@@ -75,7 +75,7 @@ export function PreviewToolbar({ zoom, onZoomChange, pages, disabled }: PreviewT
         </button>
         <button
           type="button"
-          className={`${buttonClass} ml-1 w-auto gap-1 px-2 text-xs font-medium`}
+          className={`${buttonClass} ml-1 w-auto gap-1 px-3 text-xs font-bold`}
           onClick={() => onZoomChange(1)}
           disabled={disabled || zoom === 1}
           title={t('preview.fitTitle')}

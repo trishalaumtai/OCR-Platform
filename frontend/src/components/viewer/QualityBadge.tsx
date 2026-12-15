@@ -3,9 +3,9 @@ import type { PageQuality } from '../../types/ocr'
 import { useTranslation } from 'react-i18next'
 
 const STYLES: Record<PageQuality, { className: string; icon: typeof CircleCheck }> = {
-  ok: { className: 'text-emerald-700', icon: CircleCheck },
-  review: { className: 'border-orange-300 bg-orange-50 text-orange-900 border', icon: CircleAlert },
-  empty: { className: 'border-stone-300 bg-stone-100 text-stone-700 border', icon: CircleMinus },
+  ok: { className: 'bg-pastel-sage text-sage-ink', icon: CircleCheck },
+  review: { className: 'bg-pastel-butter text-butter-ink', icon: CircleAlert },
+  empty: { className: 'bg-line-soft text-body', icon: CircleMinus },
 }
 
 export function QualityBadge({ quality }: { quality: PageQuality }) {
@@ -15,7 +15,7 @@ export function QualityBadge({ quality }: { quality: PageQuality }) {
   const hint = t(`quality.${quality}.hint`)
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium ${className}`}
+      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-bold ${className}`}
       title={hint}
     >
       <Icon className="size-3.5" aria-hidden />

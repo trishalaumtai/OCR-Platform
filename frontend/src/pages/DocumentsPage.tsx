@@ -153,7 +153,7 @@ export function DocumentsPage() {
   }
 
   return (
-    <div className="mx-auto max-w-5xl space-y-5 p-4 sm:p-6">
+    <div className="mx-auto max-w-5xl space-y-6 p-4 sm:p-6 lg:p-8">
       <PageHeader
         title={t('documents.title')}
         description={t('documents.description')}
@@ -209,15 +209,15 @@ export function DocumentsPage() {
               </Alert>
             </div>
           )}
-          <ul className="divide-y divide-stone-100" data-testid="batch-list">
+          <ul className="divide-y divide-line-soft" data-testid="batch-list">
             {batches.map((batch) => (
               <li
                 key={batch.batch_id}
                 className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3"
               >
-                <Layers className="text-brand-600 size-5 shrink-0" aria-hidden />
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-semibold text-stone-800">
+                <Layers className="size-5 shrink-0 text-gold" aria-hidden />
+                <div className="min-w-0 flex-1 basis-48">
+                  <p className="text-sm font-bold text-ink">
                     {batchPart(batch)
                       ? t('documents.batchPartName', {
                           ...batchPart(batch),
@@ -227,7 +227,7 @@ export function DocumentsPage() {
                           date: formatDateTime(batch.created_at, i18n.language),
                         })}
                   </p>
-                  <p className="text-xs text-stone-500">
+                  <p className="text-xs text-body">
                     {t('documents.batchMeta', {
                       done: batch.counts.done,
                       total: Math.max(batch.planned_documents, batch.documents),
@@ -257,20 +257,22 @@ export function DocumentsPage() {
         {documents === null ? (
           !loadError && (
             <div className="flex justify-center p-12" role="status">
-              <LoaderCircle className="text-brand-500 size-7 animate-spin" aria-hidden />
+              <LoaderCircle className="size-7 animate-spin text-bronze" aria-hidden />
               <span className="sr-only">{t('common.loading')}</span>
             </div>
           )
         ) : documents.length === 0 ? (
           <div className="flex flex-col items-center gap-2 px-6 py-12 text-center">
-            <FolderOpen className="size-9 text-stone-300" aria-hidden />
-            <p className="text-sm font-semibold text-stone-800">{t('documents.emptyTitle')}</p>
-            <p className="max-w-sm text-sm text-stone-500">{t('documents.emptyBody')}</p>
+            <span className="mb-1 flex size-16 items-center justify-center rounded-full bg-pastel-sand">
+              <FolderOpen className="size-8 text-bronze" aria-hidden />
+            </span>
+            <p className="text-base font-bold text-ink">{t('documents.emptyTitle')}</p>
+            <p className="max-w-sm text-sm text-body">{t('documents.emptyBody')}</p>
           </div>
         ) : (
           <>
             <div
-              className="flex flex-wrap items-center gap-3 border-b border-stone-100 px-5 py-3"
+              className="flex flex-wrap items-center gap-3 border-b border-line-soft bg-cream/40 px-5 py-3"
               data-testid="selection-bar"
             >
               <button
@@ -304,7 +306,7 @@ export function DocumentsPage() {
                 {t('documents.deleteSelected', { count: selected.size })}
               </button>
             </div>
-            <ul className="divide-y divide-stone-100" aria-label={t('documents.title')}>
+            <ul className="divide-y divide-line-soft" aria-label={t('documents.title')}>
               {documents.map((document) => (
                 <li
                   key={document.job_id}
@@ -315,12 +317,10 @@ export function DocumentsPage() {
                     checked={selected.has(document.job_id)}
                     onChange={(on) => toggle(document.job_id, on)}
                   />
-                  <FileText className="text-brand-600 size-5 shrink-0" aria-hidden />
+                  <FileText className="size-5 shrink-0 text-gold" aria-hidden />
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold text-stone-800">
-                      {document.filename}
-                    </p>
-                    <p className="text-xs text-stone-500">
+                    <p className="truncate text-sm font-bold text-ink">{document.filename}</p>
+                    <p className="text-xs text-body">
                       {t('documents.meta', {
                         created: formatDateTime(document.created_at, i18n.language),
                         size: formatBytes(document.size_bytes),
@@ -353,7 +353,7 @@ export function DocumentsPage() {
                       onClick={() => void handleDelete(document)}
                       disabled={deleting === document.job_id}
                       aria-label={t('documents.deleteNamed', { name: document.filename })}
-                      className={`${SECONDARY_BUTTON} hover:border-red-200 hover:text-red-700`}
+                      className={`${SECONDARY_BUTTON} hover:border-[#eed3ce] hover:bg-pastel-rose hover:text-rose-ink`}
                     >
                       <Trash2 className="size-4" aria-hidden /> {t('documents.delete')}
                     </button>
@@ -371,13 +371,13 @@ export function DocumentsPage() {
 function StatusBadge({ document }: { document: StoredDocument }) {
   const { t } = useTranslation()
   const style = {
-    queued: 'bg-stone-100 text-stone-700',
-    processing: 'bg-brand-100 text-brand-900',
-    done: 'bg-emerald-50 text-emerald-800',
-    failed: 'bg-red-50 text-red-800',
+    queued: 'bg-pastel-sand text-sand-ink',
+    processing: 'bg-pastel-butter text-butter-ink',
+    done: 'bg-pastel-sage text-sage-ink',
+    failed: 'bg-pastel-rose text-rose-ink',
   }[document.status]
   return (
-    <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${style}`}>
+    <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${style}`}>
       {t(`documents.status.${document.status}`)}
     </span>
   )

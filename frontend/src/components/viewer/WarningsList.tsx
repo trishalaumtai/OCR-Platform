@@ -48,7 +48,7 @@ export function WarningsList({
               type="button"
               onClick={() => onGoToPage(index)}
               aria-current={index === currentPage ? 'page' : undefined}
-              className="rounded-full border border-orange-300 bg-white px-2.5 py-0.5 text-xs font-semibold text-orange-900 hover:bg-orange-100 aria-[current=page]:bg-orange-100"
+              className="rounded-full border border-butter-ink/30 bg-surface px-3 py-1 text-xs font-bold text-butter-ink transition hover:bg-pastel-butter aria-[current=page]:bg-pastel-butter aria-[current=page]:ring-1 aria-[current=page]:ring-butter-ink/30"
             >
               {t('review.warnings.goToPage', { page: index + 1 })}
             </button>

@@ -13,7 +13,7 @@ export function LanguageSwitch() {
     <div
       role="group"
       aria-label={t('language.label')}
-      className="flex items-center rounded-full border border-stone-200 bg-white p-0.5 text-xs font-bold"
+      className="flex items-center rounded-full border border-line bg-surface p-0.5 text-xs font-bold shadow-soft-sm"
     >
       {SUPPORTED_LANGUAGES.map((language) => {
         const selected = language === current
@@ -25,10 +25,10 @@ export function LanguageSwitch() {
             onClick={() => void setLanguage(language)}
             aria-pressed={selected}
             title={t(`language.${language}`)}
-            className={`focus-visible:outline-brand-500 rounded-full px-2.5 py-1 transition focus-visible:outline-2 focus-visible:outline-offset-1 ${
+            className={`rounded-full px-2.5 py-1 transition focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-gold ${
               selected
-                ? 'from-brand-300 to-brand-500 text-brand-950 bg-linear-to-r shadow-sm'
-                : 'text-stone-500 hover:bg-stone-100 hover:text-stone-800'
+                ? 'bg-pastel-sand text-sand-ink shadow-soft-sm'
+                : 'text-muted hover:bg-cream hover:text-ink'
             }`}
           >
             {/* Spoken as "EN (English)": the visible text is part of the name (voice control). */}

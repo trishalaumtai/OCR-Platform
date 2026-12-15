@@ -71,7 +71,11 @@ export function ReviewPage() {
     if (status === 'processing') {
       return (
         <EmptyState
-          icon={<LoaderCircle className="text-brand-500 size-10 animate-spin" aria-hidden />}
+          icon={
+            <span className="flex size-16 items-center justify-center rounded-full bg-pastel-sand">
+              <LoaderCircle className="size-9 animate-spin text-bronze" aria-hidden />
+            </span>
+          }
           title={t('review.processingTitle')}
           action="back"
         >
@@ -82,7 +86,11 @@ export function ReviewPage() {
     if (status === 'failed' && error) {
       return (
         <EmptyState
-          icon={<FileSearch className="size-10 text-red-300" aria-hidden />}
+          icon={
+            <span className="flex size-16 items-center justify-center rounded-full bg-pastel-rose">
+              <FileSearch className="size-9 text-rose-ink" aria-hidden />
+            </span>
+          }
           title={t('review.failed')}
           action="back"
         >
@@ -92,7 +100,11 @@ export function ReviewPage() {
     }
     return (
       <EmptyState
-        icon={<FileSearch className="size-10 text-stone-300" aria-hidden />}
+        icon={
+          <span className="flex size-16 items-center justify-center rounded-full bg-pastel-sand">
+            <FileSearch className="size-9 text-bronze" aria-hidden />
+          </span>
+        }
         title={t('review.noDocTitle')}
         action="new"
       >
@@ -127,7 +139,11 @@ function StoredDocumentLoader({ jobId }: { jobId: string }) {
     const gone = failure !== 'unknown' && failure.code === 'job_not_found'
     return (
       <EmptyState
-        icon={<FileSearch className="size-10 text-stone-300" aria-hidden />}
+        icon={
+          <span className="flex size-16 items-center justify-center rounded-full bg-pastel-sand">
+            <FileSearch className="size-9 text-bronze" aria-hidden />
+          </span>
+        }
         title={gone ? t('review.goneTitle') : t('review.loadFailed')}
         action="new"
       >
@@ -141,7 +157,7 @@ function StoredDocumentLoader({ jobId }: { jobId: string }) {
   }
   return (
     <div className="flex h-full items-center justify-center p-16" role="status">
-      <LoaderCircle className="text-brand-500 size-8 animate-spin" aria-hidden />
+      <LoaderCircle className="size-8 animate-spin text-bronze" aria-hidden />
       <span className="sr-only">{t('review.loading')}</span>
     </div>
   )
@@ -237,7 +253,7 @@ function ReviewResult() {
   }
 
   return (
-    <div className="space-y-5 p-4 sm:p-6">
+    <div className="space-y-5 p-4 sm:p-6 lg:p-8">
       <PageHeader
         title={response.uploaded_file.filename}
         description={t('review.description', {
@@ -257,7 +273,7 @@ function ReviewResult() {
               type="button"
               onClick={handleDelete}
               disabled={deleting}
-              className={`${SECONDARY_BUTTON} hover:border-red-200 hover:text-red-700`}
+              className={`${SECONDARY_BUTTON} hover:border-[#eed3ce] hover:bg-pastel-rose hover:text-rose-ink`}
             >
               <Trash2 className="size-4" aria-hidden /> {t('documents.delete')}
             </button>
@@ -265,7 +281,7 @@ function ReviewResult() {
         }
       />
 
-      <p className="-mt-3 text-xs text-stone-600">
+      <p className="-mt-3 text-xs text-body">
         {response.expires_at &&
           t('documents.expiresOn', {
             date: formatDateTime(response.expires_at, i18n.language),
@@ -293,7 +309,7 @@ function ReviewResult() {
         <div
           role="status"
           // Text and button side by side from sm up (the text wraps, the button never does).
-          className="border-brand-200 bg-brand-50 text-brand-950 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl border px-4 py-2.5 text-sm sm:flex-nowrap"
+          className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-panel border border-line bg-pastel-sand/50 px-4 py-2.5 text-sm text-sand-ink sm:flex-nowrap"
         >
           <PencilLine className="size-4 shrink-0" aria-hidden />
           <span className="min-w-0 flex-1">
@@ -303,7 +319,7 @@ function ReviewResult() {
               values={{ count: editCount }}
               components={{ strong: <strong /> }}
             />{' '}
-            <span className={correctionsSync === 'failed' ? 'font-semibold text-red-700' : ''}>
+            <span className={correctionsSync === 'failed' ? 'font-bold text-rose-ink' : ''}>
               {t(`review.sync.${correctionsSync}`)}
             </span>
           </span>
@@ -312,7 +328,7 @@ function ReviewResult() {
             onClick={() => {
               if (window.confirm(t('review.undoAllConfirm'))) revertAllEdits()
             }}
-            className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap text-stone-700 hover:bg-white"
+            className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1 text-xs font-bold whitespace-nowrap text-sand-ink transition hover:bg-surface"
           >
             <Undo2 className="size-3.5" aria-hidden /> {t('review.undoAll')}
           </button>
@@ -322,9 +338,11 @@ function ReviewResult() {
       {result.pages.length === 0 ? (
         <Panel>
           <div className="flex flex-col items-center gap-2 px-6 py-12 text-center">
-            <FileSearch className="size-8 text-stone-300" aria-hidden />
-            <p className="text-sm font-semibold text-stone-800">{t('review.noPagesTitle')}</p>
-            <p className="max-w-sm text-sm text-stone-500">{t('review.noPagesBody')}</p>
+            <span className="mb-1 flex size-14 items-center justify-center rounded-full bg-pastel-sand">
+              <FileSearch className="size-7 text-bronze" aria-hidden />
+            </span>
+            <p className="text-base font-bold text-ink">{t('review.noPagesTitle')}</p>
+            <p className="max-w-sm text-sm text-body">{t('review.noPagesBody')}</p>
           </div>
         </Panel>
       ) : (
@@ -339,7 +357,7 @@ function ReviewResult() {
                 type="button"
                 onClick={() => setShowBoxes((v) => !v)}
                 aria-pressed={showBoxes}
-                className="hover:bg-brand-50 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold text-stone-600 hover:text-stone-800"
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold whitespace-nowrap text-body transition hover:bg-pastel-sand hover:text-ink"
               >
                 {showBoxes ? (
                   <EyeOff className="size-3.5" aria-hidden />
@@ -370,9 +388,9 @@ function ReviewResult() {
               }
             />
             {showBoxes && (
-              <div className="space-y-1 border-t border-stone-100 px-4 py-2.5">
+              <div className="space-y-1 border-t border-line-soft bg-cream/40 px-4 py-2.5">
                 <ul
-                  className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-stone-600"
+                  className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-body"
                   aria-label={t('review.regionColours')}
                 >
                   {LEGEND.map((item) => (
@@ -392,7 +410,7 @@ function ReviewResult() {
               <div
                 role="tablist"
                 aria-label={t('review.views.label')}
-                className="flex max-w-full gap-1 overflow-x-auto rounded-full border border-stone-200/70 bg-white p-1 shadow-xs"
+                className="flex max-w-full gap-1 overflow-x-auto rounded-full border border-line bg-surface p-1 shadow-soft-sm"
               >
                 {views.map((id, index) => (
                   <button
@@ -422,10 +440,10 @@ function ReviewResult() {
                       setView(views[next])
                       document.getElementById(`result-tab-${views[next]}`)?.focus()
                     }}
-                    className={`rounded-full px-3 py-1.5 text-sm font-semibold whitespace-nowrap transition sm:px-4 ${
+                    className={`rounded-full px-3.5 py-1.5 text-sm font-bold whitespace-nowrap transition sm:px-4 ${
                       activeView === id
-                        ? 'from-brand-300 to-brand-500 shadow-brand-500/25 text-brand-950 bg-linear-to-r shadow-md'
-                        : 'hover:bg-brand-50 text-stone-600 hover:text-stone-800'
+                        ? 'bg-pastel-sand text-sand-ink shadow-soft-sm'
+                        : 'text-body hover:bg-cream hover:text-ink'
                     }`}
                   >
                     {t(`review.views.${id}`)}
@@ -433,12 +451,12 @@ function ReviewResult() {
                 ))}
               </div>
               {technicalAvailable && (
-                <label className="flex items-center gap-2 text-xs text-stone-600">
+                <label className="flex items-center gap-2 text-xs font-medium text-body">
                   <input
                     type="checkbox"
                     checked={showDetails}
                     onChange={(e) => setShowDetails(e.target.checked)}
-                    className="accent-brand-600 size-3.5"
+                    className="size-3.5 accent-bronze"
                   />
                   {t('review.technicalDetails')}
                 </label>
@@ -448,7 +466,7 @@ function ReviewResult() {
             {detailsOn && (
               <Panel title={t('review.technicalDetails')}>
                 <ResultSummary response={response} />
-                <p className="px-5 pt-3 text-xs text-stone-500">{t('review.rawNote')}</p>
+                <p className="px-5 pt-3 text-xs text-body">{t('review.rawNote')}</p>
                 <RawJsonPanel
                   label={t('review.rawPage', { page: pageIndex + 1 })}
                   data={originalPage}
@@ -534,8 +552,8 @@ function EmptyState({
   return (
     <div className="mx-auto flex max-w-md flex-col items-center gap-3 p-16 text-center">
       {icon}
-      <h1 className="text-xl font-extrabold tracking-tight">{title}</h1>
-      <p className="text-sm text-stone-600">{children}</p>
+      <h1 className="text-2xl font-extrabold tracking-[-0.02em] text-ink">{title}</h1>
+      <p className="text-sm text-body">{children}</p>
       <Link to="/upload" className={`${PRIMARY_BUTTON} mt-2`}>
         {action === 'new' ? (
           <>

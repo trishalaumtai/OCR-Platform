@@ -35,14 +35,14 @@ export function Sidebar({ open = true }: { open?: boolean }) {
     <aside
       id={SIDEBAR_ID}
       hidden={!open}
-      className={`${open ? 'flex' : 'hidden'} w-16 shrink-0 flex-col border-r border-stone-200/70 bg-white md:w-64`}
+      className={`${open ? 'flex' : 'hidden'} w-16 shrink-0 flex-col border-r border-line bg-cream md:w-64`}
     >
       <div className="flex h-16 items-center justify-center gap-2.5 px-3 md:justify-start md:px-5">
-        <span className="from-brand-400 to-brand-600 shadow-brand-500/30 flex size-9 shrink-0 items-center justify-center rounded-xl bg-linear-to-br shadow-sm">
-          <ScanText className="text-brand-950 size-4.5" aria-hidden />
+        <span className="accent-wash flex size-10 shrink-0 items-center justify-center rounded-[14px] shadow-soft-sm ring-1 ring-gold/25">
+          <ScanText className="size-4.5 text-bronze" aria-hidden />
         </span>
-        <span className="hidden text-lg font-extrabold tracking-tight md:inline">
-          {t('shell.brand.first')} <span className="text-brand-700">{t('shell.brand.second')}</span>
+        <span className="hidden text-lg font-extrabold tracking-tight text-ink md:inline">
+          {t('shell.brand.first')} <span className="text-bronze">{t('shell.brand.second')}</span>
         </span>
       </div>
 
@@ -55,10 +55,10 @@ export function Sidebar({ open = true }: { open?: boolean }) {
               to={to}
               title={label}
               className={({ isActive }) =>
-                `flex items-center justify-center gap-3 rounded-xl px-3 py-2.5 text-sm transition md:justify-start ${
+                `flex items-center justify-center gap-3 rounded-full px-3 py-2.5 text-sm transition md:justify-start ${
                   isActive
-                    ? 'bg-brand-100/80 text-brand-800 font-bold'
-                    : 'hover:bg-brand-50/60 text-stone-700 hover:text-stone-800'
+                    ? 'bg-pastel-sand font-bold text-sand-ink shadow-soft-sm'
+                    : 'text-body hover:bg-surface/70 hover:text-ink'
                 }`
               }
             >
@@ -70,14 +70,14 @@ export function Sidebar({ open = true }: { open?: boolean }) {
       </nav>
 
       {/* Helpful tip card, styled like the promo card in a dashboard sidebar. */}
-      <div className="from-brand-200 to-brand-400 shadow-brand-500/25 text-brand-950 m-4 hidden rounded-2xl bg-linear-to-br p-4 shadow-lg md:block">
-        <span className="flex size-9 items-center justify-center rounded-xl bg-white/50">
+      <div className="accent-wash m-4 hidden rounded-panel p-4 shadow-soft-sm ring-1 ring-white/60 md:block">
+        <span className="flex size-9 items-center justify-center rounded-[14px] bg-surface/70 text-bronze">
           <Lightbulb className="size-5" aria-hidden />
         </span>
-        <p className="mt-3 text-sm font-bold">{t('shell.tip.title')}</p>
-        <p className="mt-1 text-xs leading-relaxed">{t('shell.tip.body')}</p>
+        <p className="mt-3 text-sm font-bold text-ink">{t('shell.tip.title')}</p>
+        <p className="mt-1 text-xs leading-relaxed text-body">{t('shell.tip.body')}</p>
       </div>
-      <p className="hidden px-5 pb-4 text-xs text-stone-500 md:block">
+      <p className="hidden px-5 pb-4 text-xs text-body md:block">
         {t('shell.version', { version: '0.1.0' })}
       </p>
     </aside>

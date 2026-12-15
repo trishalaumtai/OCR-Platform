@@ -218,7 +218,7 @@ export function UploadPage() {
   }
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6 p-4 sm:p-6">
+    <div className="mx-auto max-w-7xl space-y-7 p-4 sm:p-6 lg:p-8">
       <UploadHero />
 
       {capabilitiesError && (
@@ -239,7 +239,7 @@ export function UploadPage() {
       )}
 
       {!capabilities && !capabilitiesError && (
-        <p className="flex items-center gap-2 text-sm text-stone-500" role="status">
+        <p className="flex items-center gap-2 text-sm text-body" role="status">
           <LoaderCircle className="size-4 animate-spin" aria-hidden /> {t('common.loading')}
         </p>
       )}
@@ -333,7 +333,7 @@ export function UploadPage() {
           <div className="space-y-4">
             <Panel>
               <div className="p-5">
-                <p className="text-sm text-stone-600">{t('upload.processHint')}</p>
+                <p className="text-sm text-body">{t('upload.processHint')}</p>
                 {goal.picture_options && (
                   <div className="mt-4">
                     <PictureOptionsPanel
@@ -344,7 +344,7 @@ export function UploadPage() {
                   </div>
                 )}
               </div>
-              <div className="space-y-3 border-t border-stone-100 p-5">
+              <div className="space-y-3 border-t border-line-soft p-5">
                 {batch !== null ? (
                   <BatchProcessButton
                     files={batch}
@@ -374,12 +374,12 @@ export function UploadPage() {
                       )}
                     </button>
                     {!file && (
-                      <p className="text-center text-xs text-stone-500">
+                      <p className="text-center text-xs text-body">
                         {t('upload.selectFirst')}
                       </p>
                     )}
                     {file && !canProcessWith(pdfLock) && (
-                      <p className="text-center text-xs text-stone-500">
+                      <p className="text-center text-xs text-body">
                         {t('pdfPassword.unlockFirst')}
                       </p>
                     )}
@@ -427,7 +427,7 @@ function UsageLine() {
   const { t, i18n } = useTranslation()
   if (!usage) return null
   return (
-    <p className="text-center text-xs text-stone-600" data-testid="usage-line">
+    <p className="text-center text-xs text-body" data-testid="usage-line">
       {t('usage.line', {
         remaining: usage.pages_remaining,
         limit: usage.daily_page_limit,
@@ -475,7 +475,7 @@ function BatchProcessButton({
         )}
         {t('batch.process', { count: totals.files - totals.invalidFiles })}
       </button>
-      <p className="text-center text-xs text-stone-500">
+      <p className="text-center text-xs text-body">
         {files.length === 0
           ? t('batch.empty')
           : totals.counting

@@ -54,10 +54,10 @@ export function GoalPicker({
   const { t, i18n } = useTranslation()
   return (
     <fieldset disabled={disabled} className="@container min-w-0">
-      <legend className="text-base font-bold tracking-tight text-stone-800">
+      <legend className="text-base font-bold tracking-tight text-ink">
         {t('upload.goalLegend')}
       </legend>
-      <p className="mt-1 text-xs text-stone-600">{t('upload.goalSubtitle')}</p>
+      <p className="mt-1 text-xs text-body">{t('upload.goalSubtitle')}</p>
       <div className="mt-4 grid gap-2.5 @md:grid-cols-2 @2xl:grid-cols-3">
         {orderGoals(goals).map((goal) => {
           const Icon = GOAL_ICONS[goal.id] ?? FilePen
@@ -69,12 +69,12 @@ export function GoalPicker({
             <label
               key={goal.id}
               data-goal={goal.id}
-              className={`relative flex min-w-0 items-start gap-3 rounded-2xl border-2 p-3 transition ${
+              className={`relative flex min-w-0 items-start gap-3 rounded-panel border-2 p-3.5 transition ${
                 !available
-                  ? 'cursor-not-allowed border-dashed border-stone-200 bg-stone-50'
+                  ? 'cursor-not-allowed border-dashed border-line bg-cream/60'
                   : selected
-                    ? 'border-brand-500 bg-brand-50 shadow-brand-500/15 has-[:focus-visible]:ring-brand-500/40 cursor-pointer shadow-md has-[:focus-visible]:ring-2'
-                    : 'hover:border-brand-200 hover:bg-brand-50/40 has-[:focus-visible]:ring-brand-500/40 cursor-pointer border-stone-100 bg-white has-[:focus-visible]:ring-2'
+                    ? 'cursor-pointer border-bronze/50 bg-pastel-sand/50 shadow-soft-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-gold/40'
+                    : 'cursor-pointer border-line-soft bg-surface hover:border-pastel-sand hover:bg-cream/60 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-gold/40'
               }`}
             >
               <input
@@ -89,39 +89,39 @@ export function GoalPicker({
                 className="sr-only"
               />
               <span
-                className={`flex size-11 shrink-0 items-center justify-center rounded-xl transition ${
+                className={`flex size-11 shrink-0 items-center justify-center rounded-[14px] transition ${
                   !available
-                    ? 'bg-stone-100 text-stone-500'
+                    ? 'bg-line-soft text-muted'
                     : selected
-                      ? 'from-brand-300 to-brand-500 shadow-brand-500/30 text-brand-950 bg-linear-to-br shadow-md'
-                      : 'bg-brand-50 text-brand-700'
+                      ? 'accent-wash text-bronze shadow-soft-sm ring-1 ring-gold/30'
+                      : 'bg-pastel-peach text-bronze'
                 }`}
               >
                 <Icon className="size-5" aria-hidden />
               </span>
               <span className="min-w-0">
-                <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-bold text-stone-800">
+                <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-bold text-ink">
                   {goalLabel(t, i18n.language, goal)}
                   {available && goal.id === recommended && (
-                    <span className="bg-brand-100 text-brand-800 rounded-full px-2 py-0.5 text-[11px] font-semibold">
+                    <span className="rounded-full bg-pastel-sage px-2 py-0.5 text-[11px] font-bold text-sage-ink">
                       {t('common.recommended')}
                     </span>
                   )}
                   {!available && (
-                    <span className="rounded-full bg-stone-200 px-2 py-0.5 text-[11px] font-semibold text-stone-700">
+                    <span className="rounded-full bg-line-soft px-2 py-0.5 text-[11px] font-bold text-body">
                       {t('upload.goalComingSoon')}
                     </span>
                   )}
                 </span>
-                <span id={descriptionId} className="mt-0.5 block text-xs text-stone-600">
+                <span id={descriptionId} className="mt-0.5 block text-xs text-body">
                   {backendText(t, i18n.language, `goals.${goal.id}.description`, goal.description)}
                   {!available && (
-                    <span className="mt-1 block font-medium text-stone-700">
+                    <span className="mt-1 block font-semibold text-body">
                       {t('upload.goalUnavailable')}
                     </span>
                   )}
                   {formats && (
-                    <span className="mt-1 block text-[11px] font-medium text-stone-500">
+                    <span className="mt-1 block text-[11px] font-medium text-body">
                       {t('upload.goalFormats', { formats })}
                     </span>
                   )}
@@ -135,8 +135,8 @@ export function GoalPicker({
         fieldRequest &&
         onFieldRequestChange &&
         goals.some((goal) => goal.id === 'key_information' && goalAvailable(goal)) && (
-          <div className="border-brand-100 bg-brand-50/40 mt-4 rounded-2xl border p-4">
-            <p className="mb-3 text-sm font-bold text-stone-800">{t('keyInfo.uploadTitle')}</p>
+          <div className="mt-4 rounded-panel border border-line bg-cream/70 p-4">
+            <p className="mb-3 text-sm font-bold text-ink">{t('keyInfo.uploadTitle')}</p>
             <FieldRequestEditor
               value={fieldRequest}
               onChange={onFieldRequestChange}

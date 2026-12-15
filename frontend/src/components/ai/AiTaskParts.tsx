@@ -16,7 +16,7 @@ export type LocateFn = (page: number, element?: number | null) => void
 export function AiBadge({ model }: { model: string | null }) {
   const { t } = useTranslation()
   return (
-    <span className="inline-flex items-center gap-1 rounded-full bg-violet-50 px-2 py-0.5 text-[11px] font-semibold text-violet-800 ring-1 ring-violet-200">
+    <span className="inline-flex items-center gap-1 rounded-full bg-pastel-lilac px-2.5 py-0.5 text-[11px] font-bold text-lilac-ink ring-1 ring-lilac-ink/15">
       <Sparkles className="size-3" aria-hidden />
       {model ? t('aiTools.generatedBy', { model }) : t('aiTools.generated')}
     </span>
@@ -39,7 +39,7 @@ export function PageLink({
       type="button"
       onClick={() => onLocate(page, element)}
       aria-label={t('aiTools.showPage', { page: page + 1 })}
-      className="text-brand-800 hover:bg-brand-50 focus-visible:outline-brand-500 inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-xs font-semibold underline-offset-2 hover:underline focus-visible:outline-2"
+      className="text-bronze hover:bg-cream inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-bold underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-gold"
     >
       <MapPin className="size-3" aria-hidden />
       {t('aiTools.pageShort', { page: page + 1 })}
@@ -60,16 +60,16 @@ export function TaskProgress({ task, label }: { task: AiTask; label: string }) {
   return (
     <div className="space-y-1.5">
       <p
-        className="flex items-center gap-2 text-xs text-stone-600"
+        className="flex items-center gap-2 text-xs text-body"
         role="status"
         aria-live="polite"
       >
-        <LoaderCircle className="text-brand-600 size-3.5 animate-spin" aria-hidden />
+        <LoaderCircle className="size-3.5 animate-spin text-bronze" aria-hidden />
         {text}
       </p>
       {task.status === 'running' && total > 0 && (
         <div
-          className="h-1.5 max-w-xs overflow-hidden rounded-full bg-stone-200"
+          className="h-1.5 max-w-xs overflow-hidden rounded-full bg-line-soft"
           role="progressbar"
           aria-valuemin={0}
           aria-valuemax={total}
@@ -78,7 +78,7 @@ export function TaskProgress({ task, label }: { task: AiTask; label: string }) {
           aria-label={label}
         >
           <div
-            className="from-brand-400 to-brand-500 h-full rounded-full bg-linear-to-r transition-all"
+            className="h-full rounded-full bg-linear-to-r from-gold to-bronze transition-all"
             style={{ width: `${(done / total) * 100}%` }}
           />
         </div>
@@ -109,15 +109,15 @@ export function TaskCard({
   const { t, i18n } = useTranslation()
   return (
     <li
-      className="space-y-3 rounded-2xl border border-violet-100 bg-violet-50/30 p-4"
+      className="space-y-3 rounded-panel border border-pastel-lilac bg-pastel-lilac/25 p-4"
       data-testid="ai-task"
       aria-label={title}
     >
       <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
         <div className="min-w-0 flex-1 space-y-1">
-          <h3 className="text-sm font-bold text-stone-800">{title}</h3>
-          {subtitle && <p className="text-xs break-words text-stone-600">{subtitle}</p>}
-          <p className="flex flex-wrap items-center gap-2 text-[11px] text-stone-500">
+          <h3 className="text-sm font-bold text-ink">{title}</h3>
+          {subtitle && <p className="text-xs break-words text-body">{subtitle}</p>}
+          <p className="flex flex-wrap items-center gap-2 text-[11px] text-body">
             <AiBadge model={task.model} />
             <span>{formatDateTime(task.created_at, i18n.language)}</span>
           </p>
@@ -127,7 +127,7 @@ export function TaskCard({
           onClick={onDelete}
           disabled={deleting}
           aria-label={t('aiTools.deleteNamed', { name: title })}
-          className={`${SECONDARY_BUTTON} px-3 py-1 text-xs hover:border-red-200 hover:text-red-700`}
+          className={`${SECONDARY_BUTTON} px-3 py-1 text-xs hover:border-[#eed3ce] hover:bg-pastel-rose hover:text-rose-ink`}
         >
           <Trash2 className="size-3.5" aria-hidden /> {t('aiTools.delete')}
         </button>

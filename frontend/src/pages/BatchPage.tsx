@@ -114,7 +114,7 @@ export function BatchPage() {
 
   if (loadError && !batch) {
     return (
-      <div className="mx-auto max-w-5xl space-y-5 p-4 sm:p-6">
+      <div className="mx-auto max-w-5xl space-y-6 p-4 sm:p-6 lg:p-8">
         <PageHeader title={t('batchPage.title')} />
         <Alert variant="error" title={t('batchPage.loadFailed')}>
           <p>
@@ -135,7 +135,7 @@ export function BatchPage() {
   if (!batch) {
     return (
       <div className="flex justify-center p-16" role="status">
-        <LoaderCircle className="text-brand-500 size-8 animate-spin" aria-hidden />
+        <LoaderCircle className="size-8 animate-spin text-bronze" aria-hidden />
         <span className="sr-only">{t('common.loading')}</span>
       </div>
     )
@@ -148,7 +148,7 @@ export function BatchPage() {
   const missing = !uploads && !batch.finished && batch.documents < batch.planned_documents
 
   return (
-    <div className="mx-auto max-w-5xl space-y-5 p-4 sm:p-6">
+    <div className="mx-auto max-w-5xl space-y-6 p-4 sm:p-6 lg:p-8">
       <PageHeader
         title={
           batchPart(batch)
@@ -174,7 +174,7 @@ export function BatchPage() {
                   navigate('/documents')
                 })
               }}
-              className={`${SECONDARY_BUTTON} hover:border-red-200 hover:text-red-700`}
+              className={`${SECONDARY_BUTTON} hover:border-[#eed3ce] hover:bg-pastel-rose hover:text-rose-ink`}
             >
               <Trash2 className="size-4" aria-hidden /> {t('batchPage.deleteBatch')}
             </button>
@@ -189,9 +189,9 @@ export function BatchPage() {
       )}
 
       <Panel>
-        <div className="space-y-4 p-5" data-testid="batch-progress">
+        <div className="space-y-4 p-5 sm:p-6" data-testid="batch-progress">
           <div className="flex flex-wrap items-end justify-between gap-2">
-            <p className="text-sm text-stone-700">
+            <p className="text-sm text-body">
               {t('batchPage.totals', {
                 documents: batch.documents,
                 planned: expected,
@@ -199,14 +199,14 @@ export function BatchPage() {
                 size: formatBytes(batch.size_bytes),
               })}
             </p>
-            <p className="text-sm font-bold text-stone-800" aria-live="polite">
+            <p className="text-sm font-bold text-ink" aria-live="polite">
               {batch.finished
                 ? t('batchPage.finished')
                 : t('batchPage.progress', { settled, total: expected, percent })}
             </p>
           </div>
           <div
-            className="h-2 overflow-hidden rounded-full bg-stone-200"
+            className="h-2.5 overflow-hidden rounded-full bg-line-soft"
             role="progressbar"
             aria-valuemin={0}
             aria-valuemax={100}
@@ -214,18 +214,18 @@ export function BatchPage() {
             aria-label={t('batchPage.progressLabel')}
           >
             <div
-              className="from-brand-400 to-brand-500 h-full rounded-full bg-linear-to-r transition-all"
+              className="h-full rounded-full bg-linear-to-r from-gold to-bronze transition-all"
               style={{ width: `${percent}%` }}
             />
           </div>
           <ul
-            className="flex flex-wrap gap-2 text-xs font-semibold"
+            className="flex flex-wrap gap-2 text-xs font-bold"
             aria-label={t('batchPage.countsLabel')}
           >
             {(['queued', 'processing', 'done', 'failed'] as const).map((status) => (
               <li
                 key={status}
-                className={`rounded-full px-2.5 py-0.5 ${STATUS_STYLE[status]}`}
+                className={`rounded-full px-2.5 py-1 ${STATUS_STYLE[status]}`}
                 data-testid={`count-${status}`}
               >
                 {t(`documents.status.${status}`)}: {batch.counts[status]}
@@ -233,7 +233,7 @@ export function BatchPage() {
             ))}
           </ul>
           {missing && (
-            <div className="flex flex-wrap items-center gap-2 text-xs text-stone-600">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-body">
               <p>
                 {t('batchPage.missingUploads', {
                   count: batch.planned_documents - batch.documents,
@@ -253,13 +253,13 @@ export function BatchPage() {
 
       {notUploaded.length > 0 && (
         <Panel title={t('batchPage.uploadsTitle')}>
-          <ul className="divide-y divide-stone-100" data-testid="batch-uploads">
+          <ul className="divide-y divide-line-soft" data-testid="batch-uploads">
             {notUploaded.map((item) => (
               <UploadRow key={item.id} item={item} batchId={batch.batch_id} />
             ))}
           </ul>
           {uploads?.awaitingPasswords && (
-            <div className="space-y-2 border-t border-stone-100 px-5 py-3 text-xs text-stone-600">
+            <div className="space-y-2 border-t border-line-soft px-5 py-3 text-xs text-body">
               <p>{t('pdfPassword.batchWaiting')}</p>
               <button
                 type="button"
@@ -283,11 +283,9 @@ export function BatchPage() {
 
       <Panel title={t('batchPage.documentsTitle')}>
         {batch.items.length === 0 ? (
-          <p className="px-5 py-8 text-center text-sm text-stone-500">
-            {t('batchPage.noDocumentsYet')}
-          </p>
+          <p className="px-5 py-8 text-center text-sm text-body">{t('batchPage.noDocumentsYet')}</p>
         ) : (
-          <ul className="divide-y divide-stone-100" data-testid="batch-documents">
+          <ul className="divide-y divide-line-soft" data-testid="batch-documents">
             {batch.items.map((item) => (
               <li
                 key={item.job_id}
@@ -299,10 +297,10 @@ export function BatchPage() {
                   checked={selected.has(item.job_id)}
                   onChange={(on) => toggle(item.job_id, on)}
                 />
-                <FileText className="text-brand-600 size-5 shrink-0" aria-hidden />
+                <FileText className="size-5 shrink-0 text-gold" aria-hidden />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-semibold text-stone-800">{item.filename}</p>
-                  <p className="text-xs text-stone-500">
+                  <p className="truncate text-sm font-bold text-ink">{item.filename}</p>
+                  <p className="text-xs text-body">
                     {formatBytes(item.size_bytes)}
                     {item.pages ? ` Â· ${t('batch.pages', { count: item.pages })}` : ''}
                     {item.status === 'failed' && item.error_code
@@ -311,7 +309,7 @@ export function BatchPage() {
                   </p>
                 </div>
                 <span
-                  className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${STATUS_STYLE[item.status]}`}
+                  className={`rounded-full px-2.5 py-1 text-xs font-bold ${STATUS_STYLE[item.status]}`}
                 >
                   {t(`documents.status.${item.status}`)}
                 </span>
@@ -344,7 +342,7 @@ export function BatchPage() {
                         return
                       void run(`delete:${item.job_id}`, () => deleteDocument(item.job_id))
                     }}
-                    className={`${SECONDARY_BUTTON} hover:border-red-200 hover:text-red-700`}
+                    className={`${SECONDARY_BUTTON} hover:border-[#eed3ce] hover:bg-pastel-rose hover:text-rose-ink`}
                     aria-label={t('documents.deleteNamed', { name: item.filename })}
                   >
                     <Trash2 className="size-4" aria-hidden /> {t('documents.delete')}
@@ -359,7 +357,7 @@ export function BatchPage() {
       <button
         type="button"
         onClick={reload}
-        className="inline-flex items-center gap-1 text-sm font-medium text-stone-600 hover:underline"
+        className="inline-flex items-center gap-1 text-sm font-bold text-bronze hover:text-ink hover:underline"
       >
         <RefreshCw className="size-3.5" aria-hidden /> {t('batchPage.refresh')}
       </button>
@@ -368,10 +366,10 @@ export function BatchPage() {
 }
 
 const STATUS_STYLE = {
-  queued: 'bg-stone-100 text-stone-700',
-  processing: 'bg-brand-100 text-brand-900',
-  done: 'bg-emerald-50 text-emerald-800',
-  failed: 'bg-red-50 text-red-800',
+  queued: 'bg-pastel-sand text-sand-ink',
+  processing: 'bg-pastel-butter text-butter-ink',
+  done: 'bg-pastel-sage text-sage-ink',
+  failed: 'bg-pastel-rose text-rose-ink',
 } as const
 
 /** A file of this batch that has not been accepted by the server (yet). */
@@ -383,17 +381,17 @@ function UploadRow({ item, batchId }: { item: UploadItem; batchId: string }) {
       className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3"
       data-testid="batch-upload"
     >
-      <FileText className="size-5 shrink-0 text-stone-400" aria-hidden />
+      <FileText className="size-5 shrink-0 text-muted" aria-hidden />
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-semibold text-stone-800">{item.name}</p>
-        <p className="text-xs text-stone-500">
+        <p className="truncate text-sm font-bold text-ink">{item.name}</p>
+        <p className="text-xs text-body">
           {formatBytes(item.size)}
           {item.error ? ` Â· ${errorText(t, i18n.language, item.error)}` : ''}
         </p>
       </div>
       <span
-        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-          item.state === 'refused' ? 'bg-red-50 text-red-800' : 'bg-stone-100 text-stone-700'
+        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold ${
+          item.state === 'refused' ? 'bg-pastel-rose text-rose-ink' : 'bg-pastel-sand text-sand-ink'
         }`}
       >
         {item.state === 'uploading' && <LoaderCircle className="size-3 animate-spin" aria-hidden />}

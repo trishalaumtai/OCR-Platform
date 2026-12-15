@@ -50,23 +50,23 @@ export function PrivacyPage() {
   ]
 
   return (
-    <div className="mx-auto max-w-3xl space-y-5 p-4 sm:p-6">
+    <div className="mx-auto max-w-3xl space-y-6 p-4 sm:p-6 lg:p-8">
       <PageHeader title={t('privacy.title')} description={t('privacy.description')} />
       <Panel>
-        <div className="divide-y divide-stone-100">
+        <div className="divide-y divide-line-soft">
           {sections
             .filter(({ body }) => body)
             .map(({ key, body }) => (
               <section key={key} className="px-5 py-4" aria-labelledby={`privacy-${key}`}>
-                <h2 id={`privacy-${key}`} className="text-[15px] font-bold text-stone-800">
+                <h2 id={`privacy-${key}`} className="text-lg font-bold text-ink">
                   {t(`privacy.${key}.title`)}
                 </h2>
-                <p className="mt-1 text-sm leading-relaxed text-stone-700">{body}</p>
+                <p className="mt-1.5 text-sm leading-relaxed text-body">{body}</p>
               </section>
             ))}
         </div>
       </Panel>
-      <p className="text-sm text-stone-600">{t('privacy.contact')}</p>
+      <p className="text-sm text-body">{t('privacy.contact')}</p>
       <Link to="/upload" className={SECONDARY_BUTTON}>
         <ArrowLeft className="size-4" aria-hidden /> {t('privacy.back')}
       </Link>

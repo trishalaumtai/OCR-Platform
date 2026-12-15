@@ -26,22 +26,22 @@ export function PictureOptionsPanel({ value, onChange, disabled }: PictureOption
   const ticked = OPTIONS.filter(({ key }) => value[key]).length
   return (
     <details
-      className="group rounded-2xl border border-stone-200 bg-white"
+      className="group rounded-panel border border-line bg-surface shadow-soft-sm"
       data-testid="picture-options"
     >
-      <summary className="focus-visible:outline-brand-500 flex cursor-pointer items-center gap-2 rounded-2xl px-4 py-2.5 text-sm font-semibold text-stone-800 select-none focus-visible:outline-2">
-        <ImagePlus className="size-4 text-stone-500" aria-hidden />
+      <summary className="flex cursor-pointer items-center gap-2 rounded-panel px-4 py-3 text-sm font-bold text-ink select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold">
+        <ImagePlus className="size-4 text-bronze" aria-hidden />
         {t('upload.pictures.title')}
         {ticked > 0 && (
-          <span className="bg-brand-100 text-brand-800 rounded px-1.5 py-0.5 text-[11px] font-medium">
+          <span className="rounded-full bg-pastel-sand px-2.5 py-0.5 text-[11px] font-bold text-sand-ink">
             {t('upload.pictures.chosen', { count: ticked })}
           </span>
         )}
-        <span className="ml-auto text-xs font-normal text-stone-500 group-open:hidden">
+        <span className="ml-auto text-xs font-medium text-body group-open:hidden">
           {t('common.optional')}
         </span>
       </summary>
-      <fieldset disabled={disabled} className="space-y-3 border-t border-stone-100 px-4 py-3">
+      <fieldset disabled={disabled} className="space-y-3 border-t border-line-soft px-4 py-4">
         <legend className="sr-only">{t('upload.pictures.title')}</legend>
         {OPTIONS.map(({ key, text }) => (
           <div key={key} className="flex items-start gap-2.5">
@@ -51,17 +51,17 @@ export function PictureOptionsPanel({ value, onChange, disabled }: PictureOption
               checked={value[key]}
               onChange={(event) => onChange({ ...value, [key]: event.target.checked })}
               aria-describedby={`${id}-${key}-hint`}
-              className="accent-brand-600 mt-0.5 size-4 shrink-0 cursor-pointer"
+              className="mt-0.5 size-4 shrink-0 cursor-pointer accent-bronze"
               data-option={key}
             />
             <div className="min-w-0">
               <label
                 htmlFor={`${id}-${key}`}
-                className="cursor-pointer text-sm font-semibold text-stone-800"
+                className="cursor-pointer text-sm font-bold text-ink"
               >
                 {t(`upload.pictures.${text}.label`)}
               </label>
-              <p id={`${id}-${key}-hint`} className="text-xs text-stone-600">
+              <p id={`${id}-${key}-hint`} className="text-xs text-body">
                 {t(`upload.pictures.${text}.hint`)}
               </p>
             </div>

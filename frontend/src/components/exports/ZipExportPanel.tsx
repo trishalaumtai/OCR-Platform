@@ -174,7 +174,7 @@ export function ZipExportPanel({
   return (
     <Panel title={t('zipExport.title')}>
       <div className="space-y-3 p-5" data-testid="zip-export">
-        <p className="text-sm text-stone-600">{t('zipExport.description')}</p>
+        <p className="text-sm text-body">{t('zipExport.description')}</p>
         <div className="flex flex-wrap items-end gap-2">
           <button
             type="button"
@@ -190,14 +190,14 @@ export function ZipExportPanel({
             {allSelected ? t('zipExport.clearSelection') : t('zipExport.selectAllCompleted')}
           </button>
           <div className="flex flex-col gap-1">
-            <label htmlFor={formatId} className="text-xs font-semibold text-stone-700">
+            <label htmlFor={formatId} className="text-xs font-bold text-body">
               {t('zipExport.formatLabel')}
             </label>
             <select
               id={formatId}
               value={format}
               onChange={(event) => setFormat(event.target.value as BatchExportFormat)}
-              className="focus-visible:outline-brand-500 rounded-full border border-stone-300 bg-white px-3 py-1.5 text-sm focus-visible:outline-2 focus-visible:outline-offset-2"
+              className="rounded-full border border-line bg-paper px-3.5 py-2 text-sm font-medium text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold"
             >
               {BATCH_EXPORT_FORMATS.map((f) => (
                 <option key={f} value={f}>
@@ -221,7 +221,7 @@ export function ZipExportPanel({
             {t('zipExport.start', { count })}
           </button>
         </div>
-        <p className="text-xs text-stone-500" aria-live="polite">
+        <p className="text-xs text-body" aria-live="polite">
           {count > 0
             ? t('zipExport.selected', { count })
             : completed.length > 0
@@ -242,7 +242,7 @@ export function ZipExportPanel({
 
         {exports.length > 0 && (
           <ul
-            className="divide-y divide-stone-100 rounded-2xl border border-stone-100"
+            className="divide-y divide-line-soft rounded-panel border border-line"
             aria-label={t('zipExport.listLabel')}
             data-testid="zip-export-list"
           >
@@ -276,10 +276,10 @@ export function ZipExportPanel({
 }
 
 const STATUS_STYLE: Record<ExportJob['status'], string> = {
-  queued: 'bg-stone-100 text-stone-700',
-  running: 'bg-brand-100 text-brand-900',
-  done: 'bg-emerald-50 text-emerald-800',
-  failed: 'bg-red-50 text-red-800',
+  queued: 'bg-pastel-sand text-sand-ink',
+  running: 'bg-pastel-butter text-butter-ink',
+  done: 'bg-pastel-sage text-sage-ink',
+  failed: 'bg-pastel-rose text-rose-ink',
 }
 
 function ExportRow({
@@ -305,10 +305,10 @@ function ExportRow({
       className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3"
       data-testid="zip-export-item"
     >
-      <FileArchive className="text-brand-600 size-5 shrink-0" aria-hidden />
+      <FileArchive className="size-5 shrink-0 text-gold" aria-hidden />
       <div className="min-w-0 flex-1 space-y-1">
-        <p className="text-sm font-semibold text-stone-800">{name}</p>
-        <p className="text-xs text-stone-600" aria-live="polite">
+        <p className="text-sm font-bold text-ink">{name}</p>
+        <p className="text-xs text-body" aria-live="polite">
           {exportProgressText(t, job)}
           {job.status === 'failed' &&
             ` · ${errorText(t, i18n.language, { code: job.error_code ?? 'export_failed', message: t('zipExport.failedGeneric') })}`}
@@ -317,7 +317,7 @@ function ExportRow({
         </p>
         {exportActive(job) && total > 0 && (
           <div
-            className="h-1.5 max-w-xs overflow-hidden rounded-full bg-stone-200"
+            className="h-1.5 max-w-xs overflow-hidden rounded-full bg-line-soft"
             role="progressbar"
             aria-valuemin={0}
             aria-valuemax={total}
@@ -326,14 +326,14 @@ function ExportRow({
             aria-label={t('zipExport.progressLabel', { name })}
           >
             <div
-              className="from-brand-400 to-brand-500 h-full rounded-full bg-linear-to-r transition-all"
+              className="h-full rounded-full bg-linear-to-r from-gold to-bronze transition-all"
               style={{ width: `${(handled / total) * 100}%` }}
             />
           </div>
         )}
       </div>
       <span
-        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ${STATUS_STYLE[job.status]}`}
+        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold ${STATUS_STYLE[job.status]}`}
       >
         {exportActive(job) && <LoaderCircle className="size-3 animate-spin" aria-hidden />}
         {t(`zipExport.status.${job.status}`)}
@@ -361,7 +361,7 @@ function ExportRow({
           onClick={onDelete}
           disabled={busy !== null}
           aria-label={t('zipExport.deleteNamed', { name })}
-          className={`${SECONDARY_BUTTON} hover:border-red-200 hover:text-red-700`}
+          className={`${SECONDARY_BUTTON} hover:border-[#eed3ce] hover:bg-pastel-rose hover:text-rose-ink`}
         >
           <Trash2 className="size-4" aria-hidden /> {t('documents.delete')}
         </button>

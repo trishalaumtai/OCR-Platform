@@ -25,7 +25,7 @@ interface TopBarProps {
 export function TopBar({ status, onRetry, sidebar }: TopBarProps) {
   const { t, i18n } = useTranslation()
   return (
-    <header className="flex h-16 shrink-0 items-center justify-end gap-2 border-b border-stone-200/70 bg-white/80 px-3 backdrop-blur sm:gap-3 sm:px-6">
+    <header className="flex h-16 shrink-0 items-center justify-end gap-2 border-b border-line bg-paper/85 px-3 backdrop-blur sm:gap-3 sm:px-6">
       {sidebar && (
         <button
           type="button"
@@ -34,7 +34,7 @@ export function TopBar({ status, onRetry, sidebar }: TopBarProps) {
           aria-controls={sidebar.controls}
           aria-label={sidebar.open ? t('shell.sidebar.hide') : t('shell.sidebar.show')}
           title={sidebar.open ? t('shell.sidebar.hide') : t('shell.sidebar.show')}
-          className="hover:bg-brand-50 mr-auto rounded-full p-2 text-stone-600 transition hover:text-stone-800"
+          className="mr-auto rounded-full p-2 text-body transition hover:bg-pastel-sand hover:text-ink"
         >
           {sidebar.open ? (
             <PanelLeftClose className="size-5" aria-hidden />
@@ -46,11 +46,11 @@ export function TopBar({ status, onRetry, sidebar }: TopBarProps) {
       {status.state === 'online' && <OcrServiceBadge status={status} />}
 
       <div
-        className="flex items-center gap-2 rounded-full border border-stone-200 bg-white px-3 py-1.5 text-sm font-medium"
+        className="flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1.5 text-sm font-medium text-body shadow-soft-sm"
         title={status.state === 'offline' ? errorText(t, i18n.language, status) : undefined}
         role="status"
       >
-        <Server className="size-4 text-stone-500" aria-hidden />
+        <Server className="size-4 text-muted" aria-hidden />
         {status.state === 'checking' && (
           <>
             <StatusDot tone="neutral" /> {t('status.connecting')}
@@ -71,7 +71,7 @@ export function TopBar({ status, onRetry, sidebar }: TopBarProps) {
             <button
               type="button"
               onClick={onRetry}
-              className="ml-1 rounded p-0.5 text-stone-500 hover:bg-stone-100 hover:text-stone-800"
+              className="ml-1 rounded-full p-0.5 text-muted hover:bg-cream hover:text-ink"
               aria-label={t('status.retry')}
             >
               <RefreshCw className="size-3.5" />
@@ -96,8 +96,8 @@ function UsageChip() {
     <span
       className={`hidden items-center rounded-full border px-3 py-1.5 text-sm font-semibold whitespace-nowrap md:flex ${
         low
-          ? 'border-orange-200 bg-orange-50 text-orange-900'
-          : 'border-stone-200 bg-white text-stone-700'
+          ? 'border-[#ecdfb6] bg-pastel-butter text-butter-ink'
+          : 'border-line bg-surface text-body'
       }`}
       title={t('usage.resetsAt', { time: formatTime(usage.resets_at, i18n.language) })}
     >
@@ -111,13 +111,13 @@ function AccountMenu() {
   const { t } = useTranslation()
   if (!user) return null
   return (
-    <div className="flex items-center gap-1 rounded-full border border-stone-200 bg-white py-1 pr-1 pl-3 text-sm font-medium">
-      <UserRound className="size-4 text-stone-500" aria-hidden />
+    <div className="flex items-center gap-1 rounded-full border border-line bg-surface py-1 pr-1 pl-3 text-sm font-medium shadow-soft-sm">
+      <UserRound className="size-4 text-muted" aria-hidden />
       <span className="hidden max-w-32 truncate lg:inline">{user.username}</span>
       <button
         type="button"
         onClick={() => void signOut()}
-        className="hover:bg-brand-50 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold text-stone-700"
+        className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold whitespace-nowrap text-body hover:bg-pastel-sand hover:text-ink"
         title={t('auth.signOutTitle', { name: user.username })}
       >
         <LogOut className="size-3.5" aria-hidden /> {t('auth.signOut')}
@@ -136,8 +136,8 @@ function OcrServiceBadge({ status }: { status: Extract<BackendStatus, { state: '
     <span
       className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-semibold whitespace-nowrap ${
         degraded
-          ? 'border-orange-200 bg-orange-50 text-orange-900'
-          : 'border-red-200 bg-red-50 text-red-800'
+          ? 'border-[#ecdfb6] bg-pastel-butter text-butter-ink'
+          : 'border-[#eed3ce] bg-pastel-rose text-rose-ink'
       }`}
       role="status"
     >

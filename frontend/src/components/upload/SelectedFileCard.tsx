@@ -32,18 +32,18 @@ export function SelectedFileCard({
   return (
     <div
       {...handlers}
-      className={`flex items-center gap-3 rounded-2xl border-2 px-4 py-3 shadow-[0_6px_24px_-12px_rgb(146_64_14/0.18)] transition-colors ${
-        isDragging ? 'border-brand-500 bg-brand-50' : 'border-transparent bg-white'
+      className={`flex items-center gap-3 rounded-panel border-2 px-4 py-3.5 shadow-soft-sm transition-colors ${
+        isDragging ? 'border-gold bg-pastel-butter' : 'border-transparent bg-surface'
       }`}
     >
-      <span className="bg-brand-50 text-brand-700 flex size-11 shrink-0 items-center justify-center rounded-xl">
+      <span className="flex size-11 shrink-0 items-center justify-center rounded-[14px] bg-pastel-sand text-bronze">
         <Icon className="size-5" aria-hidden />
       </span>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-bold" title={file.name}>
+        <p className="truncate text-sm font-bold text-ink" title={file.name}>
           {isDragging ? t('upload.file.dropToReplace') : file.name}
         </p>
-        <p className="text-xs text-stone-500">
+        <p className="text-xs text-body">
           {translate(t, describeFileType(file.name))} · {formatBytes(file.size)}
         </p>
       </div>
@@ -59,7 +59,7 @@ export function SelectedFileCard({
         type="button"
         onClick={onRemove}
         disabled={disabled}
-        className="rounded-full p-1.5 text-stone-500 hover:bg-stone-100 hover:text-stone-800 disabled:opacity-50"
+        className="rounded-full p-1.5 text-muted hover:bg-pastel-rose hover:text-rose-ink disabled:opacity-50"
         aria-label={t('upload.file.remove')}
         title={t('upload.file.remove')}
       >

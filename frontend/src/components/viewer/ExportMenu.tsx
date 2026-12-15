@@ -174,13 +174,13 @@ export function ExportMenu({ response, edits, goalFormats }: ExportMenuProps) {
       {failure && !open && (
         <p
           role="alert"
-          className="absolute top-full right-0 z-20 mt-1.5 flex w-72 items-start gap-1.5 rounded-2xl bg-red-50 px-3 py-2 text-xs text-red-800 shadow-sm max-sm:fixed max-sm:inset-x-4 max-sm:top-auto max-sm:bottom-4 max-sm:w-auto"
+          className="absolute top-full right-0 z-20 mt-1.5 flex w-72 items-start gap-1.5 rounded-panel border border-[#eed3ce] bg-pastel-rose px-3 py-2 text-xs font-semibold text-rose-ink shadow-soft-sm max-sm:fixed max-sm:inset-x-4 max-sm:top-auto max-sm:bottom-4 max-sm:w-auto"
         >
           <CircleAlert className="mt-px size-3.5 shrink-0" aria-hidden /> {failure}
         </p>
       )}
       {lastFile && !open && (
-        <p className="absolute top-full right-0 z-20 mt-1.5 flex items-center gap-1 rounded-full bg-emerald-50 px-3 py-1 text-xs whitespace-nowrap text-emerald-800 shadow-sm max-sm:fixed max-sm:inset-x-4 max-sm:top-auto max-sm:bottom-4 max-sm:justify-center max-sm:whitespace-normal">
+        <p className="absolute top-full right-0 z-20 mt-1.5 flex items-center gap-1 rounded-full bg-pastel-sage px-3 py-1 text-xs font-bold whitespace-nowrap text-sage-ink shadow-soft-sm max-sm:fixed max-sm:inset-x-4 max-sm:top-auto max-sm:bottom-4 max-sm:justify-center max-sm:whitespace-normal">
           <Check className="size-3.5" aria-hidden /> {t('export.downloaded', { file: lastFile })}
         </p>
       )}
@@ -191,9 +191,9 @@ export function ExportMenu({ response, edits, goalFormats }: ExportMenuProps) {
           aria-label={t('export.menuLabel')}
           onKeyDown={onMenuKeyDown}
           // A dropdown on larger screens; a sheet along the bottom on phones, where it would not fit.
-          className="absolute top-full right-0 z-20 mt-1.5 max-h-[min(32rem,80vh)] w-80 overflow-y-auto rounded-2xl border border-stone-200 bg-white py-1.5 shadow-xl max-sm:fixed max-sm:inset-x-3 max-sm:top-auto max-sm:bottom-3 max-sm:w-auto"
+          className="absolute top-full right-0 z-20 mt-1.5 max-h-[min(32rem,80vh)] w-80 overflow-y-auto rounded-panel border border-line bg-surface py-1.5 shadow-soft max-sm:fixed max-sm:inset-x-3 max-sm:top-auto max-sm:bottom-3 max-sm:w-auto"
         >
-          <p className="px-4 pt-1 pb-2 text-xs text-stone-500">
+          <p className="px-4 pt-1 pb-2 text-xs text-body">
             {editCount > 0 ? t('export.includes', { count: editCount }) : t('export.asShown')}
           </p>
           {mainOptions.map((option) => (
@@ -201,7 +201,7 @@ export function ExportMenu({ response, edits, goalFormats }: ExportMenuProps) {
           ))}
           {moreOptions.length > 0 && (
             <>
-              <div role="separator" className="mx-4 my-1 border-t border-stone-100" />
+              <div role="separator" className="mx-4 my-1 border-t border-line-soft" />
               <button
                 type="button"
                 role="menuitem"
@@ -213,18 +213,18 @@ export function ExportMenu({ response, edits, goalFormats }: ExportMenuProps) {
                   if (event.key === 'ArrowRight' && !moreOpen) setMoreOpen(true)
                   else if (event.key === 'ArrowLeft' && moreOpen) setMoreOpen(false)
                 }}
-                className="hover:bg-brand-50 focus-visible:bg-brand-50 flex w-full items-start gap-2 px-4 py-2 text-left outline-none"
+                className="hover:bg-cream focus-visible:bg-cream flex w-full items-start gap-2 px-4 py-2 text-left outline-none focus-visible:outline-2 focus-visible:outline-gold"
                 data-testid="more-formats"
               >
                 <ChevronRight
-                  className={`mt-0.5 size-4 shrink-0 text-stone-500 transition-transform ${moreOpen ? 'rotate-90' : ''}`}
+                  className={`mt-0.5 size-4 shrink-0 text-muted transition-transform ${moreOpen ? 'rotate-90' : ''}`}
                   aria-hidden
                 />
                 <span className="flex flex-col">
-                  <span className="text-sm font-semibold text-stone-800">
+                  <span className="text-sm font-bold text-ink">
                     {t('export.more.label')}
                   </span>
-                  <span className="text-xs text-stone-500">{t('export.more.hint')}</span>
+                  <span className="text-xs text-body">{t('export.more.hint')}</span>
                 </span>
               </button>
               {moreOpen && (
@@ -242,9 +242,9 @@ export function ExportMenu({ response, edits, goalFormats }: ExportMenuProps) {
               )}
             </>
           )}
-          <div role="separator" className="mx-4 my-1 border-t border-stone-100" />
+          <div role="separator" className="mx-4 my-1 border-t border-line-soft" />
           <div role="group" aria-label={t('export.style.label')} data-testid="export-style">
-            <p className="px-4 pt-1 text-xs font-semibold text-stone-600">
+            <p className="px-4 pt-1 text-xs font-bold text-body">
               {t('export.style.label')}
             </p>
             <div className="flex gap-1 px-3 pt-1 pb-2">
@@ -257,10 +257,10 @@ export function ExportMenu({ response, edits, goalFormats }: ExportMenuProps) {
                   tabIndex={-1}
                   title={t(`export.style.${option}Hint`)}
                   onClick={() => chooseStyle(option)}
-                  className={`focus-visible:outline-brand-500 flex-1 rounded-lg border px-2 py-1 text-xs font-semibold outline-none focus-visible:outline-2 ${
+                  className={`flex-1 rounded-full border px-2.5 py-1 text-xs font-bold outline-none focus-visible:outline-2 focus-visible:outline-gold ${
                     style === option
-                      ? 'border-brand-400 bg-brand-100 text-brand-900'
-                      : 'border-stone-200 text-stone-600 hover:bg-stone-50'
+                      ? 'border-bronze/50 bg-pastel-sand text-sand-ink'
+                      : 'border-line text-body hover:bg-cream'
                   }`}
                 >
                   {t(`export.style.${option}`)}
@@ -297,17 +297,17 @@ function FormatItem({
       // Unavailable formats stay focusable so screen readers can say why (ARIA menu pattern).
       aria-disabled={unavailable !== null}
       onClick={() => void onChoose(format)}
-      className={`hover:bg-brand-50 focus-visible:bg-brand-50 flex w-full flex-col items-start py-2 pr-4 text-left outline-none aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-disabled:hover:bg-transparent ${indented ? 'pl-10' : 'pl-4'}`}
+      className={`hover:bg-cream focus-visible:bg-cream flex w-full flex-col items-start py-2 pr-4 text-left outline-none focus-visible:outline-2 focus-visible:outline-gold aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-disabled:hover:bg-transparent ${indented ? 'pl-10' : 'pl-4'}`}
     >
-      <span className="flex items-center gap-2 text-sm font-semibold text-stone-800">
+      <span className="flex items-center gap-2 text-sm font-bold text-ink">
         {t(`export.formats.${format}.label`)}
         {recommended && (
-          <span className="bg-brand-100 text-brand-900 rounded-full px-1.5 py-0.5 text-[10px] font-bold tracking-wide uppercase">
+          <span className="bg-pastel-sand text-sand-ink rounded-full px-2 py-0.5 text-[10px] font-bold tracking-wide uppercase">
             {t('common.recommended')}
           </span>
         )}
       </span>
-      <span className="text-xs text-stone-500">
+      <span className="text-xs text-body">
         {counted ? t(counted[0], counted[1]) : t(unavailable ?? `export.formats.${format}.hint`)}
       </span>
     </button>

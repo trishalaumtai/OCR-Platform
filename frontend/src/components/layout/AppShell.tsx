@@ -20,7 +20,7 @@ export function AppShell() {
       {/* First Tab stop: lets keyboard users skip the sidebar and header on every page. */}
       <a
         href="#main"
-        className="text-brand-950 bg-brand-300 sr-only z-50 rounded-full px-4 py-2 text-sm font-bold shadow-lg focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
+        className="accent-wash sr-only z-50 rounded-full px-4 py-2 text-sm font-bold text-ink shadow-soft focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
       >
         {t('shell.skipToContent')}
       </a>

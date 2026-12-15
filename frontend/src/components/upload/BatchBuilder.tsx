@@ -56,12 +56,12 @@ export function BatchBuilder({
     <section
       {...handlers}
       aria-label={t('batch.listLabel')}
-      className={`rounded-2xl border-2 bg-white shadow-[0_6px_24px_-12px_rgb(146_64_14/0.18)] transition-colors ${
-        isDragging ? 'border-brand-500 bg-brand-50' : 'border-transparent'
+      className={`rounded-card border-2 bg-surface shadow-soft-sm transition-colors ${
+        isDragging ? 'border-gold bg-pastel-butter' : 'border-line'
       }`}
     >
-      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 px-4 py-3">
-        <h2 className="text-[15px] font-bold text-stone-800">
+      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-line-soft px-4 py-3">
+        <h2 className="text-[17px] font-bold tracking-tight text-ink">
           {t('batch.title', { count: files.length })}
         </h2>
         <div className="flex gap-2">
@@ -84,7 +84,7 @@ export function BatchBuilder({
         </div>
       </header>
 
-      <ul className="divide-y divide-stone-100" data-testid="batch-files">
+      <ul className="divide-y divide-line-soft" data-testid="batch-files">
         {files.map((item) => {
           const Icon = previewKind(item.file.name) === 'pdf' ? FileText : FileImage
           return (
@@ -93,12 +93,12 @@ export function BatchBuilder({
               className="flex items-center gap-3 px-4 py-2.5"
               data-testid="batch-file"
             >
-              <Icon className="text-brand-600 size-5 shrink-0" aria-hidden />
+              <Icon className="size-5 shrink-0 text-gold" aria-hidden />
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-semibold text-stone-800" title={item.file.name}>
+                <p className="truncate text-sm font-semibold text-ink" title={item.file.name}>
                   {item.file.name}
                 </p>
-                <p className="text-xs text-stone-500">
+                <p className="text-xs text-body">
                   {translate(t, describeFileType(item.file.name))} · {formatBytes(item.file.size)}
                   {item.counting
                     ? ` · ${t('batch.countingPages')}`
@@ -110,7 +110,7 @@ export function BatchBuilder({
                 </p>
                 {item.problem && (
                   <p
-                    className="mt-0.5 text-xs font-medium text-red-700"
+                    className="mt-0.5 text-xs font-semibold text-rose-ink"
                     data-testid="batch-file-problem"
                   >
                     {translate(t, item.problem)}
@@ -122,7 +122,7 @@ export function BatchBuilder({
                 type="button"
                 onClick={() => onRemove(item.id)}
                 disabled={disabled}
-                className="rounded-full p-1.5 text-stone-500 hover:bg-stone-100 hover:text-stone-800 disabled:opacity-50"
+                className="rounded-full p-1.5 text-muted hover:bg-pastel-rose hover:text-rose-ink disabled:opacity-50"
                 aria-label={t('batch.removeNamed', { name: item.file.name })}
                 title={t('upload.file.remove')}
               >
@@ -134,7 +134,7 @@ export function BatchBuilder({
       </ul>
 
       <footer
-        className="space-y-1 border-t border-stone-100 px-4 py-3 text-xs text-stone-600"
+        className="space-y-1 border-t border-line-soft bg-cream/40 px-4 py-3 text-xs text-body"
         data-testid="batch-totals"
       >
         <p>
@@ -172,7 +172,7 @@ export function BatchBuilder({
           {t('batch.perDocument', { maxMb: capabilities.max_upload_mb, maxPages: limits.maxPages })}
         </p>
         {totals.groups.length > 1 && (
-          <p className="font-medium text-stone-800" data-testid="batch-split">
+          <p className="font-bold text-ink" data-testid="batch-split">
             {t('batch.splitNote', {
               count: totals.groups.length,
               maxFiles: limits.maxFiles,
@@ -197,17 +197,17 @@ function FileStatus({ item }: { item: BatchFile }) {
   if (item.counting) {
     return (
       <LoaderCircle
-        className="size-4 shrink-0 animate-spin text-stone-400"
+        className="size-4 shrink-0 animate-spin text-muted"
         aria-label={t('batch.checking')}
       />
     )
   }
   return item.problem ? (
-    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-red-50 px-2 py-0.5 text-xs font-semibold text-red-800">
+    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-pastel-rose px-2.5 py-1 text-xs font-bold text-rose-ink">
       <AlertTriangle className="size-3.5" aria-hidden /> {t('batch.status.invalid')}
     </span>
   ) : (
-    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800">
+    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-pastel-sage px-2.5 py-1 text-xs font-bold text-sage-ink">
       <CheckCircle2 className="size-3.5" aria-hidden /> {t('batch.status.ready')}
     </span>
   )
