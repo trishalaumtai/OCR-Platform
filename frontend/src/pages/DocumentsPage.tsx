@@ -222,7 +222,7 @@ export function DocumentsPage() {
             {batches.map((batch) => (
               <li
                 key={batch.batch_id}
-                className="flex flex-wrap items-center gap-x-4 gap-y-2 border-l-4 border-lilac-mid/60 bg-linear-to-r from-pastel-lilac/20 to-transparent px-5 py-3 transition-colors hover:from-pastel-lilac/45"
+                className="flex flex-wrap items-center gap-x-4 gap-y-2 border-l-4 border-lilac-mid/60 bg-pastel-lilac/30 px-5 py-3 transition-colors hover:bg-pastel-lilac/50"
               >
                 <span className="flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-pastel-periwinkle text-periwinkle-ink ring-1 ring-periwinkle-mid/50">
                   <Layers className="size-4" aria-hidden />
@@ -265,7 +265,7 @@ export function DocumentsPage() {
       )}
 
       <Panel className="overflow-hidden">
-        <div aria-hidden className="strip-hues h-1.5" />
+        <div aria-hidden className="h-1.5 bg-pastel-lilac" />
         {documents === null ? (
           !loadError && (
             <div className="flex justify-center p-12" role="status">
@@ -275,7 +275,7 @@ export function DocumentsPage() {
           )
         ) : documents.length === 0 ? (
           <div className="flex flex-col items-center gap-2 px-6 py-12 text-center">
-            <span className="mb-1 flex size-16 items-center justify-center rounded-full bg-linear-to-br from-pastel-sand via-pastel-peach to-pastel-lilac text-bronze shadow-soft-sm ring-1 ring-white/80">
+            <span className="mb-1 flex size-16 items-center justify-center rounded-full bg-pastel-lilac text-lilac-ink shadow-soft-sm ring-1 ring-white/70">
               <FolderOpen className="size-8" aria-hidden />
             </span>
             <p className="text-base font-bold text-ink">{t('documents.emptyTitle')}</p>
@@ -284,7 +284,7 @@ export function DocumentsPage() {
         ) : (
           <>
             <div
-              className="flex flex-wrap items-center gap-3 border-b border-line-soft bg-linear-to-r from-pastel-sky/45 via-pastel-lilac/25 to-transparent px-5 py-3"
+              className="flex flex-wrap items-center gap-3 border-b border-line-soft bg-pastel-sky/50 px-5 py-3"
               data-testid="selection-bar"
             >
               <button

@@ -76,8 +76,8 @@ export function Dialog({ title, onClose, children, footer, initialFocus }: Dialo
       }}
       className="rounded-panel m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto border border-peach-mid/40 bg-surface p-0 text-ink shadow-soft backdrop:bg-ink/25"
     >
-      <div aria-hidden className="strip-hues h-1.5" />
-      <div className="flex items-start gap-3 border-b border-line-soft bg-linear-to-r from-pastel-sky/25 to-transparent px-5 py-3.5">
+      <div aria-hidden className="h-1.5 bg-pastel-sky" />
+      <div className="flex items-start gap-3 border-b border-line-soft bg-cream px-5 py-3.5">
         <h2 id={titleId} className="min-w-0 flex-1 text-lg font-bold tracking-tight">
           {title}
         </h2>

@@ -56,11 +56,11 @@ export function BatchBuilder({
     <section
       {...handlers}
       aria-label={t('batch.listLabel')}
-      className={`overflow-hidden rounded-card border-2 bg-linear-to-b from-pastel-lilac/20 via-surface to-surface shadow-soft-sm transition-colors ${
+      className={`overflow-hidden rounded-card border-2 bg-surface shadow-soft-sm transition-colors ${
         isDragging ? 'border-apricot-mid bg-pastel-butter' : 'border-lilac-mid/50'
       }`}
     >
-      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-line-soft bg-linear-to-r from-pastel-lilac/70 via-pastel-sky/40 to-transparent px-4 py-3">
+      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-line-soft bg-pastel-lilac px-4 py-3">
         <h2 className="text-[17px] font-bold tracking-tight text-ink">
           {t('batch.title', { count: files.length })}
         </h2>
@@ -142,7 +142,7 @@ export function BatchBuilder({
       </ul>
 
       <footer
-        className="space-y-1 border-t border-line-soft bg-linear-to-r from-cream/60 via-pastel-sky/20 to-pastel-lilac/25 px-4 py-3 text-xs text-body"
+        className="space-y-1 border-t border-line-soft bg-cream px-4 py-3 text-xs text-body"
         data-testid="batch-totals"
       >
         <p>

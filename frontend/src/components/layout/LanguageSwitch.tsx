@@ -19,7 +19,7 @@ export function LanguageSwitch() {
     <div
       role="group"
       aria-label={t('language.label')}
-      className="flex items-center rounded-full border border-sand-mid/50 bg-cream/60 p-0.5 text-xs font-bold shadow-soft-sm"
+      className="flex items-center rounded-full border border-line bg-cream p-0.5 text-xs font-bold shadow-soft-sm"
     >
       {SUPPORTED_LANGUAGES.map((language) => {
         const selected = language === current

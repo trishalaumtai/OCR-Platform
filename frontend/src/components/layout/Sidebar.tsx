@@ -65,11 +65,11 @@ export function Sidebar({ open = true }: { open?: boolean }) {
     <aside
       id={SIDEBAR_ID}
       hidden={!open}
-      className={`${open ? 'flex' : 'hidden'} sidebar-wash w-16 shrink-0 flex-col border-r border-peach-mid/30 md:w-64`}
+      className={`${open ? 'flex' : 'hidden'} w-16 shrink-0 flex-col border-r border-line bg-surface md:w-64`}
     >
       <div className="flex h-16 items-center justify-center gap-2.5 px-3 md:justify-start md:px-5">
-        <span className="hero-wash flex size-10 shrink-0 items-center justify-center rounded-[14px] shadow-soft-sm ring-1 ring-white/80">
-          <ScanText className="size-4.5 text-bronze" aria-hidden />
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-[14px] bg-pastel-peach shadow-soft-sm ring-1 ring-white/70">
+          <ScanText className="size-4.5 text-peach-ink" aria-hidden />
         </span>
         <span className="hidden text-lg font-extrabold tracking-tight text-ink md:inline">
           {t('shell.brand.first')} <span className="text-bronze">{t('shell.brand.second')}</span>
@@ -89,7 +89,7 @@ export function Sidebar({ open = true }: { open?: boolean }) {
                 `flex items-center justify-center gap-3 rounded-full px-2.5 py-2.5 text-sm transition md:justify-start md:px-3 ${
                   isActive
                     ? colours.active
-                    : 'text-body hover:bg-surface/70 hover:text-ink'
+                    : 'text-body hover:bg-cream hover:text-ink'
                 }`
               }
             >
@@ -110,20 +110,13 @@ export function Sidebar({ open = true }: { open?: boolean }) {
         })}
       </nav>
 
-      {/* Helpful tip card: the liveliest surface in the rail (peach → rose → lilac → sky). */}
-      <div className="hero-wash relative m-4 hidden overflow-hidden rounded-panel p-4 shadow-soft-sm ring-1 ring-white/70 md:block">
-        <span className="absolute -top-6 -right-5 size-16 rounded-full bg-pastel-butter/70" aria-hidden />
-        <span className="absolute -bottom-8 right-6 size-14 rounded-full bg-pastel-sky/60" aria-hidden />
-        <span className="relative flex size-9 items-center justify-center rounded-[14px] bg-pastel-butter text-butter-ink ring-1 ring-butter-mid/70">
+      {/* Helpful tip card: one flat butter panel with a white icon tile. */}
+      <div className="relative m-4 hidden overflow-hidden rounded-panel bg-pastel-butter p-4 shadow-soft-sm ring-1 ring-white/60 md:block">
+        <span className="relative flex size-9 items-center justify-center rounded-[14px] bg-surface text-butter-ink ring-1 ring-butter-mid/60">
           <Lightbulb className="size-5" aria-hidden />
         </span>
         <p className="relative mt-3 text-sm font-bold text-ink">{t('shell.tip.title')}</p>
         <p className="relative mt-1 text-xs leading-relaxed text-body">{t('shell.tip.body')}</p>
-        <span aria-hidden className="relative mt-3 flex gap-1.5">
-          <span className="size-1.5 rounded-full bg-peach-mid" />
-          <span className="size-1.5 rounded-full bg-rose-mid" />
-          <span className="size-1.5 rounded-full bg-sky-mid" />
-        </span>
       </div>
       <p className="hidden px-5 pb-4 text-xs text-body md:block">
         {t('shell.version', { version: '0.1.0' })}

@@ -33,7 +33,7 @@ export function ProcessingStatus({
     return (
       <div className="space-y-2" role="status" aria-live="polite">
         <div className="h-1.5 overflow-hidden rounded-full bg-line-soft">
-          <div className="animate-indeterminate strip-hues h-full w-1/3 rounded-full" />
+          <div className="animate-indeterminate h-full w-1/3 rounded-full bg-sky-mid" />
         </div>
         <div className="flex items-start justify-between gap-3 text-xs text-body">
           <p>

@@ -35,10 +35,10 @@ export function SelectedFileCard({
       className={`flex items-center gap-3 rounded-panel border-2 px-4 py-3.5 shadow-soft-sm transition-colors ${
         isDragging
           ? 'border-apricot-mid bg-pastel-butter'
-          : 'border-peach-mid/40 bg-linear-to-r from-pastel-peach/35 via-surface to-pastel-sky/25'
+          : 'border-peach-mid/50 bg-pastel-peach/40'
       }`}
     >
-      <span className="flex size-11 shrink-0 items-center justify-center rounded-[14px] bg-linear-to-br from-pastel-apricot via-pastel-peach to-pastel-rose text-apricot-ink ring-1 ring-white/80">
+      <span className="flex size-11 shrink-0 items-center justify-center rounded-[14px] bg-pastel-lilac text-lilac-ink ring-1 ring-white/70">
         <Icon className="size-5" aria-hidden />
       </span>
       <div className="min-w-0 flex-1">

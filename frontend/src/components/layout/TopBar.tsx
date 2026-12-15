@@ -25,7 +25,7 @@ interface TopBarProps {
 export function TopBar({ status, onRetry, sidebar }: TopBarProps) {
   const { t, i18n } = useTranslation()
   return (
-    <header className="flex h-16 shrink-0 items-center justify-end gap-2 border-b border-peach-mid/25 bg-paper/80 px-3 backdrop-blur sm:gap-3 sm:px-6">
+    <header className="flex h-16 shrink-0 items-center justify-end gap-2 border-b border-line bg-surface px-3 sm:gap-3 sm:px-6">
       {sidebar && (
         <button
           type="button"

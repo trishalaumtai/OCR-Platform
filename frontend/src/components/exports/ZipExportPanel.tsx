@@ -328,7 +328,7 @@ function ExportRow({
             aria-label={t('zipExport.progressLabel', { name })}
           >
             <div
-              className="strip-hues h-full rounded-full transition-all"
+              className="h-full rounded-full bg-sage-mid transition-all"
               style={{ width: `${(handled / total) * 100}%` }}
             />
           </div>

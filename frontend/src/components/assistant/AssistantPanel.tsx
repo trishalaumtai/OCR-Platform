@@ -207,7 +207,7 @@ export function AssistantPanel() {
           aria-expanded={false}
           aria-controls="assistant-panel"
           aria-label={t('assistant.open')}
-          className="fixed right-4 bottom-4 z-30 inline-flex items-center gap-2 rounded-full bg-linear-to-r from-gold-light to-bronze-light px-4 py-3 text-sm font-bold text-ink shadow-soft ring-1 ring-white/50 transition hover:-translate-y-px hover:shadow-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bronze"
+          className="fixed right-4 bottom-4 z-30 inline-flex items-center gap-2 rounded-full bg-bronze px-4 py-3 text-sm font-bold text-white shadow-soft transition hover:bg-bronze/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bronze"
         >
           <Bot className="size-5" aria-hidden />
           <span className="hidden sm:inline">{t('assistant.title')}</span>
@@ -228,8 +228,8 @@ export function AssistantPanel() {
           className="fixed inset-0 z-40 flex flex-col border-line bg-paper shadow-soft outline-none sm:top-16 sm:right-0 sm:bottom-0 sm:left-auto sm:w-[400px] sm:border-t sm:border-l"
         >
           {/* Header */}
-          <header className="flex items-start gap-3 border-b border-peach-mid/30 bg-linear-to-r from-pastel-peach/25 via-surface to-pastel-lilac/15 px-4 py-3">
-            <span className="hero-wash flex size-10 shrink-0 items-center justify-center rounded-[14px] text-bronze ring-1 ring-white/80">
+          <header className="flex items-start gap-3 border-b border-peach-mid/40 bg-pastel-peach px-4 py-3">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-[14px] bg-surface text-peach-ink ring-1 ring-white/70">
               <Bot className="size-5" aria-hidden />
             </span>
             <div className="min-w-0 flex-1">
@@ -265,7 +265,7 @@ export function AssistantPanel() {
             role="log"
             aria-label={t('assistant.messagesLabel')}
             aria-live="polite"
-            className="flex-1 space-y-3 overflow-y-auto bg-linear-to-b from-cream/60 via-cream/40 to-pastel-sky/20 px-4 py-4"
+            className="flex-1 space-y-3 overflow-y-auto bg-cream px-4 py-4"
           >
             {messages.length === 0 && !sending && (
               <div className="space-y-3 text-sm text-body">
@@ -373,7 +373,7 @@ export function AssistantPanel() {
               <button
                 type="submit"
                 disabled={!ready || sending || !draft.trim() || tooLong}
-                className="inline-flex h-11 items-center gap-1.5 rounded-full bg-linear-to-r from-gold-light to-bronze-light px-4 text-sm font-bold text-ink shadow-soft-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bronze disabled:from-line disabled:to-line disabled:text-muted disabled:shadow-none"
+                className="inline-flex h-11 items-center gap-1.5 rounded-full bg-bronze px-4 text-sm font-bold text-white shadow-soft-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bronze disabled:bg-line disabled:text-muted disabled:shadow-none"
               >
                 <SendHorizontal className="size-4" aria-hidden />
                 <span>{t('assistant.send')}</span>

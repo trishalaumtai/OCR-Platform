@@ -134,7 +134,7 @@ function EditorActions({ onCancel }: { onCancel: () => void }) {
     <div className="flex flex-wrap items-center gap-2">
       <button
         type="submit"
-        className="from-gold-light to-bronze-light text-ink hover:brightness-[1.04] inline-flex items-center gap-1 rounded-full bg-linear-to-r px-3.5 py-1.5 text-sm font-bold shadow-soft-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bronze"
+        className="inline-flex items-center gap-1 rounded-full bg-bronze px-3.5 py-1.5 text-sm font-bold text-white shadow-soft-sm transition hover:bg-bronze/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bronze"
       >
         <Check className="size-3.5" aria-hidden /> {t('correction.save')}
       </button>

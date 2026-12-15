@@ -189,7 +189,7 @@ export function BatchPage() {
       )}
 
       <Panel className="overflow-hidden">
-        <div aria-hidden className="strip-hues h-1.5" />
+        <div aria-hidden className="h-1.5 bg-pastel-butter" />
         <div className="space-y-4 p-5 sm:p-6" data-testid="batch-progress">
           <div className="flex flex-wrap items-end justify-between gap-2">
             <p className="text-sm text-body">
@@ -215,7 +215,7 @@ export function BatchPage() {
             aria-label={t('batchPage.progressLabel')}
           >
             <div
-              className="strip-hues h-full rounded-full transition-all"
+              className="h-full rounded-full bg-butter-mid transition-all"
               style={{ width: `${percent}%` }}
             />
           </div>

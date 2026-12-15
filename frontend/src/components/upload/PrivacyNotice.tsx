@@ -7,7 +7,7 @@ export function PrivacyNotice({ retentionHours }: { retentionHours: number }) {
   const { t } = useTranslation()
   return (
     <aside
-      className="flex items-start gap-2.5 rounded-panel border border-sage-mid/50 bg-linear-to-r from-pastel-mint/70 via-pastel-sage/50 to-pastel-sky/30 px-4 py-3 text-xs leading-relaxed text-body"
+      className="flex items-start gap-2.5 rounded-panel border border-sage-mid/60 bg-pastel-sage px-4 py-3 text-xs leading-relaxed text-body"
       aria-label={t('privacy.title')}
       data-testid="privacy-notice"
     >

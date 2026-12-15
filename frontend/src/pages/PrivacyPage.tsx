@@ -76,7 +76,7 @@ export function PrivacyPage() {
     <div className="mx-auto max-w-3xl space-y-6 p-4 sm:p-6 lg:p-8">
       <PageHeader title={t('privacy.title')} description={t('privacy.description')} />
       <Panel className="overflow-hidden">
-        <div aria-hidden className="strip-hues h-1.5" />
+        <div aria-hidden className="h-1.5 bg-pastel-sage" />
         <div className="divide-y divide-line-soft">
           {sections
             .filter(({ body }) => body)

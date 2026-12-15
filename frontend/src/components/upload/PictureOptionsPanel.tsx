@@ -26,7 +26,7 @@ export function PictureOptionsPanel({ value, onChange, disabled }: PictureOption
   const ticked = OPTIONS.filter(({ key }) => value[key]).length
   return (
     <details
-      className="group rounded-panel border border-lilac-mid/50 bg-linear-to-b from-pastel-lilac/30 to-surface shadow-soft-sm"
+      className="group rounded-panel border border-lilac-mid/50 bg-pastel-lilac/40 shadow-soft-sm"
       data-testid="picture-options"
     >
       <summary className="flex cursor-pointer items-center gap-2 rounded-panel px-4 py-3 text-sm font-bold text-ink select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bronze">

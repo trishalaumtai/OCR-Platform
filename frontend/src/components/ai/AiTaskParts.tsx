@@ -78,7 +78,7 @@ export function TaskProgress({ task, label }: { task: AiTask; label: string }) {
           aria-label={label}
         >
           <div
-            className="h-full rounded-full bg-linear-to-r strip-hues transition-all"
+            className="h-full rounded-full bg-lilac-mid transition-all"
             style={{ width: `${(done / total) * 100}%` }}
           />
         </div>

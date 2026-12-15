@@ -332,8 +332,8 @@ export function UploadPage() {
           {/* Processing settings. */}
           <div className="space-y-4">
             <Panel className="overflow-hidden">
-              {/* A multi-hue pastel strip, so the action panel is not a plain white card. */}
-              <div aria-hidden className="strip-hues h-1.5" />
+              {/* One flat pastel strip, so the action panel is not a plain white card. */}
+              <div aria-hidden className="h-1.5 bg-pastel-butter" />
               <div className="p-5">
                 <p className="text-sm text-body">{t('upload.processHint')}</p>
                 {goal.picture_options && (

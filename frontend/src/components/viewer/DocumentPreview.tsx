@@ -390,7 +390,7 @@ function PreviewViewport({
     height: Math.max(size.height - PADDING * 2, 0),
   }
   return (
-    <div ref={ref} className={`relative flex overflow-auto bg-linear-to-br from-cream via-cream to-pastel-sky/25 p-4 ${className}`}>
+    <div ref={ref} className={`relative flex overflow-auto bg-cream p-4 ${className}`}>
       {size.width > 0 && children(available)}
     </div>
   )
@@ -462,7 +462,7 @@ function PreviewMessage({
 }) {
   return (
     <div
-      className={`flex flex-col items-center justify-center gap-2 bg-linear-to-b from-cream/70 to-pastel-sky/20 p-6 text-center text-sm text-body ${className}`}
+      className={`flex flex-col items-center justify-center gap-2 bg-cream p-6 text-center text-sm text-body ${className}`}
       role="status"
     >
       {icon}

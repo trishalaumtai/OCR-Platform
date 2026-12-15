@@ -1,18 +1,18 @@
 import type { ReactNode } from 'react'
 
 /**
- * Pastel tints for panel headers, so each area is recognisable at a glance (documents warm,
- * batches lilac, review panels sky/peach, and so on). Still pale enough for dark ink headings.
+ * Flat pastel fills for panel headers, so each area is recognisable at a glance (documents
+ * lilac, batches butter, review panels sky/peach, and so on). Still pale enough for ink headings.
  */
 const HEADER_TONES = {
-  peach: 'bg-linear-to-r from-pastel-peach/80 via-pastel-rose/45 to-transparent',
-  rose: 'bg-linear-to-r from-pastel-rose/80 via-pastel-lilac/35 to-transparent',
-  sand: 'bg-linear-to-r from-pastel-sand/80 via-pastel-butter/40 to-transparent',
-  butter: 'bg-linear-to-r from-pastel-butter/80 via-pastel-apricot/40 to-transparent',
-  sage: 'bg-linear-to-r from-pastel-sage/80 via-pastel-mint/40 to-transparent',
-  mint: 'bg-linear-to-r from-pastel-mint/80 via-pastel-sky/40 to-transparent',
-  sky: 'bg-linear-to-r from-pastel-sky/80 via-pastel-periwinkle/45 to-transparent',
-  lilac: 'bg-linear-to-r from-pastel-lilac/80 via-pastel-periwinkle/40 to-transparent',
+  peach: 'bg-pastel-peach',
+  rose: 'bg-pastel-rose',
+  sand: 'bg-pastel-sand',
+  butter: 'bg-pastel-butter',
+  sage: 'bg-pastel-sage',
+  mint: 'bg-pastel-mint',
+  sky: 'bg-pastel-sky',
+  lilac: 'bg-pastel-lilac',
 } as const
 
 export type PanelTone = keyof typeof HEADER_TONES

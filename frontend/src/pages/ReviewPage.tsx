@@ -80,7 +80,7 @@ export function ReviewPage() {
       return (
         <EmptyState
           icon={
-            <span className="flex size-16 items-center justify-center rounded-full bg-linear-to-br from-pastel-butter via-pastel-peach to-pastel-rose text-bronze ring-1 ring-white/80">
+            <span className="flex size-16 items-center justify-center rounded-full bg-pastel-butter text-butter-ink ring-1 ring-white/70">
               <LoaderCircle className="size-9 animate-spin" aria-hidden />
             </span>
           }
@@ -95,7 +95,7 @@ export function ReviewPage() {
       return (
         <EmptyState
           icon={
-            <span className="flex size-16 items-center justify-center rounded-full bg-linear-to-br from-pastel-rose via-pastel-lilac to-pastel-sky text-rose-ink ring-1 ring-white/80">
+            <span className="flex size-16 items-center justify-center rounded-full bg-pastel-rose text-rose-ink ring-1 ring-white/70">
               <FileSearch className="size-9" aria-hidden />
             </span>
           }
@@ -109,7 +109,7 @@ export function ReviewPage() {
     return (
       <EmptyState
         icon={
-          <span className="flex size-16 items-center justify-center rounded-full bg-linear-to-br from-pastel-sky via-pastel-lilac to-pastel-peach text-bronze ring-1 ring-white/80">
+          <span className="flex size-16 items-center justify-center rounded-full bg-pastel-sky text-sky-ink ring-1 ring-white/70">
             <FileSearch className="size-9" aria-hidden />
           </span>
         }
@@ -148,7 +148,7 @@ function StoredDocumentLoader({ jobId }: { jobId: string }) {
     return (
       <EmptyState
         icon={
-          <span className="flex size-16 items-center justify-center rounded-full bg-linear-to-br from-pastel-sand via-pastel-peach to-pastel-rose text-bronze ring-1 ring-white/80">
+          <span className="flex size-16 items-center justify-center rounded-full bg-pastel-peach text-peach-ink ring-1 ring-white/70">
             <FileSearch className="size-9" aria-hidden />
           </span>
         }
@@ -317,7 +317,7 @@ function ReviewResult() {
         <div
           role="status"
           // Text and button side by side from sm up (the text wraps, the button never does).
-          className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-panel border border-butter-mid/60 bg-linear-to-r from-pastel-butter/70 via-pastel-peach/40 to-pastel-rose/25 px-4 py-2.5 text-sm text-sand-ink sm:flex-nowrap"
+          className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-panel border border-butter-mid/60 bg-pastel-butter px-4 py-2.5 text-sm text-butter-ink sm:flex-nowrap"
         >
           <PencilLine className="size-4 shrink-0 text-butter-ink" aria-hidden />
           <span className="min-w-0 flex-1">
@@ -346,7 +346,7 @@ function ReviewResult() {
       {result.pages.length === 0 ? (
         <Panel>
           <div className="flex flex-col items-center gap-2 px-6 py-12 text-center">
-            <span className="mb-1 flex size-14 items-center justify-center rounded-full bg-linear-to-br from-pastel-sky via-pastel-lilac to-pastel-rose text-bronze ring-1 ring-white/80">
+            <span className="mb-1 flex size-14 items-center justify-center rounded-full bg-pastel-lilac text-lilac-ink ring-1 ring-white/70">
               <FileSearch className="size-7" aria-hidden />
             </span>
             <p className="text-base font-bold text-ink">{t('review.noPagesTitle')}</p>
@@ -397,7 +397,7 @@ function ReviewResult() {
               }
             />
             {showBoxes && (
-              <div className="space-y-1 border-t border-line-soft bg-linear-to-r from-cream/60 via-pastel-sky/25 to-pastel-lilac/25 px-4 py-2.5">
+              <div className="space-y-1 border-t border-line-soft bg-cream px-4 py-2.5">
                 <ul
                   className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-body"
                   aria-label={t('review.regionColours')}
@@ -419,7 +419,7 @@ function ReviewResult() {
               <div
                 role="tablist"
                 aria-label={t('review.views.label')}
-                className="flex max-w-full gap-1 overflow-x-auto rounded-full border border-sand-mid/40 bg-cream/60 p-1 shadow-soft-sm"
+                className="flex max-w-full gap-1 overflow-x-auto rounded-full border border-line bg-surface p-1 shadow-soft-sm"
               >
                 {views.map((id, index) => (
                   <button

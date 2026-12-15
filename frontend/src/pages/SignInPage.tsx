@@ -45,41 +45,7 @@ export function SignInPage() {
   }
 
   return (
-    <div className="relative flex min-h-full flex-col overflow-hidden bg-paper bg-linear-to-br from-paper via-pastel-rose/30 to-pastel-sky/40">
-      {/* Soft pastel light in the corners — the ground stays paper, never a dark band. */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute -top-24 -left-24 size-80 rounded-full bg-pastel-peach/60 blur-3xl"
-      />
-      <div
-        aria-hidden
-        className="pointer-events-none absolute top-24 -right-28 size-80 rounded-full bg-pastel-sky/50 blur-3xl"
-      />
-      <div
-        aria-hidden
-        className="pointer-events-none absolute bottom-[-6rem] left-[8%] size-72 rounded-full bg-pastel-rose/45 blur-3xl"
-      />
-      <div
-        aria-hidden
-        className="pointer-events-none absolute right-[10%] bottom-[-4rem] size-64 rounded-full bg-pastel-lilac/45 blur-3xl"
-      />
-      <div
-        aria-hidden
-        className="pointer-events-none absolute top-[38%] left-[16%] size-40 rounded-full bg-pastel-mint/40 blur-3xl"
-      />
-      {/* Crisp pastel rings echoing the hero motif, so the corners are not just fog. */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute top-[16%] right-[13%] size-40 rounded-full border-2 border-rose-mid/35"
-      />
-      <div
-        aria-hidden
-        className="pointer-events-none absolute bottom-[12%] left-[9%] size-56 rounded-full border-2 border-mint-mid/35"
-      />
-      <div
-        aria-hidden
-        className="pointer-events-none absolute top-[54%] left-[6%] size-3 rounded-full bg-butter-mid/80"
-      />
+    <div className="relative flex min-h-full flex-col overflow-hidden bg-paper">
       <header className="relative flex justify-end p-4">
         <LanguageSwitch />
       </header>
@@ -87,29 +53,12 @@ export function SignInPage() {
         id="main"
         className="relative flex flex-1 items-start justify-center px-4 pt-6 pb-16 sm:pt-16"
       >
-        <div className="card relative w-full max-w-sm overflow-hidden p-6 ring-1 ring-peach-mid/40 sm:p-8">
-          {/* Multi-hue pastel strip along the top of the card. */}
-          <div aria-hidden className="strip-hues absolute inset-x-0 top-0 h-1.5" />
-          {/* Rose ring + lilac ring + dot motif. */}
-          <div
-            aria-hidden
-            className="pointer-events-none absolute -top-20 -right-16 size-52 rounded-full border border-rose-mid/40 bg-pastel-rose/40"
-          />
-          <div
-            aria-hidden
-            className="pointer-events-none absolute -top-6 -right-4 size-20 rounded-full border border-lilac-mid/50 bg-pastel-lilac/20"
-          />
-          <div
-            aria-hidden
-            className="pointer-events-none absolute top-5 right-9 size-2.5 rounded-full bg-rose-mid/70"
-          />
-          <div
-            aria-hidden
-            className="pointer-events-none absolute top-16 right-16 size-2 rounded-full bg-sky-mid/70"
-          />
+        <div className="card relative w-full max-w-sm overflow-hidden p-6 ring-1 ring-line sm:p-8">
+          {/* One flat pastel strip along the top of the white card. */}
+          <div aria-hidden className="absolute inset-x-0 top-0 h-1.5 bg-pastel-sage" />
           <div className="relative flex items-center gap-2.5 pt-1">
-            <span className="hero-wash flex size-10 items-center justify-center rounded-[14px] shadow-soft-sm ring-1 ring-white/80">
-              <ScanText className="size-5 text-bronze" aria-hidden />
+            <span className="flex size-10 items-center justify-center rounded-[14px] bg-pastel-peach shadow-soft-sm ring-1 ring-white/70">
+              <ScanText className="size-5 text-peach-ink" aria-hidden />
             </span>
             <span className="text-xl font-extrabold tracking-tight text-ink">
               {t('shell.brand.first')} <span className="text-bronze">{t('shell.brand.second')}</span>

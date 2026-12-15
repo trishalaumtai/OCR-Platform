@@ -33,30 +33,14 @@ export function FileDropzone({
       className={`relative flex flex-col items-center justify-center overflow-hidden rounded-card border-2 border-dashed px-6 py-12 text-center transition-colors ${
         isDragging
           ? 'border-apricot-mid bg-pastel-butter'
-          : 'dropzone-wash border-peach-mid/60 hover:border-rose-mid/70'
+          : 'border-sky-mid/60 bg-pastel-sky hover:border-sage-mid/70'
       }`}
     >
-      {!isDragging && (
-        <>
-          <span
-            aria-hidden
-            className="pointer-events-none absolute -top-16 -right-12 size-48 rounded-full bg-pastel-sky/40"
-          />
-          <span
-            aria-hidden
-            className="pointer-events-none absolute -bottom-20 -left-14 size-44 rounded-full bg-pastel-lilac/35"
-          />
-          <span
-            aria-hidden
-            className="pointer-events-none absolute top-8 left-10 size-2 rounded-full bg-peach-mid/70"
-          />
-        </>
-      )}
       <span
-        className={`relative flex size-16 items-center justify-center rounded-full shadow-soft-sm ring-1 ring-white/80 transition-colors ${
+        className={`relative flex size-16 items-center justify-center rounded-full shadow-soft-sm ring-1 ring-white/70 transition-colors ${
           isDragging
-            ? 'bg-pastel-butter text-butter-ink'
-            : 'bg-linear-to-br from-pastel-peach via-pastel-rose to-pastel-lilac text-peach-ink'
+            ? 'bg-surface text-butter-ink'
+            : 'bg-pastel-peach text-peach-ink'
         }`}
       >
         <CloudUpload className="size-7" aria-hidden />
