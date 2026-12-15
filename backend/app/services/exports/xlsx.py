@@ -34,7 +34,8 @@ Layout and styling (presets from ``style.py``; presentation only, never values)
 - Column widths fit the content (at most 50); panes frozen below the header rows; AutoFilter only
   on flat tables (one header row, no merged cells); merged cells merged. Printing: fit to page
   width, header rows repeated on every page, landscape for tables of 7 or more columns, A4.
-  Gridlines are hidden where borders are drawn.
+  Excel's gridlines stay on in every style (on screen only; they are not printed), so the sheet
+  looks like an ordinary spreadsheet around the table's own borders.
 - Cells share a handful of named styles ("OCR ..."), so large tables stay small and fast.
 
 Values (exact; never formulas, never invented totals)
@@ -502,8 +503,6 @@ def _write_grid(ws, parsed: ParsedTable, title: str, st: _Styles) -> None:  # no
     ws.page_setup.fitToWidth = 1
     ws.page_setup.fitToHeight = 0
     ws.sheet_properties.pageSetUpPr.fitToPage = True
-    if st.bordered:
-        ws.sheet_view.showGridLines = False
 
 
 def _print_setup(ws) -> None:  # noqa: ANN001

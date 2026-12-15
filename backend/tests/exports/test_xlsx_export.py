@@ -277,7 +277,7 @@ def test_presets_change_presentation_only(style):
     else:
         assert rgb(header) is None and rgb(band) is None
     assert header.alignment.vertical == "center" and header.alignment.wrap_text
-    assert (ws.sheet_view.showGridLines is not False) is (style == "original")  # None: Excel's default (shown)
+    assert ws.sheet_view.showGridLines is not False  # gridlines on in every style (None: Excel's default)
     assert (getattr(ws["A3"].border.left, "style", None) == "thin") is (style != "original")
     professional = grid(book("T03")[0].active)
     assert grid(ws) == professional  # same values in every preset
