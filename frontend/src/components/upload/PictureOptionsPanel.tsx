@@ -26,14 +26,16 @@ export function PictureOptionsPanel({ value, onChange, disabled }: PictureOption
   const ticked = OPTIONS.filter(({ key }) => value[key]).length
   return (
     <details
-      className="group rounded-panel border border-line bg-surface shadow-soft-sm"
+      className="group rounded-panel border border-lilac-mid/50 bg-linear-to-b from-pastel-lilac/30 to-surface shadow-soft-sm"
       data-testid="picture-options"
     >
-      <summary className="flex cursor-pointer items-center gap-2 rounded-panel px-4 py-3 text-sm font-bold text-ink select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold">
-        <ImagePlus className="size-4 text-bronze" aria-hidden />
+      <summary className="flex cursor-pointer items-center gap-2 rounded-panel px-4 py-3 text-sm font-bold text-ink select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bronze">
+        <span className="flex size-6 items-center justify-center rounded-[8px] bg-surface/80 text-lilac-ink ring-1 ring-lilac-mid/50">
+          <ImagePlus className="size-4" aria-hidden />
+        </span>
         {t('upload.pictures.title')}
         {ticked > 0 && (
-          <span className="rounded-full bg-pastel-sand px-2.5 py-0.5 text-[11px] font-bold text-sand-ink">
+          <span className="rounded-full bg-pastel-lilac px-2.5 py-0.5 text-[11px] font-bold text-lilac-ink ring-1 ring-lilac-mid/50">
             {t('upload.pictures.chosen', { count: ticked })}
           </span>
         )}

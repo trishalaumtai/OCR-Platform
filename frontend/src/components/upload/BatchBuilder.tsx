@@ -56,11 +56,11 @@ export function BatchBuilder({
     <section
       {...handlers}
       aria-label={t('batch.listLabel')}
-      className={`rounded-card border-2 bg-surface shadow-soft-sm transition-colors ${
-        isDragging ? 'border-gold bg-pastel-butter' : 'border-line'
+      className={`overflow-hidden rounded-card border-2 bg-linear-to-b from-pastel-lilac/20 via-surface to-surface shadow-soft-sm transition-colors ${
+        isDragging ? 'border-apricot-mid bg-pastel-butter' : 'border-lilac-mid/50'
       }`}
     >
-      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-line-soft px-4 py-3">
+      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-line-soft bg-linear-to-r from-pastel-lilac/70 via-pastel-sky/40 to-transparent px-4 py-3">
         <h2 className="text-[17px] font-bold tracking-tight text-ink">
           {t('batch.title', { count: files.length })}
         </h2>
@@ -90,10 +90,18 @@ export function BatchBuilder({
           return (
             <li
               key={item.id}
-              className="flex items-center gap-3 px-4 py-2.5"
+              className="flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-pastel-sky/15"
               data-testid="batch-file"
             >
-              <Icon className="size-5 shrink-0 text-gold" aria-hidden />
+              <span
+                className={`flex size-8 shrink-0 items-center justify-center rounded-[10px] ring-1 ${
+                  previewKind(item.file.name) === 'pdf'
+                    ? 'bg-pastel-sky text-sky-ink ring-sky-mid/50'
+                    : 'bg-pastel-peach text-peach-ink ring-peach-mid/50'
+                }`}
+              >
+                <Icon className="size-4" aria-hidden />
+              </span>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-semibold text-ink" title={item.file.name}>
                   {item.file.name}
@@ -134,7 +142,7 @@ export function BatchBuilder({
       </ul>
 
       <footer
-        className="space-y-1 border-t border-line-soft bg-cream/40 px-4 py-3 text-xs text-body"
+        className="space-y-1 border-t border-line-soft bg-linear-to-r from-cream/60 via-pastel-sky/20 to-pastel-lilac/25 px-4 py-3 text-xs text-body"
         data-testid="batch-totals"
       >
         <p>
@@ -203,11 +211,11 @@ function FileStatus({ item }: { item: BatchFile }) {
     )
   }
   return item.problem ? (
-    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-pastel-rose px-2.5 py-1 text-xs font-bold text-rose-ink">
+    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-pastel-rose px-2.5 py-1 text-xs font-bold text-rose-ink ring-1 ring-rose-mid/50">
       <AlertTriangle className="size-3.5" aria-hidden /> {t('batch.status.invalid')}
     </span>
   ) : (
-    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-pastel-sage px-2.5 py-1 text-xs font-bold text-sage-ink">
+    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-pastel-sage px-2.5 py-1 text-xs font-bold text-sage-ink ring-1 ring-sage-mid/50">
       <CheckCircle2 className="size-3.5" aria-hidden /> {t('batch.status.ready')}
     </span>
   )

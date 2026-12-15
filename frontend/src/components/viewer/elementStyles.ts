@@ -3,7 +3,7 @@
  * and its text block are visibly the same thing. Labels are plain language for clients and are
  * translated: `elementLabelKey(type)` gives the translation key.
  *
- * Pastel palette: each type keeps its own distinguishable hue (gold, sky, taupe, sage, lilac,
+ * Pastel palette: each type keeps its own distinguishable hue (gold, sky, mint, sage, lilac,
  * rose) as a soft fill with a firmer ink border, so boxes stay readable over a scanned page.
  */
 import type { ElementType } from '../../types/ocr'
@@ -26,13 +26,13 @@ interface ElementStyle {
 export const ELEMENT_STYLES: Record<ElementType, ElementStyle> = {
   Title: {
     box: 'border-gold bg-pastel-sand/35',
-    boxSelected: 'border-bronze bg-pastel-sand/70 ring-gold/35',
+    boxSelected: 'border-bronze bg-pastel-sand/70 ring-bronze/25',
     accent: 'bg-gold',
     swatch: 'bg-gold',
   },
   'Section-header': {
     box: 'border-gold bg-pastel-sand/35',
-    boxSelected: 'border-bronze bg-pastel-sand/70 ring-gold/35',
+    boxSelected: 'border-bronze bg-pastel-sand/70 ring-bronze/25',
     accent: 'bg-gold',
     swatch: 'bg-gold',
   },
@@ -43,10 +43,10 @@ export const ELEMENT_STYLES: Record<ElementType, ElementStyle> = {
     swatch: 'bg-sky-ink',
   },
   Caption: {
-    box: 'border-muted/70 bg-line-soft/50',
-    boxSelected: 'border-body bg-line/80 ring-body/20',
-    accent: 'bg-muted',
-    swatch: 'bg-muted',
+    box: 'border-mint-ink/45 bg-pastel-mint/40',
+    boxSelected: 'border-mint-ink bg-pastel-mint/70 ring-mint-ink/25',
+    accent: 'bg-mint-ink',
+    swatch: 'bg-mint-ink',
   },
   Table: {
     box: 'border-sage-ink/45 bg-pastel-sage/40',

@@ -174,7 +174,7 @@ export function BatchPage() {
                   navigate('/documents')
                 })
               }}
-              className={`${SECONDARY_BUTTON} hover:border-[#eed3ce] hover:bg-pastel-rose hover:text-rose-ink`}
+              className={`${SECONDARY_BUTTON} hover:border-rose-mid/60 hover:bg-pastel-rose hover:text-rose-ink`}
             >
               <Trash2 className="size-4" aria-hidden /> {t('batchPage.deleteBatch')}
             </button>
@@ -188,7 +188,8 @@ export function BatchPage() {
         </Alert>
       )}
 
-      <Panel>
+      <Panel className="overflow-hidden">
+        <div aria-hidden className="strip-hues h-1.5" />
         <div className="space-y-4 p-5 sm:p-6" data-testid="batch-progress">
           <div className="flex flex-wrap items-end justify-between gap-2">
             <p className="text-sm text-body">
@@ -214,7 +215,7 @@ export function BatchPage() {
             aria-label={t('batchPage.progressLabel')}
           >
             <div
-              className="h-full rounded-full bg-linear-to-r from-gold to-bronze transition-all"
+              className="strip-hues h-full rounded-full transition-all"
               style={{ width: `${percent}%` }}
             />
           </div>
@@ -225,7 +226,7 @@ export function BatchPage() {
             {(['queued', 'processing', 'done', 'failed'] as const).map((status) => (
               <li
                 key={status}
-                className={`rounded-full px-2.5 py-1 ${STATUS_STYLE[status]}`}
+                className={`rounded-full px-2.5 py-1 ring-1 ${STATUS_STYLE[status]}`}
                 data-testid={`count-${status}`}
               >
                 {t(`documents.status.${status}`)}: {batch.counts[status]}
@@ -252,7 +253,7 @@ export function BatchPage() {
       </Panel>
 
       {notUploaded.length > 0 && (
-        <Panel title={t('batchPage.uploadsTitle')}>
+        <Panel title={t('batchPage.uploadsTitle')} tone="butter">
           <ul className="divide-y divide-line-soft" data-testid="batch-uploads">
             {notUploaded.map((item) => (
               <UploadRow key={item.id} item={item} batchId={batch.batch_id} />
@@ -281,7 +282,7 @@ export function BatchPage() {
         batchFinished={batch.finished}
       />
 
-      <Panel title={t('batchPage.documentsTitle')}>
+      <Panel title={t('batchPage.documentsTitle')} tone="sky">
         {batch.items.length === 0 ? (
           <p className="px-5 py-8 text-center text-sm text-body">{t('batchPage.noDocumentsYet')}</p>
         ) : (
@@ -289,7 +290,7 @@ export function BatchPage() {
             {batch.items.map((item) => (
               <li
                 key={item.job_id}
-                className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3"
+                className={`flex flex-wrap items-center gap-x-4 gap-y-2 border-l-4 px-5 py-3 transition-colors ${ROW_TINT[item.status]}`}
                 data-testid="batch-document"
               >
                 <SelectBox
@@ -297,7 +298,9 @@ export function BatchPage() {
                   checked={selected.has(item.job_id)}
                   onChange={(on) => toggle(item.job_id, on)}
                 />
-                <FileText className="size-5 shrink-0 text-gold" aria-hidden />
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-pastel-sky text-sky-ink ring-1 ring-sky-mid/50">
+                  <FileText className="size-4" aria-hidden />
+                </span>
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-bold text-ink">{item.filename}</p>
                   <p className="text-xs text-body">
@@ -309,7 +312,7 @@ export function BatchPage() {
                   </p>
                 </div>
                 <span
-                  className={`rounded-full px-2.5 py-1 text-xs font-bold ${STATUS_STYLE[item.status]}`}
+                  className={`rounded-full px-2.5 py-1 text-xs font-bold ring-1 ${STATUS_STYLE[item.status]}`}
                 >
                   {t(`documents.status.${item.status}`)}
                 </span>
@@ -342,7 +345,7 @@ export function BatchPage() {
                         return
                       void run(`delete:${item.job_id}`, () => deleteDocument(item.job_id))
                     }}
-                    className={`${SECONDARY_BUTTON} hover:border-[#eed3ce] hover:bg-pastel-rose hover:text-rose-ink`}
+                    className={`${SECONDARY_BUTTON} hover:border-rose-mid/60 hover:bg-pastel-rose hover:text-rose-ink`}
                     aria-label={t('documents.deleteNamed', { name: item.filename })}
                   >
                     <Trash2 className="size-4" aria-hidden /> {t('documents.delete')}
@@ -366,10 +369,18 @@ export function BatchPage() {
 }
 
 const STATUS_STYLE = {
-  queued: 'bg-pastel-sand text-sand-ink',
-  processing: 'bg-pastel-butter text-butter-ink',
-  done: 'bg-pastel-sage text-sage-ink',
-  failed: 'bg-pastel-rose text-rose-ink',
+  queued: 'bg-pastel-sand text-sand-ink ring-sand-mid/60',
+  processing: 'bg-pastel-butter text-butter-ink ring-butter-mid/70',
+  done: 'bg-pastel-sage text-sage-ink ring-sage-mid/60',
+  failed: 'bg-pastel-rose text-rose-ink ring-rose-mid/60',
+} as const
+
+/** A pastel edge per document row, matching its status. */
+const ROW_TINT = {
+  queued: 'border-l-sand-mid/70 hover:bg-pastel-sand/20',
+  processing: 'border-l-butter-mid hover:bg-pastel-butter/25',
+  done: 'border-l-sage-mid hover:bg-pastel-sage/20',
+  failed: 'border-l-rose-mid hover:bg-pastel-rose/25',
 } as const
 
 /** A file of this batch that has not been accepted by the server (yet). */
@@ -378,10 +389,12 @@ function UploadRow({ item, batchId }: { item: UploadItem; batchId: string }) {
   const passwordRetry = canRetryWithPassword(batchId, item)
   return (
     <li
-      className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3"
+      className="flex flex-wrap items-center gap-x-4 gap-y-1 border-l-4 border-l-butter-mid/70 px-5 py-3 transition-colors hover:bg-pastel-butter/20"
       data-testid="batch-upload"
     >
-      <FileText className="size-5 shrink-0 text-muted" aria-hidden />
+      <span className="flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-pastel-butter text-butter-ink ring-1 ring-butter-mid/60">
+        <FileText className="size-4" aria-hidden />
+      </span>
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-bold text-ink">{item.name}</p>
         <p className="text-xs text-body">
@@ -390,8 +403,10 @@ function UploadRow({ item, batchId }: { item: UploadItem; batchId: string }) {
         </p>
       </div>
       <span
-        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold ${
-          item.state === 'refused' ? 'bg-pastel-rose text-rose-ink' : 'bg-pastel-sand text-sand-ink'
+        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold ring-1 ${
+          item.state === 'refused'
+            ? 'bg-pastel-rose text-rose-ink ring-rose-mid/60'
+            : 'bg-pastel-sand text-sand-ink ring-sand-mid/60'
         }`}
       >
         {item.state === 'uploading' && <LoaderCircle className="size-3 animate-spin" aria-hidden />}

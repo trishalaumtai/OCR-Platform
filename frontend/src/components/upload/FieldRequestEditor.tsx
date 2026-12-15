@@ -55,7 +55,7 @@ export function FieldRequestEditor({
           disabled={disabled}
           onChange={(e) => onChange({ ...value, category: e.target.value as FieldCategory })}
           aria-describedby={`${id}-category-hint`}
-          className="block w-full max-w-xs rounded-full border border-line bg-surface px-3.5 py-2 text-sm font-medium text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold disabled:bg-cream disabled:text-muted"
+          className="block w-full max-w-xs rounded-full border border-line bg-surface px-3.5 py-2 text-sm font-medium text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bronze disabled:bg-cream disabled:text-muted"
         >
           {FIELD_CATEGORIES.map((category) => (
             <option key={category} value={category}>
@@ -92,7 +92,7 @@ export function FieldRequestEditor({
                 add()
               }
             }}
-            className="block min-w-0 flex-1 rounded-full border border-line bg-surface px-3.5 py-2 text-sm text-ink outline-none placeholder:text-muted focus:border-gold focus:ring-2 focus:ring-gold/25 disabled:bg-cream disabled:text-muted"
+            className="block min-w-0 flex-1 rounded-full border border-line bg-surface px-3.5 py-2 text-sm text-ink outline-none placeholder:text-muted focus:border-bronze focus:ring-2 focus:ring-bronze/20 disabled:bg-cream disabled:text-muted"
           />
           <button
             type="button"

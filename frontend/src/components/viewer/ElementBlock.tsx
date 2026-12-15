@@ -73,7 +73,7 @@ export function ElementBlock({
           : highlighted
             ? 'bg-cream'
             : ''
-      } ${canLocate ? 'cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gold' : ''}`}
+      } ${canLocate ? 'cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-bronze' : ''}`}
       onClick={canLocate ? onSelect : undefined}
       onKeyDown={
         canLocate
@@ -170,14 +170,14 @@ function CorrectionNote({
   return (
     <div className="mt-1.5 pr-6" onClick={(event) => event.stopPropagation()}>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span className="inline-flex items-center gap-1 rounded-full bg-pastel-sand px-2.5 py-0.5 text-xs font-bold text-sand-ink">
+        <span className="inline-flex items-center gap-1 rounded-full bg-pastel-sand px-2.5 py-0.5 text-xs font-bold text-sand-ink ring-1 ring-sand-mid/50">
           <PencilLine className="size-3" aria-hidden /> {t('correction.badge')}
         </span>
         {onRevert && (
           <button
             type="button"
             onClick={onRevert}
-            className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-bold text-body transition hover:bg-pastel-sand hover:text-ink"
+            className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-bold text-body transition hover:bg-pastel-sky hover:text-sky-ink"
           >
             <Undo2 className="size-3" aria-hidden /> {t('correction.undo')}
           </button>
@@ -341,7 +341,7 @@ function PictureContent({ element, described }: { element: OcrElement; described
           className="block max-h-72 max-w-full rounded-panel border border-line bg-surface object-contain"
         />
       )}
-      <div className="flex gap-3 rounded-panel border border-pastel-lilac bg-pastel-lilac/50 px-3.5 py-3">
+      <div className="flex gap-3 rounded-panel border border-lilac-mid/50 bg-pastel-lilac/50 px-3.5 py-3">
         {/* The placeholder icon only when the picture itself is not shown: beside the real
             picture it looked like something had not loaded. */}
         {(!src || failed) && (
@@ -383,12 +383,12 @@ function ElementFlags({ element }: { element: OcrElement }) {
   return (
     <div className="mt-1.5 flex flex-wrap gap-1.5">
       {element.truncated && (
-        <span className="inline-flex items-center gap-1 rounded-full bg-pastel-butter px-2.5 py-1 text-xs font-semibold text-butter-ink">
+        <span className="inline-flex items-center gap-1 rounded-full bg-pastel-butter px-2.5 py-1 text-xs font-semibold text-butter-ink ring-1 ring-butter-mid/60">
           <Scissors className="size-3" aria-hidden /> {t('elements.flagCutOff')}
         </span>
       )}
       {lowConfidence && (
-        <span className="inline-flex items-center gap-1 rounded-full bg-pastel-butter px-2.5 py-1 text-xs font-semibold text-butter-ink">
+        <span className="inline-flex items-center gap-1 rounded-full bg-pastel-butter px-2.5 py-1 text-xs font-semibold text-butter-ink ring-1 ring-butter-mid/60">
           <CircleAlert className="size-3" aria-hidden /> {t('elements.flagCheck')}
         </span>
       )}

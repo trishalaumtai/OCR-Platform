@@ -2,9 +2,9 @@ import { CircleX, Info, TriangleAlert, type LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 
 const VARIANTS: Record<string, { box: string; icon: LucideIcon }> = {
-  error: { box: 'border-[#eed3ce] bg-pastel-rose text-rose-ink', icon: CircleX },
-  warning: { box: 'border-[#ecdfb6] bg-pastel-butter text-butter-ink', icon: TriangleAlert },
-  info: { box: 'border-[#d5e2ee] bg-pastel-sky text-sky-ink', icon: Info },
+  error: { box: 'border-rose-mid/60 bg-pastel-rose text-rose-ink', icon: CircleX },
+  warning: { box: 'border-butter-mid/70 bg-pastel-butter text-butter-ink', icon: TriangleAlert },
+  info: { box: 'border-sky-mid/60 bg-pastel-sky text-sky-ink', icon: Info },
 }
 
 interface AlertProps {

@@ -174,13 +174,13 @@ export function ExportMenu({ response, edits, goalFormats }: ExportMenuProps) {
       {failure && !open && (
         <p
           role="alert"
-          className="absolute top-full right-0 z-20 mt-1.5 flex w-72 items-start gap-1.5 rounded-panel border border-[#eed3ce] bg-pastel-rose px-3 py-2 text-xs font-semibold text-rose-ink shadow-soft-sm max-sm:fixed max-sm:inset-x-4 max-sm:top-auto max-sm:bottom-4 max-sm:w-auto"
+          className="absolute top-full right-0 z-20 mt-1.5 flex w-72 items-start gap-1.5 rounded-panel border border-rose-mid/60 bg-pastel-rose px-3 py-2 text-xs font-semibold text-rose-ink shadow-soft-sm max-sm:fixed max-sm:inset-x-4 max-sm:top-auto max-sm:bottom-4 max-sm:w-auto"
         >
           <CircleAlert className="mt-px size-3.5 shrink-0" aria-hidden /> {failure}
         </p>
       )}
       {lastFile && !open && (
-        <p className="absolute top-full right-0 z-20 mt-1.5 flex items-center gap-1 rounded-full bg-pastel-sage px-3 py-1 text-xs font-bold whitespace-nowrap text-sage-ink shadow-soft-sm max-sm:fixed max-sm:inset-x-4 max-sm:top-auto max-sm:bottom-4 max-sm:justify-center max-sm:whitespace-normal">
+        <p className="absolute top-full right-0 z-20 mt-1.5 flex items-center gap-1 rounded-full bg-pastel-sage px-3 py-1 text-xs font-bold whitespace-nowrap text-sage-ink ring-1 ring-sage-mid/50 shadow-soft-sm max-sm:fixed max-sm:inset-x-4 max-sm:top-auto max-sm:bottom-4 max-sm:justify-center max-sm:whitespace-normal">
           <Check className="size-3.5" aria-hidden /> {t('export.downloaded', { file: lastFile })}
         </p>
       )}
@@ -191,7 +191,7 @@ export function ExportMenu({ response, edits, goalFormats }: ExportMenuProps) {
           aria-label={t('export.menuLabel')}
           onKeyDown={onMenuKeyDown}
           // A dropdown on larger screens; a sheet along the bottom on phones, where it would not fit.
-          className="absolute top-full right-0 z-20 mt-1.5 max-h-[min(32rem,80vh)] w-80 overflow-y-auto rounded-panel border border-line bg-surface py-1.5 shadow-soft max-sm:fixed max-sm:inset-x-3 max-sm:top-auto max-sm:bottom-3 max-sm:w-auto"
+          className="absolute top-full right-0 z-20 mt-1.5 max-h-[min(32rem,80vh)] w-80 overflow-y-auto rounded-panel border border-peach-mid/40 bg-surface py-1.5 shadow-soft max-sm:fixed max-sm:inset-x-3 max-sm:top-auto max-sm:bottom-3 max-sm:w-auto"
         >
           <p className="px-4 pt-1 pb-2 text-xs text-body">
             {editCount > 0 ? t('export.includes', { count: editCount }) : t('export.asShown')}
@@ -213,7 +213,7 @@ export function ExportMenu({ response, edits, goalFormats }: ExportMenuProps) {
                   if (event.key === 'ArrowRight' && !moreOpen) setMoreOpen(true)
                   else if (event.key === 'ArrowLeft' && moreOpen) setMoreOpen(false)
                 }}
-                className="hover:bg-cream focus-visible:bg-cream flex w-full items-start gap-2 px-4 py-2 text-left outline-none focus-visible:outline-2 focus-visible:outline-gold"
+                className="hover:bg-pastel-sky/30 focus-visible:bg-pastel-sky/40 flex w-full items-start gap-2 px-4 py-2 text-left outline-none focus-visible:outline-2 focus-visible:outline-bronze"
                 data-testid="more-formats"
               >
                 <ChevronRight
@@ -257,10 +257,10 @@ export function ExportMenu({ response, edits, goalFormats }: ExportMenuProps) {
                   tabIndex={-1}
                   title={t(`export.style.${option}Hint`)}
                   onClick={() => chooseStyle(option)}
-                  className={`flex-1 rounded-full border px-2.5 py-1 text-xs font-bold outline-none focus-visible:outline-2 focus-visible:outline-gold ${
+                  className={`flex-1 rounded-full border px-2.5 py-1 text-xs font-bold outline-none focus-visible:outline-2 focus-visible:outline-bronze ${
                     style === option
-                      ? 'border-bronze/50 bg-pastel-sand text-sand-ink'
-                      : 'border-line text-body hover:bg-cream'
+                      ? 'border-sky-mid/70 bg-pastel-sky text-sky-ink'
+                      : 'border-sand-mid/50 text-body hover:bg-pastel-butter/40'
                   }`}
                 >
                   {t(`export.style.${option}`)}
@@ -297,12 +297,12 @@ function FormatItem({
       // Unavailable formats stay focusable so screen readers can say why (ARIA menu pattern).
       aria-disabled={unavailable !== null}
       onClick={() => void onChoose(format)}
-      className={`hover:bg-cream focus-visible:bg-cream flex w-full flex-col items-start py-2 pr-4 text-left outline-none focus-visible:outline-2 focus-visible:outline-gold aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-disabled:hover:bg-transparent ${indented ? 'pl-10' : 'pl-4'}`}
+      className={`hover:bg-pastel-sky/30 focus-visible:bg-pastel-sky/40 flex w-full flex-col items-start py-2 pr-4 text-left outline-none focus-visible:outline-2 focus-visible:outline-bronze aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-disabled:hover:bg-transparent ${indented ? 'pl-10' : 'pl-4'}`}
     >
       <span className="flex items-center gap-2 text-sm font-bold text-ink">
         {t(`export.formats.${format}.label`)}
         {recommended && (
-          <span className="bg-pastel-sand text-sand-ink rounded-full px-2 py-0.5 text-[10px] font-bold tracking-wide uppercase">
+          <span className="bg-pastel-lilac text-lilac-ink rounded-full px-2 py-0.5 text-[10px] font-bold tracking-wide uppercase">
             {t('common.recommended')}
           </span>
         )}

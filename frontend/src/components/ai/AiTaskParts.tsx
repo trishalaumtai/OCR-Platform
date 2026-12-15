@@ -39,7 +39,7 @@ export function PageLink({
       type="button"
       onClick={() => onLocate(page, element)}
       aria-label={t('aiTools.showPage', { page: page + 1 })}
-      className="text-bronze hover:bg-cream inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-bold underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-gold"
+      className="text-bronze hover:bg-cream inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-bold underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-bronze"
     >
       <MapPin className="size-3" aria-hidden />
       {t('aiTools.pageShort', { page: page + 1 })}
@@ -78,7 +78,7 @@ export function TaskProgress({ task, label }: { task: AiTask; label: string }) {
           aria-label={label}
         >
           <div
-            className="h-full rounded-full bg-linear-to-r from-gold to-bronze transition-all"
+            className="h-full rounded-full bg-linear-to-r strip-hues transition-all"
             style={{ width: `${(done / total) * 100}%` }}
           />
         </div>
@@ -127,7 +127,7 @@ export function TaskCard({
           onClick={onDelete}
           disabled={deleting}
           aria-label={t('aiTools.deleteNamed', { name: title })}
-          className={`${SECONDARY_BUTTON} px-3 py-1 text-xs hover:border-[#eed3ce] hover:bg-pastel-rose hover:text-rose-ink`}
+          className={`${SECONDARY_BUTTON} px-3 py-1 text-xs hover:border-rose-mid/60 hover:bg-pastel-rose hover:text-rose-ink`}
         >
           <Trash2 className="size-3.5" aria-hidden /> {t('aiTools.delete')}
         </button>

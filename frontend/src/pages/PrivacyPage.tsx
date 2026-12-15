@@ -1,4 +1,15 @@
-import { ArrowLeft } from 'lucide-react'
+import {
+  ArrowLeft,
+  Bot,
+  Clock3,
+  Info,
+  Lock,
+  ScanText,
+  ScrollText,
+  Server,
+  Target,
+  type LucideIcon,
+} from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
@@ -8,6 +19,18 @@ import { Panel } from '../components/common/Panel'
 import { useOcrCapabilities } from '../hooks/useOcrCapabilities'
 import { getAssistantStatus } from '../services/api'
 import type { AssistantStatus } from '../types/assistant'
+
+/** Each privacy promise gets its own pastel tile and icon, so the notice is scannable. */
+const SECTION_STYLE: Record<string, { icon: LucideIcon; tone: string }> = {
+  what: { icon: Info, tone: 'bg-pastel-sky text-sky-ink ring-sky-mid/50' },
+  why: { icon: Target, tone: 'bg-pastel-lilac text-lilac-ink ring-lilac-mid/50' },
+  ocr: { icon: ScanText, tone: 'bg-pastel-peach text-peach-ink ring-peach-mid/50' },
+  keep: { icon: Clock3, tone: 'bg-pastel-butter text-butter-ink ring-butter-mid/60' },
+  service: { icon: Server, tone: 'bg-pastel-mint text-mint-ink ring-mint-mid/50' },
+  assistant: { icon: Bot, tone: 'bg-pastel-rose text-rose-ink ring-rose-mid/50' },
+  logs: { icon: ScrollText, tone: 'bg-pastel-sand text-sand-ink ring-sand-mid/50' },
+  https: { icon: Lock, tone: 'bg-pastel-sage text-sage-ink ring-sage-mid/50' },
+}
 
 /**
  * Plain-language privacy notice for the prototype. Wording that depends on the configuration
@@ -52,18 +75,35 @@ export function PrivacyPage() {
   return (
     <div className="mx-auto max-w-3xl space-y-6 p-4 sm:p-6 lg:p-8">
       <PageHeader title={t('privacy.title')} description={t('privacy.description')} />
-      <Panel>
+      <Panel className="overflow-hidden">
+        <div aria-hidden className="strip-hues h-1.5" />
         <div className="divide-y divide-line-soft">
           {sections
             .filter(({ body }) => body)
-            .map(({ key, body }) => (
-              <section key={key} className="px-5 py-4" aria-labelledby={`privacy-${key}`}>
-                <h2 id={`privacy-${key}`} className="text-lg font-bold text-ink">
-                  {t(`privacy.${key}.title`)}
-                </h2>
-                <p className="mt-1.5 text-sm leading-relaxed text-body">{body}</p>
-              </section>
-            ))}
+            .map(({ key, body }) => {
+              const style = SECTION_STYLE[key]
+              const Icon = style?.icon ?? Info
+              return (
+                <section
+                  key={key}
+                  className="flex items-start gap-3.5 px-5 py-4"
+                  aria-labelledby={`privacy-${key}`}
+                >
+                  <span
+                    className={`mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-[14px] ring-1 ${style?.tone ?? 'bg-cream text-bronze ring-line'}`}
+                    aria-hidden
+                  >
+                    <Icon className="size-5" />
+                  </span>
+                  <div className="min-w-0">
+                    <h2 id={`privacy-${key}`} className="text-lg font-bold text-ink">
+                      {t(`privacy.${key}.title`)}
+                    </h2>
+                    <p className="mt-1.5 text-sm leading-relaxed text-body">{body}</p>
+                  </div>
+                </section>
+              )
+            })}
         </div>
       </Panel>
       <p className="text-sm text-body">{t('privacy.contact')}</p>

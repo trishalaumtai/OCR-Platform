@@ -22,6 +22,41 @@ const GOAL_ICONS: Record<ExtractionGoal, LucideIcon> = {
   accessible: Accessibility,
 }
 
+/** Each goal card owns a pastel, so the choice reads as four (or six) distinct options. */
+const GOAL_TONES: Record<ExtractionGoal, { selected: string; icon: string; iconSelected: string }> =
+  {
+    editable_copy: {
+      selected: 'border-peach-mid/80 bg-pastel-peach/55 shadow-soft-sm',
+      icon: 'bg-pastel-peach text-peach-ink',
+      iconSelected: 'bg-pastel-apricot text-apricot-ink ring-1 ring-peach-mid/60',
+    },
+    text_only: {
+      selected: 'border-sky-mid/80 bg-pastel-sky/60 shadow-soft-sm',
+      icon: 'bg-pastel-sky text-sky-ink',
+      iconSelected: 'bg-pastel-sky text-sky-ink ring-1 ring-sky-mid/60',
+    },
+    searchable_pdf: {
+      selected: 'border-mint-mid/80 bg-pastel-mint/60 shadow-soft-sm',
+      icon: 'bg-pastel-mint text-mint-ink',
+      iconSelected: 'bg-pastel-mint text-mint-ink ring-1 ring-mint-mid/60',
+    },
+    tables: {
+      selected: 'border-sage-mid/80 bg-pastel-sage/65 shadow-soft-sm',
+      icon: 'bg-pastel-sage text-sage-ink',
+      iconSelected: 'bg-pastel-sage text-sage-ink ring-1 ring-sage-mid/60',
+    },
+    key_information: {
+      selected: 'border-butter-mid/90 bg-pastel-butter/65 shadow-soft-sm',
+      icon: 'bg-pastel-butter text-butter-ink',
+      iconSelected: 'bg-pastel-butter text-butter-ink ring-1 ring-butter-mid/70',
+    },
+    accessible: {
+      selected: 'border-lilac-mid/80 bg-pastel-lilac/60 shadow-soft-sm',
+      icon: 'bg-pastel-lilac text-lilac-ink',
+      iconSelected: 'bg-pastel-periwinkle text-periwinkle-ink ring-1 ring-lilac-mid/60',
+    },
+  }
+
 interface GoalPickerProps {
   goals: GoalInfo[]
   value: ExtractionGoal
@@ -65,6 +100,7 @@ export function GoalPicker({
           const selected = available && goal.id === value
           const descriptionId = `goal-${goal.id}-description`
           const formats = suggestedFormats(t, goal.export_formats ?? [])
+          const tone = GOAL_TONES[goal.id] ?? GOAL_TONES.editable_copy
           return (
             <label
               key={goal.id}
@@ -73,8 +109,8 @@ export function GoalPicker({
                 !available
                   ? 'cursor-not-allowed border-dashed border-line bg-cream/60'
                   : selected
-                    ? 'cursor-pointer border-bronze/50 bg-pastel-sand/50 shadow-soft-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-gold/40'
-                    : 'cursor-pointer border-line-soft bg-surface hover:border-pastel-sand hover:bg-cream/60 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-gold/40'
+                    ? `cursor-pointer ${tone.selected} has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-bronze/40`
+                    : 'cursor-pointer border-line-soft bg-surface hover:border-peach-mid/60 hover:bg-cream/60 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-bronze/40'
               }`}
             >
               <input
@@ -93,8 +129,8 @@ export function GoalPicker({
                   !available
                     ? 'bg-line-soft text-muted'
                     : selected
-                      ? 'accent-wash text-bronze shadow-soft-sm ring-1 ring-gold/30'
-                      : 'bg-pastel-peach text-bronze'
+                      ? `${tone.iconSelected} shadow-soft-sm`
+                      : tone.icon
                 }`}
               >
                 <Icon className="size-5" aria-hidden />
@@ -135,7 +171,7 @@ export function GoalPicker({
         fieldRequest &&
         onFieldRequestChange &&
         goals.some((goal) => goal.id === 'key_information' && goalAvailable(goal)) && (
-          <div className="mt-4 rounded-panel border border-line bg-cream/70 p-4">
+          <div className="mt-4 rounded-panel border border-butter-mid/60 bg-pastel-butter/30 p-4">
             <p className="mb-3 text-sm font-bold text-ink">{t('keyInfo.uploadTitle')}</p>
             <FieldRequestEditor
               value={fieldRequest}

@@ -235,7 +235,7 @@ function ExtractAgain({
 
   return (
     <details className="group rounded-panel border border-line bg-surface shadow-soft-sm">
-      <summary className="cursor-pointer rounded-panel px-4 py-3 text-sm font-bold text-ink select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold">
+      <summary className="cursor-pointer rounded-panel px-4 py-3 text-sm font-bold text-ink select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bronze">
         {t('keyInfo.changeRequest')}
       </summary>
       <div className="space-y-3 border-t border-line-soft p-4">
@@ -262,17 +262,17 @@ function ExtractAgain({
 }
 
 const SOURCE_STYLE: Record<FieldSource, string> = {
-  document: 'bg-pastel-sand text-sand-ink',
-  user: 'bg-pastel-sky text-sky-ink',
-  ai: 'bg-pastel-lilac text-lilac-ink',
-  ai_inferred: 'bg-pastel-butter text-butter-ink',
+  document: 'bg-pastel-sand text-sand-ink ring-sand-mid/60',
+  user: 'bg-pastel-sky text-sky-ink ring-sky-mid/60',
+  ai: 'bg-pastel-lilac text-lilac-ink ring-lilac-mid/60',
+  ai_inferred: 'bg-pastel-butter text-butter-ink ring-butter-mid/70',
 }
 
 function SourceBadge({ source }: { source: FieldSource }) {
   const { t } = useTranslation()
   return (
     <span
-      className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-bold ${SOURCE_STYLE[source] ?? SOURCE_STYLE.document}`}
+      className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-bold ring-1 ${SOURCE_STYLE[source] ?? SOURCE_STYLE.document}`}
     >
       {t(sourceKey(source))}
     </span>
@@ -467,7 +467,7 @@ function ValueEditor({
             maxLength={MAX_VALUE_CHARS}
             autoFocus={i === 0}
             onChange={(e) => setTexts((list) => list.map((v, j) => (j === i ? e.target.value : v)))}
-            className="block min-w-0 flex-1 rounded-input border border-line bg-paper px-3 py-2 text-sm text-ink outline-none focus:border-gold focus:bg-surface focus:ring-2 focus:ring-gold/25"
+            className="block min-w-0 flex-1 rounded-input border border-line bg-paper px-3 py-2 text-sm text-ink outline-none focus:border-bronze focus:bg-surface focus:ring-2 focus:ring-bronze/20"
           />
           {field.multiple && texts.length > 1 && (
             <button
@@ -575,7 +575,7 @@ function LineItemsEditor({
                           list.map((r, j) => (j === i ? { ...r, [column]: e.target.value } : r)),
                         )
                       }
-                      className="block w-full min-w-20 rounded-[12px] border border-line bg-paper px-2 py-1.5 text-sm text-ink outline-none focus:border-gold focus:bg-surface focus:ring-2 focus:ring-gold/25"
+                      className="block w-full min-w-20 rounded-[12px] border border-line bg-paper px-2 py-1.5 text-sm text-ink outline-none focus:border-bronze focus:bg-surface focus:ring-2 focus:ring-bronze/20"
                     />
                   </td>
                 ))}

@@ -13,6 +13,14 @@ const DOTS: Record<PageStatus, string> = {
   missing: 'border border-muted bg-surface',
 }
 
+/** Each page chip carries its status as a pale pastel, not just a dot. */
+const CHIP_WASH: Record<PageStatus, string> = {
+  ok: 'bg-pastel-sage/45 text-sage-ink ring-1 ring-sage-mid/40 hover:bg-pastel-sage/75',
+  review: 'bg-pastel-butter/55 text-butter-ink ring-1 ring-butter-mid/50 hover:bg-pastel-butter/80',
+  empty: 'bg-cream/80 text-body ring-1 ring-line hover:bg-cream',
+  missing: 'border border-dashed border-line text-muted hover:bg-cream',
+}
+
 /** Above this many pages the chips are replaced by a compact "Page x of N" with arrows only. */
 const MAX_CHIPS = 12
 
@@ -37,12 +45,12 @@ export function PageNavigator({
   const { t } = useTranslation()
   if (pageCount <= 1) return null
   const arrow =
-    'inline-flex size-8 items-center justify-center rounded-full text-body transition hover:bg-pastel-sand hover:text-ink disabled:pointer-events-none disabled:opacity-40'
+    'inline-flex size-8 items-center justify-center rounded-full text-body transition hover:bg-pastel-sky hover:text-sky-ink disabled:pointer-events-none disabled:opacity-40'
 
   return (
     <nav
       aria-label={t('review.navigator.label')}
-      className="flex items-center gap-1 rounded-full border border-line bg-surface p-1 shadow-soft-sm"
+      className="flex items-center gap-1 rounded-full border border-sky-mid/40 bg-linear-to-r from-cream/70 to-pastel-sky/30 p-1 shadow-soft-sm"
     >
       <button
         type="button"
@@ -70,10 +78,10 @@ export function PageNavigator({
                   title={t('review.navigator.chipTitle', { page: index + 1, status: statusLabel })}
                   className={`relative inline-flex h-8 min-w-8 items-center justify-center gap-1 rounded-full px-2.5 text-sm font-semibold tabular-nums transition ${
                     current
-                      ? 'bg-pastel-sand font-bold text-sand-ink shadow-soft-sm'
+                      ? 'bg-pastel-sky font-bold text-sky-ink shadow-soft-sm ring-1 ring-sky-mid/60'
                       : needsAttention.has(index)
-                        ? 'text-butter-ink ring-1 ring-butter-ink/40 hover:bg-pastel-butter'
-                        : 'text-body hover:bg-cream hover:text-ink'
+                        ? 'bg-pastel-butter/40 text-butter-ink ring-1 ring-butter-ink/30 hover:bg-pastel-butter'
+                        : CHIP_WASH[status]
                   }`}
                 >
                   {index + 1}

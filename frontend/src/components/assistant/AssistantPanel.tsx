@@ -29,6 +29,13 @@ interface ChatMessage {
   documentTruncated?: boolean
 }
 
+/** One pastel per starter suggestion, so the intro area is colourful, not a row of grey pills. */
+const EXAMPLE_TONES = [
+  'border-peach-mid/60 bg-pastel-peach/60 text-peach-ink hover:bg-pastel-peach',
+  'border-sky-mid/60 bg-pastel-sky/60 text-sky-ink hover:bg-pastel-sky',
+  'border-lilac-mid/60 bg-pastel-lilac/60 text-lilac-ink hover:bg-pastel-lilac',
+]
+
 /** Turns sent back as context; the backend trims further to LLM_MAX_HISTORY_MESSAGES. */
 const MAX_HISTORY = 12
 const FALLBACK_MAX_MESSAGE = 2000
@@ -200,7 +207,7 @@ export function AssistantPanel() {
           aria-expanded={false}
           aria-controls="assistant-panel"
           aria-label={t('assistant.open')}
-          className="from-gold to-bronze text-on-accent fixed right-4 bottom-4 z-30 inline-flex items-center gap-2 rounded-full bg-linear-to-r px-4 py-3 text-sm font-bold shadow-soft transition hover:-translate-y-px hover:shadow-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold"
+          className="fixed right-4 bottom-4 z-30 inline-flex items-center gap-2 rounded-full bg-linear-to-r from-gold-light to-bronze-light px-4 py-3 text-sm font-bold text-ink shadow-soft ring-1 ring-white/50 transition hover:-translate-y-px hover:shadow-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bronze"
         >
           <Bot className="size-5" aria-hidden />
           <span className="hidden sm:inline">{t('assistant.title')}</span>
@@ -221,8 +228,8 @@ export function AssistantPanel() {
           className="fixed inset-0 z-40 flex flex-col border-line bg-paper shadow-soft outline-none sm:top-16 sm:right-0 sm:bottom-0 sm:left-auto sm:w-[400px] sm:border-t sm:border-l"
         >
           {/* Header */}
-          <header className="flex items-start gap-3 border-b border-line px-4 py-3">
-            <span className="accent-wash flex size-10 shrink-0 items-center justify-center rounded-[14px] text-bronze ring-1 ring-gold/25">
+          <header className="flex items-start gap-3 border-b border-peach-mid/30 bg-linear-to-r from-pastel-peach/25 via-surface to-pastel-lilac/15 px-4 py-3">
+            <span className="hero-wash flex size-10 shrink-0 items-center justify-center rounded-[14px] text-bronze ring-1 ring-white/80">
               <Bot className="size-5" aria-hidden />
             </span>
             <div className="min-w-0 flex-1">
@@ -235,7 +242,7 @@ export function AssistantPanel() {
               disabled={messages.length === 0 && !sending}
               aria-label={t('assistant.clear')}
               title={t('assistant.clear')}
-              className="rounded-full p-2 text-muted hover:bg-pastel-sand hover:text-ink focus-visible:outline-2 focus-visible:outline-gold disabled:opacity-40"
+              className="rounded-full p-2 text-muted hover:bg-pastel-rose hover:text-rose-ink focus-visible:outline-2 focus-visible:outline-bronze disabled:opacity-40"
             >
               <Trash2 className="size-4" />
             </button>
@@ -246,7 +253,7 @@ export function AssistantPanel() {
               aria-controls="assistant-panel"
               aria-label={t('assistant.close')}
               title={t('assistant.close')}
-              className="rounded-full p-2 text-muted hover:bg-pastel-sand hover:text-ink focus-visible:outline-2 focus-visible:outline-gold"
+              className="rounded-full p-2 text-muted hover:bg-pastel-sky hover:text-sky-ink focus-visible:outline-2 focus-visible:outline-bronze"
             >
               <X className="size-4" />
             </button>
@@ -258,13 +265,13 @@ export function AssistantPanel() {
             role="log"
             aria-label={t('assistant.messagesLabel')}
             aria-live="polite"
-            className="flex-1 space-y-3 overflow-y-auto bg-cream/50 px-4 py-4"
+            className="flex-1 space-y-3 overflow-y-auto bg-linear-to-b from-cream/60 via-cream/40 to-pastel-sky/20 px-4 py-4"
           >
             {messages.length === 0 && !sending && (
               <div className="space-y-3 text-sm text-body">
                 <p>{t('assistant.intro')}</p>
                 <div className="flex flex-wrap gap-2">
-                  {(['one', 'two', 'three'] as const).map((key) => (
+                  {(['one', 'two', 'three'] as const).map((key, index) => (
                     <button
                       key={key}
                       type="button"
@@ -273,7 +280,7 @@ export function AssistantPanel() {
                         setDraft(t(`assistant.examples.${key}`))
                         inputRef.current?.focus()
                       }}
-                      className="rounded-full border border-line bg-surface px-3 py-1.5 text-xs font-bold text-bronze shadow-soft-sm hover:bg-pastel-sand hover:text-sand-ink disabled:opacity-50"
+                      className={`rounded-full border px-3 py-1.5 text-xs font-bold shadow-soft-sm disabled:opacity-50 ${EXAMPLE_TONES[index]}`}
                     >
                       {t(`assistant.examples.${key}`)}
                     </button>
@@ -361,12 +368,12 @@ export function AssistantPanel() {
                   }
                 }}
                 aria-invalid={tooLong}
-                className="block max-h-40 min-h-11 flex-1 resize-y rounded-input border border-line bg-surface px-3.5 py-2.5 text-sm text-ink outline-none placeholder:text-muted focus:border-gold focus:ring-2 focus:ring-gold/25 disabled:bg-cream disabled:text-muted"
+                className="block max-h-40 min-h-11 flex-1 resize-y rounded-input border border-line bg-surface px-3.5 py-2.5 text-sm text-ink outline-none placeholder:text-muted focus:border-bronze focus:ring-2 focus:ring-bronze/20 disabled:bg-cream disabled:text-muted"
               />
               <button
                 type="submit"
                 disabled={!ready || sending || !draft.trim() || tooLong}
-                className="from-gold to-bronze text-on-accent inline-flex h-11 items-center gap-1.5 rounded-full bg-linear-to-r px-4 text-sm font-bold shadow-soft-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold disabled:from-line disabled:to-line disabled:text-muted disabled:shadow-none"
+                className="inline-flex h-11 items-center gap-1.5 rounded-full bg-linear-to-r from-gold-light to-bronze-light px-4 text-sm font-bold text-ink shadow-soft-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bronze disabled:from-line disabled:to-line disabled:text-muted disabled:shadow-none"
               >
                 <SendHorizontal className="size-4" aria-hidden />
                 <span>{t('assistant.send')}</span>
@@ -432,7 +439,7 @@ function MessageBubble({ message }: { message: ChatMessage }) {
     return (
       <div
         role="alert"
-        className="flex gap-2 rounded-panel border border-[#eed3ce] bg-pastel-rose px-3.5 py-2.5 text-sm text-rose-ink"
+        className="flex gap-2 rounded-panel border border-rose-mid/60 bg-pastel-rose px-3.5 py-2.5 text-sm text-rose-ink"
       >
         <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
         <p className="break-words whitespace-pre-wrap">
@@ -450,15 +457,15 @@ function MessageBubble({ message }: { message: ChatMessage }) {
       <div
         className={`max-w-[85%] rounded-panel px-3.5 py-2.5 text-sm ${
           mine
-            ? 'bg-pastel-sand text-ink'
-            : 'border border-line bg-surface text-body'
+            ? 'bg-pastel-sky text-sky-ink ring-1 ring-sky-mid/40'
+            : 'border border-lilac-mid/40 bg-surface text-body'
         }`}
       >
         <p className="sr-only">{mine ? t('assistant.you') : t('assistant.assistantName')}:</p>
         <p className="break-words whitespace-pre-wrap">{message.content}</p>
         {!mine && message.documentUsed && (
           <p className="mt-1.5 flex flex-wrap gap-1.5 text-[11px]">
-            <span className="inline-flex items-center gap-1 rounded-full bg-cream px-2 py-0.5 text-body">
+            <span className="inline-flex items-center gap-1 rounded-full bg-pastel-sage px-2 py-0.5 text-sage-ink ring-1 ring-sage-mid/40">
               <FileText className="size-3" aria-hidden /> {t('assistant.documentUsed')}
             </span>
           </p>

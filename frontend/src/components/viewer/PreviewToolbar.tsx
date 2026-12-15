@@ -11,12 +11,12 @@ interface PreviewToolbarProps {
 }
 
 const buttonClass =
-  'inline-flex size-8 items-center justify-center rounded-full text-body transition hover:bg-pastel-sand hover:text-ink disabled:pointer-events-none disabled:opacity-40'
+  'inline-flex size-8 items-center justify-center rounded-full text-body transition hover:bg-pastel-sky hover:text-sky-ink disabled:pointer-events-none disabled:opacity-40'
 
 export function PreviewToolbar({ zoom, onZoomChange, pages, disabled }: PreviewToolbarProps) {
   const { t } = useTranslation()
   return (
-    <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-2 border-b border-line bg-surface px-2.5 py-1 text-sm">
+    <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-2 border-b border-sky-mid/30 bg-linear-to-r from-cream/60 via-surface to-pastel-sky/30 px-2.5 py-1 text-sm">
       <div className="flex items-center gap-1">
         {pages && (
           <>

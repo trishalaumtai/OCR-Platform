@@ -45,7 +45,7 @@ export function PdfPasswordField({
   return (
     <form
       onSubmit={submit}
-      className="space-y-2 rounded-panel border border-[#ecdfb6] bg-pastel-butter/70 p-3.5 text-left"
+      className="space-y-2 rounded-panel border border-butter-mid/70 bg-pastel-butter/70 p-3.5 text-left"
       data-testid="pdf-password"
     >
       <label
@@ -70,7 +70,7 @@ export function PdfPasswordField({
               .join(' ') || undefined
           }
           onChange={(e) => setValue(e.target.value)}
-          className="rounded-input block min-w-0 flex-1 basis-40 border border-line bg-surface px-3.5 py-2 text-sm text-ink outline-none placeholder:text-muted focus:border-gold focus:ring-2 focus:ring-gold/25 disabled:bg-cream disabled:text-muted"
+          className="rounded-input block min-w-0 flex-1 basis-40 border border-line bg-surface px-3.5 py-2 text-sm text-ink outline-none placeholder:text-muted focus:border-bronze focus:ring-2 focus:ring-bronze/20 disabled:bg-cream disabled:text-muted"
         />
         <button
           type="submit"

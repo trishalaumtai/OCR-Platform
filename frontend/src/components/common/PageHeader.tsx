@@ -13,6 +13,11 @@ export function PageHeader({
     // Wraps on narrow screens so the actions move under the title instead of off the screen.
     <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
       <div className="min-w-0">
+        {/* A tiny multi-hue accent so every page opens with colour, not only text. */}
+        <span
+          aria-hidden
+          className="mb-2.5 block h-1.5 w-16 rounded-full bg-linear-to-r from-peach-mid via-rose-mid to-lilac-mid"
+        />
         <h1 className="text-[30px] font-extrabold tracking-[-0.02em] break-words text-ink sm:text-[34px]">
           {title}
         </h1>

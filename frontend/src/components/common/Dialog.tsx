@@ -74,9 +74,10 @@ export function Dialog({ title, onClose, children, footer, initialFocus }: Dialo
           first.focus()
         }
       }}
-      className="rounded-panel m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto border border-line bg-surface p-0 text-ink shadow-soft backdrop:bg-ink/30"
+      className="rounded-panel m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto border border-peach-mid/40 bg-surface p-0 text-ink shadow-soft backdrop:bg-ink/25"
     >
-      <div className="flex items-start gap-3 border-b border-line-soft px-5 py-3.5">
+      <div aria-hidden className="strip-hues h-1.5" />
+      <div className="flex items-start gap-3 border-b border-line-soft bg-linear-to-r from-pastel-sky/25 to-transparent px-5 py-3.5">
         <h2 id={titleId} className="min-w-0 flex-1 text-lg font-bold tracking-tight">
           {title}
         </h2>
@@ -85,7 +86,7 @@ export function Dialog({ title, onClose, children, footer, initialFocus }: Dialo
           onClick={onClose}
           aria-label={t('common.close')}
           title={t('common.close')}
-          className="rounded-full p-1.5 text-body hover:bg-cream hover:text-ink focus-visible:outline-2 focus-visible:outline-gold"
+          className="rounded-full p-1.5 text-body hover:bg-pastel-rose hover:text-rose-ink focus-visible:outline-2 focus-visible:outline-bronze"
         >
           <X className="size-4" />
         </button>

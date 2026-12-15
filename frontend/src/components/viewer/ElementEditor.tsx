@@ -66,7 +66,7 @@ function TextEditor({ element, onSave, onCancel }: ElementEditorProps) {
         autoFocus
         onChange={(e) => setText(e.target.value)}
         onKeyDown={shortcuts(save, onCancel)}
-        className={`block w-full resize-y rounded-input border border-line bg-paper px-3 py-2.5 text-sm text-ink outline-none focus:border-gold focus:bg-surface focus:ring-2 focus:ring-gold/25 ${
+        className={`block w-full resize-y rounded-input border border-line bg-paper px-3 py-2.5 text-sm text-ink outline-none focus:border-bronze focus:bg-surface focus:ring-2 focus:ring-bronze/20 ${
           element.type === 'Formula' || element.type === 'Table' ? 'font-mono text-xs' : ''
         }`}
       />
@@ -112,7 +112,7 @@ function TableEditor({
                       aria-label={t('correction.cell', { row: r + 1, column: c + 1 })}
                       onChange={(e) => setCell(r, c, e.target.value)}
                       onKeyDown={shortcuts(save, onCancel)}
-                      className={`w-full min-w-24 rounded-[10px] bg-transparent px-2 py-1 text-ink outline-none focus:bg-surface focus:ring-2 focus:ring-gold/30 ${
+                      className={`w-full min-w-24 rounded-[10px] bg-transparent px-2 py-1 text-ink outline-none focus:bg-surface focus:ring-2 focus:ring-bronze/25 ${
                         r === 0 ? 'font-semibold' : ''
                       }`}
                     />
@@ -134,7 +134,7 @@ function EditorActions({ onCancel }: { onCancel: () => void }) {
     <div className="flex flex-wrap items-center gap-2">
       <button
         type="submit"
-        className="from-gold to-bronze text-on-accent hover:brightness-[1.04] inline-flex items-center gap-1 rounded-full bg-linear-to-r px-3.5 py-1.5 text-sm font-bold shadow-soft-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold"
+        className="from-gold-light to-bronze-light text-ink hover:brightness-[1.04] inline-flex items-center gap-1 rounded-full bg-linear-to-r px-3.5 py-1.5 text-sm font-bold shadow-soft-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bronze"
       >
         <Check className="size-3.5" aria-hidden /> {t('correction.save')}
       </button>

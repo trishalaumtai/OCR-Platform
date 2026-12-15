@@ -3,7 +3,7 @@ import { useRef, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useFileDrop } from '../../hooks/useFileDrop'
 import { supportedFormatsLabel } from '../../utils/fileValidation'
-import { SECONDARY_BUTTON } from '../common/buttonStyles'
+import { PASTEL_BUTTON } from '../common/buttonStyles'
 
 interface FileDropzoneProps {
   acceptedExtensions: string[]
@@ -30,18 +30,36 @@ export function FileDropzone({
   return (
     <div
       {...handlers}
-      className={`flex flex-col items-center justify-center rounded-card border-2 border-dashed px-6 py-12 text-center transition-colors ${
+      className={`relative flex flex-col items-center justify-center overflow-hidden rounded-card border-2 border-dashed px-6 py-12 text-center transition-colors ${
         isDragging
-          ? 'border-gold bg-pastel-butter'
-          : 'border-pastel-sand bg-cream/50 hover:border-gold/60 hover:bg-cream'
+          ? 'border-apricot-mid bg-pastel-butter'
+          : 'dropzone-wash border-peach-mid/60 hover:border-rose-mid/70'
       }`}
     >
+      {!isDragging && (
+        <>
+          <span
+            aria-hidden
+            className="pointer-events-none absolute -top-16 -right-12 size-48 rounded-full bg-pastel-sky/40"
+          />
+          <span
+            aria-hidden
+            className="pointer-events-none absolute -bottom-20 -left-14 size-44 rounded-full bg-pastel-lilac/35"
+          />
+          <span
+            aria-hidden
+            className="pointer-events-none absolute top-8 left-10 size-2 rounded-full bg-peach-mid/70"
+          />
+        </>
+      )}
       <span
-        className={`flex size-16 items-center justify-center rounded-full transition-colors ${
-          isDragging ? 'bg-pastel-butter' : 'bg-pastel-peach'
+        className={`relative flex size-16 items-center justify-center rounded-full shadow-soft-sm ring-1 ring-white/80 transition-colors ${
+          isDragging
+            ? 'bg-pastel-butter text-butter-ink'
+            : 'bg-linear-to-br from-pastel-peach via-pastel-rose to-pastel-lilac text-peach-ink'
         }`}
       >
-        <CloudUpload className="size-7 text-bronze" aria-hidden />
+        <CloudUpload className="size-7" aria-hidden />
       </span>
       <p className="mt-4 text-base font-bold text-ink">
         {isDragging ? t('upload.dropzone.drop') : t('upload.dropzone.drag')}
@@ -51,7 +69,7 @@ export function FileDropzone({
         type="button"
         disabled={disabled}
         onClick={() => inputRef.current?.click()}
-        className={`${SECONDARY_BUTTON} mt-3 px-5 py-2`}
+        className={`${PASTEL_BUTTON} mt-3 px-5 py-2`}
       >
         {t('upload.dropzone.browse')}
       </button>

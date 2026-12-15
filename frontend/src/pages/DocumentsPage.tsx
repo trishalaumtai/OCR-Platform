@@ -35,6 +35,14 @@ import { formatBytes, formatDateTime } from '../utils/format'
 /** While a document is waiting or processing, the list refreshes this often. */
 const REFRESH_WHILE_PROCESSING_MS = 5000
 
+/** A pastel edge on each row, so the list is visibly colour-coded by status. */
+const DOCUMENT_ROW_TINT: Record<StoredDocument['status'], string> = {
+  queued: 'border-l-sand-mid/70 hover:bg-pastel-sand/20',
+  processing: 'border-l-butter-mid hover:bg-pastel-butter/25',
+  done: 'border-l-sage-mid hover:bg-pastel-sage/20',
+  failed: 'border-l-rose-mid hover:bg-pastel-rose/25',
+}
+
 /**
  * My documents: everything this browser processed that the server still keeps, newest first.
  * Each document is deleted automatically when it expires (24 h after upload by default), or at
@@ -188,6 +196,7 @@ export function DocumentsPage() {
       {batches.length > 0 && (
         <Panel
           title={t('documents.batchesTitle')}
+          tone="lilac"
           actions={
             anyBatchFinished && (
               <button
@@ -213,9 +222,11 @@ export function DocumentsPage() {
             {batches.map((batch) => (
               <li
                 key={batch.batch_id}
-                className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3"
+                className="flex flex-wrap items-center gap-x-4 gap-y-2 border-l-4 border-lilac-mid/60 bg-linear-to-r from-pastel-lilac/20 to-transparent px-5 py-3 transition-colors hover:from-pastel-lilac/45"
               >
-                <Layers className="size-5 shrink-0 text-gold" aria-hidden />
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-pastel-periwinkle text-periwinkle-ink ring-1 ring-periwinkle-mid/50">
+                  <Layers className="size-4" aria-hidden />
+                </span>
                 <div className="min-w-0 flex-1 basis-48">
                   <p className="text-sm font-bold text-ink">
                     {batchPart(batch)
@@ -253,7 +264,8 @@ export function DocumentsPage() {
         </Alert>
       )}
 
-      <Panel>
+      <Panel className="overflow-hidden">
+        <div aria-hidden className="strip-hues h-1.5" />
         {documents === null ? (
           !loadError && (
             <div className="flex justify-center p-12" role="status">
@@ -263,8 +275,8 @@ export function DocumentsPage() {
           )
         ) : documents.length === 0 ? (
           <div className="flex flex-col items-center gap-2 px-6 py-12 text-center">
-            <span className="mb-1 flex size-16 items-center justify-center rounded-full bg-pastel-sand">
-              <FolderOpen className="size-8 text-bronze" aria-hidden />
+            <span className="mb-1 flex size-16 items-center justify-center rounded-full bg-linear-to-br from-pastel-sand via-pastel-peach to-pastel-lilac text-bronze shadow-soft-sm ring-1 ring-white/80">
+              <FolderOpen className="size-8" aria-hidden />
             </span>
             <p className="text-base font-bold text-ink">{t('documents.emptyTitle')}</p>
             <p className="max-w-sm text-sm text-body">{t('documents.emptyBody')}</p>
@@ -272,7 +284,7 @@ export function DocumentsPage() {
         ) : (
           <>
             <div
-              className="flex flex-wrap items-center gap-3 border-b border-line-soft bg-cream/40 px-5 py-3"
+              className="flex flex-wrap items-center gap-3 border-b border-line-soft bg-linear-to-r from-pastel-sky/45 via-pastel-lilac/25 to-transparent px-5 py-3"
               data-testid="selection-bar"
             >
               <button
@@ -310,14 +322,16 @@ export function DocumentsPage() {
               {documents.map((document) => (
                 <li
                   key={document.job_id}
-                  className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5"
+                  className={`flex flex-wrap items-center gap-x-4 gap-y-2 border-l-4 px-5 py-3.5 transition-colors ${DOCUMENT_ROW_TINT[document.status]}`}
                 >
                   <SelectBox
                     document={document}
                     checked={selected.has(document.job_id)}
                     onChange={(on) => toggle(document.job_id, on)}
                   />
-                  <FileText className="size-5 shrink-0 text-gold" aria-hidden />
+                  <span className="flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-pastel-sky text-sky-ink ring-1 ring-sky-mid/50">
+                    <FileText className="size-4" aria-hidden />
+                  </span>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-bold text-ink">{document.filename}</p>
                     <p className="text-xs text-body">
@@ -353,7 +367,7 @@ export function DocumentsPage() {
                       onClick={() => void handleDelete(document)}
                       disabled={deleting === document.job_id}
                       aria-label={t('documents.deleteNamed', { name: document.filename })}
-                      className={`${SECONDARY_BUTTON} hover:border-[#eed3ce] hover:bg-pastel-rose hover:text-rose-ink`}
+                      className={`${SECONDARY_BUTTON} hover:border-rose-mid/60 hover:bg-pastel-rose hover:text-rose-ink`}
                     >
                       <Trash2 className="size-4" aria-hidden /> {t('documents.delete')}
                     </button>
@@ -371,13 +385,13 @@ export function DocumentsPage() {
 function StatusBadge({ document }: { document: StoredDocument }) {
   const { t } = useTranslation()
   const style = {
-    queued: 'bg-pastel-sand text-sand-ink',
-    processing: 'bg-pastel-butter text-butter-ink',
-    done: 'bg-pastel-sage text-sage-ink',
-    failed: 'bg-pastel-rose text-rose-ink',
+    queued: 'bg-pastel-sand text-sand-ink ring-sand-mid/60',
+    processing: 'bg-pastel-butter text-butter-ink ring-butter-mid/70',
+    done: 'bg-pastel-sage text-sage-ink ring-sage-mid/60',
+    failed: 'bg-pastel-rose text-rose-ink ring-rose-mid/60',
   }[document.status]
   return (
-    <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${style}`}>
+    <span className={`rounded-full px-2.5 py-1 text-xs font-bold ring-1 ${style}`}>
       {t(`documents.status.${document.status}`)}
     </span>
   )

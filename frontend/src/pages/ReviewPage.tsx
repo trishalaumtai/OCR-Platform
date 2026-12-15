@@ -40,6 +40,14 @@ import { resultViews, viewOrDefault } from '../utils/fields'
 import { formatDateTime } from '../utils/format'
 import { pageAt, pagesNeedingAttention, sortWarnings, totalPages } from '../utils/resultPages'
 
+/** Each result view has its own pastel when active, so the workspace is easy to navigate. */
+const TAB_TONES: Record<ResultView, string> = {
+  document: 'bg-pastel-peach text-peach-ink ring-1 ring-peach-mid/60 shadow-soft-sm',
+  text: 'bg-pastel-sky text-sky-ink ring-1 ring-sky-mid/60 shadow-soft-sm',
+  tables: 'bg-pastel-sage text-sage-ink ring-1 ring-sage-mid/60 shadow-soft-sm',
+  fields: 'bg-pastel-lilac text-lilac-ink ring-1 ring-lilac-mid/60 shadow-soft-sm',
+}
+
 /**
  * The review workspace: the original document on the left, the OCR result on the right
  * (stacked on small screens).
@@ -72,8 +80,8 @@ export function ReviewPage() {
       return (
         <EmptyState
           icon={
-            <span className="flex size-16 items-center justify-center rounded-full bg-pastel-sand">
-              <LoaderCircle className="size-9 animate-spin text-bronze" aria-hidden />
+            <span className="flex size-16 items-center justify-center rounded-full bg-linear-to-br from-pastel-butter via-pastel-peach to-pastel-rose text-bronze ring-1 ring-white/80">
+              <LoaderCircle className="size-9 animate-spin" aria-hidden />
             </span>
           }
           title={t('review.processingTitle')}
@@ -87,8 +95,8 @@ export function ReviewPage() {
       return (
         <EmptyState
           icon={
-            <span className="flex size-16 items-center justify-center rounded-full bg-pastel-rose">
-              <FileSearch className="size-9 text-rose-ink" aria-hidden />
+            <span className="flex size-16 items-center justify-center rounded-full bg-linear-to-br from-pastel-rose via-pastel-lilac to-pastel-sky text-rose-ink ring-1 ring-white/80">
+              <FileSearch className="size-9" aria-hidden />
             </span>
           }
           title={t('review.failed')}
@@ -101,8 +109,8 @@ export function ReviewPage() {
     return (
       <EmptyState
         icon={
-          <span className="flex size-16 items-center justify-center rounded-full bg-pastel-sand">
-            <FileSearch className="size-9 text-bronze" aria-hidden />
+          <span className="flex size-16 items-center justify-center rounded-full bg-linear-to-br from-pastel-sky via-pastel-lilac to-pastel-peach text-bronze ring-1 ring-white/80">
+            <FileSearch className="size-9" aria-hidden />
           </span>
         }
         title={t('review.noDocTitle')}
@@ -140,8 +148,8 @@ function StoredDocumentLoader({ jobId }: { jobId: string }) {
     return (
       <EmptyState
         icon={
-          <span className="flex size-16 items-center justify-center rounded-full bg-pastel-sand">
-            <FileSearch className="size-9 text-bronze" aria-hidden />
+          <span className="flex size-16 items-center justify-center rounded-full bg-linear-to-br from-pastel-sand via-pastel-peach to-pastel-rose text-bronze ring-1 ring-white/80">
+            <FileSearch className="size-9" aria-hidden />
           </span>
         }
         title={gone ? t('review.goneTitle') : t('review.loadFailed')}
@@ -273,7 +281,7 @@ function ReviewResult() {
               type="button"
               onClick={handleDelete}
               disabled={deleting}
-              className={`${SECONDARY_BUTTON} hover:border-[#eed3ce] hover:bg-pastel-rose hover:text-rose-ink`}
+              className={`${SECONDARY_BUTTON} hover:border-rose-mid/60 hover:bg-pastel-rose hover:text-rose-ink`}
             >
               <Trash2 className="size-4" aria-hidden /> {t('documents.delete')}
             </button>
@@ -309,9 +317,9 @@ function ReviewResult() {
         <div
           role="status"
           // Text and button side by side from sm up (the text wraps, the button never does).
-          className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-panel border border-line bg-pastel-sand/50 px-4 py-2.5 text-sm text-sand-ink sm:flex-nowrap"
+          className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-panel border border-butter-mid/60 bg-linear-to-r from-pastel-butter/70 via-pastel-peach/40 to-pastel-rose/25 px-4 py-2.5 text-sm text-sand-ink sm:flex-nowrap"
         >
-          <PencilLine className="size-4 shrink-0" aria-hidden />
+          <PencilLine className="size-4 shrink-0 text-butter-ink" aria-hidden />
           <span className="min-w-0 flex-1">
             <Trans
               i18nKey="review.corrections"
@@ -338,8 +346,8 @@ function ReviewResult() {
       {result.pages.length === 0 ? (
         <Panel>
           <div className="flex flex-col items-center gap-2 px-6 py-12 text-center">
-            <span className="mb-1 flex size-14 items-center justify-center rounded-full bg-pastel-sand">
-              <FileSearch className="size-7 text-bronze" aria-hidden />
+            <span className="mb-1 flex size-14 items-center justify-center rounded-full bg-linear-to-br from-pastel-sky via-pastel-lilac to-pastel-rose text-bronze ring-1 ring-white/80">
+              <FileSearch className="size-7" aria-hidden />
             </span>
             <p className="text-base font-bold text-ink">{t('review.noPagesTitle')}</p>
             <p className="max-w-sm text-sm text-body">{t('review.noPagesBody')}</p>
@@ -351,13 +359,14 @@ function ReviewResult() {
           <Panel
             id="review-original"
             title={t('review.original')}
+            tone="sky"
             className="flex flex-col overflow-hidden lg:sticky lg:top-4"
             actions={
               <button
                 type="button"
                 onClick={() => setShowBoxes((v) => !v)}
                 aria-pressed={showBoxes}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold whitespace-nowrap text-body transition hover:bg-pastel-sand hover:text-ink"
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold whitespace-nowrap text-body transition hover:bg-pastel-sky hover:text-sky-ink"
               >
                 {showBoxes ? (
                   <EyeOff className="size-3.5" aria-hidden />
@@ -388,7 +397,7 @@ function ReviewResult() {
               }
             />
             {showBoxes && (
-              <div className="space-y-1 border-t border-line-soft bg-cream/40 px-4 py-2.5">
+              <div className="space-y-1 border-t border-line-soft bg-linear-to-r from-cream/60 via-pastel-sky/25 to-pastel-lilac/25 px-4 py-2.5">
                 <ul
                   className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-body"
                   aria-label={t('review.regionColours')}
@@ -410,7 +419,7 @@ function ReviewResult() {
               <div
                 role="tablist"
                 aria-label={t('review.views.label')}
-                className="flex max-w-full gap-1 overflow-x-auto rounded-full border border-line bg-surface p-1 shadow-soft-sm"
+                className="flex max-w-full gap-1 overflow-x-auto rounded-full border border-sand-mid/40 bg-cream/60 p-1 shadow-soft-sm"
               >
                 {views.map((id, index) => (
                   <button
@@ -442,8 +451,8 @@ function ReviewResult() {
                     }}
                     className={`rounded-full px-3.5 py-1.5 text-sm font-bold whitespace-nowrap transition sm:px-4 ${
                       activeView === id
-                        ? 'bg-pastel-sand text-sand-ink shadow-soft-sm'
-                        : 'text-body hover:bg-cream hover:text-ink'
+                        ? TAB_TONES[id]
+                        : 'text-body hover:bg-surface hover:text-ink'
                     }`}
                   >
                     {t(`review.views.${id}`)}
@@ -464,7 +473,7 @@ function ReviewResult() {
             </div>
 
             {detailsOn && (
-              <Panel title={t('review.technicalDetails')}>
+              <Panel title={t('review.technicalDetails')} tone="lilac">
                 <ResultSummary response={response} />
                 <p className="px-5 pt-3 text-xs text-body">{t('review.rawNote')}</p>
                 <RawJsonPanel

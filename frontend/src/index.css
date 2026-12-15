@@ -14,33 +14,68 @@
   --color-surface: #ffffff;
   --color-cream: #faf3e7;
 
-  /* Pastels (semantic surfaces, chips, icon tiles, empty states, hero panels) */
-  --color-pastel-sand: #f4e3c3;
-  --color-pastel-peach: #f9e0d2;
-  --color-pastel-rose: #f7e4e4;
-  --color-pastel-sage: #e2eedd;
-  --color-pastel-sky: #e3ecf6;
-  --color-pastel-lilac: #e8e3f3;
-  --color-pastel-butter: #fbf2d5;
-
-  /* Readable label inks on each pastel (kept distinguishable, not neon) */
+  /*
+   * Pastels: a graded system. Every hue has three steps —
+   *   pastel-<hue>  soft surface (chips, tiles, washes)
+   *   <hue>-mid     border/accent (visible but still pastel)
+   *   <hue>-ink     text and icons on the soft surface (AA: 5.3–6.6:1)
+   * Seven original hues plus mint, apricot and periwinkle for more range.
+   */
+  --color-pastel-sand: #f5e4c4;
+  --color-sand-mid: #e6c489;
   --color-sand-ink: #6b5636;
-  --color-peach-ink: #7c4f3b;
-  --color-rose-ink: #7a4a44;
-  --color-sage-ink: #4c6340;
-  --color-sky-ink: #3f5a72;
-  --color-lilac-ink: #574a72;
-  --color-butter-ink: #7a6326;
+
+  --color-pastel-peach: #fbe0ce;
+  --color-peach-mid: #f2b896;
+  --color-peach-ink: #794a35;
+
+  --color-pastel-rose: #f9dcdc;
+  --color-rose-mid: #eeaeae;
+  --color-rose-ink: #7a4444;
+
+  --color-pastel-sage: #deedd7;
+  --color-sage-mid: #a8cd9f;
+  --color-sage-ink: #44603a;
+
+  --color-pastel-sky: #dcebf8;
+  --color-sky-mid: #9fc4e5;
+  --color-sky-ink: #385a77;
+
+  --color-pastel-lilac: #e6dff5;
+  --color-lilac-mid: #b9a8e0;
+  --color-lilac-ink: #544573;
+
+  --color-pastel-butter: #fbf0c9;
+  --color-butter-mid: #e8cf82;
+  --color-butter-ink: #755f1f;
+
+  --color-pastel-mint: #d8f0e5;
+  --color-mint-mid: #9bd6bf;
+  --color-mint-ink: #38634f;
+
+  --color-pastel-apricot: #fde5cd;
+  --color-apricot-mid: #f6c092;
+  --color-apricot-ink: #7a4d2c;
+
+  --color-pastel-periwinkle: #e3e6fa;
+  --color-periwinkle-mid: #b0b8ea;
+  --color-periwinkle-ink: #454e80;
 
   /* Text */
   --color-ink: #2e2a25;
   --color-body: #5f594f;
   --color-muted: #948c80;
 
-  /* Accent */
-  --color-bronze: #a97a3c;
+  /*
+   * Accent. Bronze is the readable text/icon accent (>= 5:1 on paper, cream and white).
+   * gold-light → bronze-light is the primary button gradient, dark ink on it stays AA (>= 5:1).
+   * Plain gold is decorative only (rings, small icons, hairlines).
+   */
+  --color-bronze: #8a5f2b;
   --color-gold: #c89a52;
-  --color-on-accent: #fff8ea;
+  --color-gold-light: #e8b96d;
+  --color-bronze-light: #c08a45;
+  --color-on-accent: #2e2a25;
 
   /* Warm hairlines */
   --color-line: #efe4d2;
@@ -61,9 +96,47 @@
   @apply rounded-card border border-line bg-surface shadow-soft;
 }
 
-/* The AKAL accent wash: hero and feature panels instead of any dark background. */
+/* The AKAL accent wash: warm three-hue pastel (butter → peach → rose), never a dark band. */
 @utility accent-wash {
-  background-image: linear-gradient(135deg, #f4e3c3 0%, #f9e0d2 100%);
+  background-image: linear-gradient(135deg, #fcf0c8 0%, #fbe0ce 55%, #f9dcdc 100%);
+}
+
+/* Hero: the liveliest surface in the app — peach → rose → lilac → sky, with soft light. */
+@utility hero-wash {
+  background-color: #fdf4ea;
+  background-image:
+    radial-gradient(65% 90% at 100% 0%, rgb(220 235 248 / 0.9) 0%, transparent 68%),
+    radial-gradient(55% 85% at 88% 105%, rgb(230 223 245 / 0.85) 0%, transparent 70%),
+    radial-gradient(70% 100% at 4% 100%, rgb(249 220 220 / 0.8) 0%, transparent 68%),
+    linear-gradient(
+      115deg,
+      #fde8d2 0%,
+      #fbe0d8 34%,
+      #f4dfe9 64%,
+      #e2ebfa 100%
+    );
+}
+
+/* Sidebar: a quiet vertical pastel sweep so the navigation rail is not flat cream. */
+@utility sidebar-wash {
+  background-image: linear-gradient(
+    180deg,
+    #fdf7e9 0%,
+    #fcf2ef 42%,
+    #f4f1fb 78%,
+    #eef5fa 100%
+  );
+}
+
+/* Empty upload area: cream → peach → sky → lilac, still pale enough for ink text. */
+@utility dropzone-wash {
+  background-image: linear-gradient(
+    155deg,
+    #fdf7ea 0%,
+    #fdf0e5 34%,
+    #eef3fb 72%,
+    #f4effb 100%
+  );
 }
 
 /* Bronze eyebrow: small uppercase labels above headings. */
@@ -79,6 +152,13 @@ body,
 
 body {
   @apply bg-paper font-sans text-body antialiased;
+  /* Four faint pastel lights behind every page: warm at the top-left, cool at the edges. */
+  background-image:
+    radial-gradient(900px 540px at 2% -8%, rgb(249 224 206 / 0.55) 0%, transparent 62%),
+    radial-gradient(900px 640px at 102% 0%, rgb(220 235 248 / 0.6) 0%, transparent 58%),
+    radial-gradient(1000px 720px at 96% 104%, rgb(230 223 245 / 0.45) 0%, transparent 62%),
+    radial-gradient(760px 540px at -4% 108%, rgb(222 237 215 / 0.4) 0%, transparent 62%);
+  background-attachment: fixed;
 }
 
 h1,
@@ -89,10 +169,26 @@ h4 {
   letter-spacing: -0.02em;
 }
 
-/* Gold focus rings everywhere (keyboard-only, as outline is never shown on mouse use). */
+/* Multi-hue pastel strips (card tops, progress bars): visible colour, no intense saturation. */
+@utility strip-hues {
+  background-image: linear-gradient(
+    90deg,
+    #f2b896 0%,
+    #eeaeae 26%,
+    #b9a8e0 52%,
+    #9fc4e5 76%,
+    #9bd6bf 100%
+  );
+}
+
+@utility strip-warm {
+  background-image: linear-gradient(90deg, #e8cf82 0%, #f6c092 42%, #eeaeae 100%);
+}
+
+/* Bronze focus rings everywhere (keyboard-only; >= 5:1 against paper and cream). */
 @layer base {
   :focus-visible {
-    outline-color: var(--color-gold);
+    outline-color: var(--color-bronze);
   }
 }
 

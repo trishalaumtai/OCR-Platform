@@ -17,6 +17,15 @@ import { ConsentDialog } from './ConsentDialog'
 
 /** The tools offered here; "fields" lives in the Key information view. */
 const TOOLS = ['summary', 'translation', 'question', 'find', 'review'] as const
+
+/** One pastel per tool, so the tool picker is a visible colour row rather than uniform pills. */
+const TOOL_TONES = [
+  'border-peach-mid/70 bg-pastel-peach text-peach-ink',
+  'border-sky-mid/70 bg-pastel-sky text-sky-ink',
+  'border-sage-mid/70 bg-pastel-sage text-sage-ink',
+  'border-butter-mid/80 bg-pastel-butter text-butter-ink',
+  'border-lilac-mid/70 bg-pastel-lilac text-lilac-ink',
+]
 type PanelTool = (typeof TOOLS)[number]
 
 const MAX_QUESTION = 1000
@@ -143,12 +152,12 @@ export function AiToolsPanel({
         <fieldset disabled={!ready} className="min-w-0 space-y-3 disabled:opacity-60">
           <legend className="sr-only">{t('aiTools.chooseTool')}</legend>
           <div className="flex flex-wrap gap-1.5">
-            {TOOLS.map((id) => (
+            {TOOLS.map((id, index) => (
               <label
                 key={id}
-                className={`has-[:focus-visible]:ring-gold/40 cursor-pointer rounded-full border px-3.5 py-1.5 text-sm font-bold transition has-[:focus-visible]:ring-2 ${
+                className={`has-[:focus-visible]:ring-bronze/40 cursor-pointer rounded-full border px-3.5 py-1.5 text-sm font-bold transition has-[:focus-visible]:ring-2 ${
                   tool === id
-                    ? 'border-bronze/50 bg-pastel-sand text-sand-ink shadow-soft-sm'
+                    ? `${TOOL_TONES[index]} shadow-soft-sm`
                     : 'border-line bg-surface text-body hover:bg-cream'
                 }`}
               >
@@ -310,7 +319,7 @@ function TaskResult({
 }
 
 const INPUT =
-  'block w-full rounded-input border border-line bg-paper px-3.5 py-2.5 text-sm text-ink outline-none placeholder:text-muted focus:border-gold focus:bg-surface focus:ring-2 focus:ring-gold/25 disabled:bg-cream disabled:text-muted'
+  'block w-full rounded-input border border-line bg-paper px-3.5 py-2.5 text-sm text-ink outline-none placeholder:text-muted focus:border-bronze focus:bg-surface focus:ring-2 focus:ring-bronze/20 disabled:bg-cream disabled:text-muted'
 
 function ToolOptions(props: {
   tool: AiToolName
@@ -353,7 +362,7 @@ function ToolOptions(props: {
             id={`${id}-target`}
             value={props.target}
             onChange={(e) => props.setTarget(e.target.value as 'en' | 'ms')}
-            className="block rounded-full border border-line bg-surface px-3.5 py-2 text-sm font-medium text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold"
+            className="block rounded-full border border-line bg-surface px-3.5 py-2 text-sm font-medium text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bronze"
           >
             <option value="en">{t('aiTools.languages.en')}</option>
             <option value="ms">{t('aiTools.languages.ms')}</option>

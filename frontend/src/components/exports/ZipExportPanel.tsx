@@ -172,7 +172,7 @@ export function ZipExportPanel({
   }
 
   return (
-    <Panel title={t('zipExport.title')}>
+    <Panel title={t('zipExport.title')} tone="mint">
       <div className="space-y-3 p-5" data-testid="zip-export">
         <p className="text-sm text-body">{t('zipExport.description')}</p>
         <div className="flex flex-wrap items-end gap-2">
@@ -197,7 +197,7 @@ export function ZipExportPanel({
               id={formatId}
               value={format}
               onChange={(event) => setFormat(event.target.value as BatchExportFormat)}
-              className="rounded-full border border-line bg-paper px-3.5 py-2 text-sm font-medium text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold"
+              className="rounded-full border border-sand-mid/60 bg-paper px-3.5 py-2 text-sm font-medium text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bronze"
             >
               {BATCH_EXPORT_FORMATS.map((f) => (
                 <option key={f} value={f}>
@@ -276,10 +276,10 @@ export function ZipExportPanel({
 }
 
 const STATUS_STYLE: Record<ExportJob['status'], string> = {
-  queued: 'bg-pastel-sand text-sand-ink',
-  running: 'bg-pastel-butter text-butter-ink',
-  done: 'bg-pastel-sage text-sage-ink',
-  failed: 'bg-pastel-rose text-rose-ink',
+  queued: 'bg-pastel-sand text-sand-ink ring-sand-mid/60',
+  running: 'bg-pastel-butter text-butter-ink ring-butter-mid/70',
+  done: 'bg-pastel-sage text-sage-ink ring-sage-mid/60',
+  failed: 'bg-pastel-rose text-rose-ink ring-rose-mid/60',
 }
 
 function ExportRow({
@@ -305,7 +305,9 @@ function ExportRow({
       className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3"
       data-testid="zip-export-item"
     >
-      <FileArchive className="size-5 shrink-0 text-gold" aria-hidden />
+      <span className="flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-pastel-mint text-mint-ink ring-1 ring-mint-mid/50">
+        <FileArchive className="size-4" aria-hidden />
+      </span>
       <div className="min-w-0 flex-1 space-y-1">
         <p className="text-sm font-bold text-ink">{name}</p>
         <p className="text-xs text-body" aria-live="polite">
@@ -326,14 +328,14 @@ function ExportRow({
             aria-label={t('zipExport.progressLabel', { name })}
           >
             <div
-              className="h-full rounded-full bg-linear-to-r from-gold to-bronze transition-all"
+              className="strip-hues h-full rounded-full transition-all"
               style={{ width: `${(handled / total) * 100}%` }}
             />
           </div>
         )}
       </div>
       <span
-        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold ${STATUS_STYLE[job.status]}`}
+        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold ring-1 ${STATUS_STYLE[job.status]}`}
       >
         {exportActive(job) && <LoaderCircle className="size-3 animate-spin" aria-hidden />}
         {t(`zipExport.status.${job.status}`)}
@@ -361,7 +363,7 @@ function ExportRow({
           onClick={onDelete}
           disabled={busy !== null}
           aria-label={t('zipExport.deleteNamed', { name })}
-          className={`${SECONDARY_BUTTON} hover:border-[#eed3ce] hover:bg-pastel-rose hover:text-rose-ink`}
+          className={`${SECONDARY_BUTTON} hover:border-rose-mid/60 hover:bg-pastel-rose hover:text-rose-ink`}
         >
           <Trash2 className="size-4" aria-hidden /> {t('documents.delete')}
         </button>

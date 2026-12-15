@@ -318,7 +318,7 @@ export function UploadPage() {
             )}
             <PrivacyNotice retentionHours={capabilities.retention_hours} />
             {file && batch === null && (
-              <Panel title={t('upload.preview')} className="overflow-hidden">
+              <Panel title={t('upload.preview')} tone="sky" className="overflow-hidden">
                 <DocumentPreview
                   file={file}
                   pdfPassword={candidatePassword ?? pdfLock.password}
@@ -331,7 +331,9 @@ export function UploadPage() {
 
           {/* Processing settings. */}
           <div className="space-y-4">
-            <Panel>
+            <Panel className="overflow-hidden">
+              {/* A multi-hue pastel strip, so the action panel is not a plain white card. */}
+              <div aria-hidden className="strip-hues h-1.5" />
               <div className="p-5">
                 <p className="text-sm text-body">{t('upload.processHint')}</p>
                 {goal.picture_options && (
