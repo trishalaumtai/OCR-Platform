@@ -16,7 +16,7 @@ from app.services.exports.common import FoundTable, ParsedTable
 from app.services.exports.style import NAVY, ROW_ALT
 from app.services.exports.xlsx import parse_number, sheet_names
 
-from .fixtures import FINANCIAL, LEDGER, MERGED_ROWS, el, fixture, job_of, long_rows, page, tabular
+from .fixtures import FINANCIAL, LEDGER, MERGED_ROWS, STAFF, el, fixture, job_of, long_rows, page, tabular
 from .harness import export
 
 
@@ -68,6 +68,22 @@ def test_t06_one_sheet_per_table_named_from_captions_with_contents():
         assert ws["A1"].value.startswith("Table ")  # the caption as the title row
         assert [[("" if v is None else str(v)) for v in r] for r in grid(ws)][0] == expected[0]
         assert ws.max_row == 1 + len(expected)
+
+
+def test_sheets_named_after_the_heading_or_the_short_paragraph_introducing_the_table():
+    long_text = "This paragraph is far too long to name a table, " * 4
+    job = job_of([page(0, [el("Section-header", "**5. Related party transactions**"), el("Table", tabular(STAFF)),
+                           el("Text", "*The movement in advances is as follows:*"), el("Table", tabular(STAFF)),
+                           el("Text", long_text + ":"), el("Table", tabular(STAFF)),
+                           el("Text", "Bill To: Syarikat Contoh"), el("Table", tabular(STAFF)),
+                           el("Text", "Customer Ali"), el("Table", tabular(STAFF)),
+                           el("Text", "Notes:"), el("Table", tabular(STAFF))])], name="notes.pdf")
+    wb, _ = book("T06", job=job)
+    # Bold/italic markers dropped; ":" is not allowed in a sheet name. A long paragraph, a label line
+    # (an invoice's "Bill To: ...", a name) and a one-word "Notes:" never name a table.
+    assert wb.sheetnames == ["Contents", "5. Related party transactions", "The movement in advances is as",
+                             "Table 3", "Table 4", "Table 5", "Table 6"]
+    assert wb["Table 3"]["A1"].value == "Table 3"
 
 
 def test_single_table_has_no_contents_sheet():

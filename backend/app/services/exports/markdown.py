@@ -12,10 +12,12 @@ embedded).
   strip the markup there). Underline, superscript and subscript markup is dropped (text kept).
 - Lists: consecutive list items (``raw_type`` list-item) form one list: ``- item``, or ``1. item``
   when the item starts with its own number; a leading "•" / "-" bullet in the text is dropped.
-- Tables: a grid without merged cells -> a pipe table (first row = header; ``|`` and ``\\`` and
-  other Markdown characters escaped in cells). A grid with merged cells (``\\multicolumn`` /
-  ``\\multirow``) -> an HTML ``<table>`` with ``colspan``/``rowspan`` and ``<th>`` header rows (every
-  cell HTML-escaped). A table that cannot be read as a grid -> its LaTeX in a fenced code block.
+- Tables: always a pipe table, so every Markdown viewer shows it (first row = header; ``|`` and
+  ``\\`` and other Markdown characters escaped in cells). A grid with merged cells
+  (``\\multicolumn`` / ``\\multirow``) is flattened: its header rows become one header row, a
+  spanning header repeated over its columns and stacked headers joined ("Company 2024 RM'000");
+  a merged data cell keeps its text in its first cell. No raw HTML tables: many viewers hide them.
+  A table that cannot be read as a grid -> its LaTeX in a fenced code block.
 - Formulas: the LaTeX source, ``$...$`` for an inline formula (``\\( \\)``) and a ``$$`` block for a
   display formula (``\\[ \\]``). ``<`` / ``>`` become ``\\lt`` / ``\\gt`` and ``$`` is escaped, so a
   formula can never turn into HTML or end its maths early in a viewer without maths support. A
@@ -37,7 +39,6 @@ embedded).
 
 from __future__ import annotations
 
-import html
 import re
 import zipfile
 from typing import Any, Mapping
@@ -158,30 +159,30 @@ def _pipe_table(rows: list[list[str]]) -> str:
     return "\n".join([line(header), "| " + " | ".join(["---"] * width) + " |", *(line(r) for r in body)])
 
 
-def _html_table(parsed) -> str:
-    """A table with merged cells as one HTML block (no blank lines inside; all text escaped)."""
-    covered = parsed.covered()
-    header = parsed.header_rows()
+def _merged_pipe_table(parsed) -> str:
+    """A table with merged cells as a plain pipe table, so every Markdown viewer shows it (many do
+    not display raw HTML tables). The header rows become one header row: a spanning header's text
+    is repeated over each column it covers, and stacked header texts are joined ("Company" over
+    "2024 RM'000" -> "Company 2024 RM'000"). In data rows a merged cell's text stays in its first
+    cell and the cells it covered are empty (as in the CSV export: never repeated values)."""
+    rows, width = parsed.rows, parsed.width
+    head = max(1, parsed.header_rows())
 
-    def row_html(r: int) -> str:
-        cells = []
-        for c, value in enumerate(parsed.rows[r]):
-            merge = covered.get((r, c), "free")
-            if merge is None:
-                continue  # hidden under a merged cell
-            attrs = ""
-            if merge != "free":
-                r0, c0, r1, c1 = merge
-                attrs += f' colspan="{c1 - c0 + 1}"' if c1 > c0 else ""
-                attrs += f' rowspan="{r1 - r0 + 1}"' if r1 > r0 else ""
-            tag = "th" if r < header else "td"
-            cells.append(f"<{tag}{attrs}>{html.escape(' '.join(value.split()))}</{tag}>")
-        return "<tr>" + "".join(cells) + "</tr>"
+    def header_text(r: int, c: int) -> str:
+        for r0, c0, r1, c1 in parsed.merges:
+            if r0 <= r <= r1 and c0 <= c <= c1:
+                return rows[r0][c0] if c0 < len(rows[r0]) else ""
+        return rows[r][c] if c < len(rows[r]) else ""
 
-    lines = ["<table>", "<thead>", *(row_html(r) for r in range(header)), "</thead>"]
-    if header < len(parsed.rows):
-        lines += ["<tbody>", *(row_html(r) for r in range(header, len(parsed.rows))), "</tbody>"]
-    return "\n".join(lines + ["</table>"])
+    header = []
+    for c in range(width):
+        parts: list[str] = []
+        for r in range(min(head, len(rows))):
+            text = " ".join(header_text(r, c).split())
+            if text and (not parts or parts[-1] != text):
+                parts.append(text)
+        header.append(" ".join(parts))
+    return _pipe_table([header, *rows[head:]])
 
 
 def _code_block(text: str, info: str = "") -> str:
@@ -215,7 +216,7 @@ def table_markdown(text: str) -> str | None:
         return None
     parsed = parse_latex_table(text)
     if parsed and parsed.rows:
-        return _html_table(parsed) if parsed.merges else _pipe_table(parsed.rows)
+        return _merged_pipe_table(parsed) if parsed.merges else _pipe_table(parsed.rows)
     return _code_block(text, "latex")
 
 

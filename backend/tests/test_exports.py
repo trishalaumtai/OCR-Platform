@@ -299,8 +299,10 @@ def test_markdown():
     assert "## Ringkasan Prestasi" in text
     assert "- Item pertama\n- Item kedua" in text  # one tight list (was one paragraph per item)
     assert "$x=\\frac{-b\\pm\\sqrt{b^2-4ac}}{2a}$" in text  # \( \) formula: inline maths (was $$)
-    # merged cells: an HTML table with colspan/rowspan (was a fenced LaTeX block)
-    assert '<th rowspan="2">Kawasan</th><th colspan="2">Jualan</th>' in text
+    # merged cells: a plain pipe table, the stacked headers joined (raw HTML tables are hidden by
+    # many Markdown viewers)
+    assert "| Kawasan | Jualan 2023 | Jualan 2024 |\n| --- | --- | --- |\n| Utara |" in text
+    assert "<table" not in text
     assert "![Rajah 1: Jualan bulanan](images/page-001-figure-01.png)" in text
     assert "| ID | Formula | Note |\n| --- | --- | --- |\n| 00123 | =SUM(A1) | @cmd |" in text
     assert "> **Image description (generated):** Carta bar jualan bulanan" in text

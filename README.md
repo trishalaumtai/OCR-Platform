@@ -507,7 +507,7 @@ ocr-platform/
 - Exports have been tested only against the fake OCR service and unit fixtures, not with live OCR
   results. Formulas are LaTeX source in Markdown, MathML in HTML (readable text when a formula cannot
   be converted safely), `\[ ... \]` in LaTeX, and readable text in TXT, Word and the PDF (not Word
-  equations: OMML is deferred). Markdown writes tables with merged cells as their LaTeX source; CSV keeps a
+  equations: OMML is deferred). Markdown writes tables with merged cells as plain tables (header rows joined into one); CSV keeps a
   merged cell's text in its first cell.
 - Excel: a Summary sheet plus one sheet per table. Number detection is deliberately conservative
   (identifiers with leading zeros, long digit runs and anything with letters stay text; dates only as

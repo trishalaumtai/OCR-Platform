@@ -28,7 +28,12 @@ from .test_fields_rules import NOW, job_of
         ("Name: ______", "Name: ______"),
         ("2*3*4 = 24", "2*3*4 = 24"),
         ("a \\_b\\_ c", "a \\_b\\_ c"),
-        ("**** ", "**** "),
+        ("* ", "* "),  # a footnote mark
+        ("______", "______"),  # a form's fill-in line
+        # Bold around nothing: the OCR's blank cell beside a bold section heading reads as empty.
+        ("**", ""),
+        ("**** ", ""),
+        ("** **", ""),
     ],
 )
 def test_strip_inline_markup(raw, plain):
@@ -69,3 +74,30 @@ def test_live_invoice_gives_total_and_line_items():
     assert values["total_amount"] == ["RM 45.00"]
     assert values["supplier_name"] == ["Kedai Contoh Sdn Bhd"]
     assert [r["description"] for r in fields["line_items"]["rows"]] == ["A4 Notebook", "Blue Pen"]
+
+
+def test_blank_bold_cells_of_a_section_heading_row_are_empty_in_csv_and_excel():
+    """Seen in a bank's annual report: the OCR wrote "**" in the blank cells beside the bold section
+    heading "Financial Ratios (%)"; Excel and CSV showed "**" instead of an empty cell."""
+    import csv
+    import io
+
+    import openpyxl
+
+    from app.services.exports import ExportSource, write_export
+
+    latex = ("\\begin{tabular}{lrr}\nKey Highlights & 2024 & 2023 \\\\\n"
+             "**Financial Ratios (\\%)** & ** & ** \\\\\nTier 1 ratio & **15.8** & 15.9 \\\\\n\\end{tabular}")
+    assert parse_latex_table(latex).rows[1] == ["Financial Ratios (%)", "", ""]
+    job = {"id": "j", "status": "done", "corrections": {}, "file": {"name": "report.pdf"},
+           "result": {"document_name": "report.pdf", "page_count": 1, "warnings": [],
+                      "pages": [{"page_number": 0, "elements": [
+                          {"type": "Table", "text": latex, "bbox": [0.1, 0.1, 0.9, 0.5]}]}]}}
+    out = io.BytesIO()
+    write_export(ExportSource(job=job, original_path=None), "csv", out, table=1)
+    rows = list(csv.reader(io.StringIO(out.getvalue().decode("utf-8-sig"))))
+    assert rows[1] == ["Financial Ratios (%)", "", ""]
+    out = io.BytesIO()
+    write_export(ExportSource(job=job, original_path=None), "xlsx", out)
+    values = [c.value for row in openpyxl.load_workbook(out).worksheets[0].iter_rows() for c in row]
+    assert "**" not in values and "Financial Ratios (%)" in values

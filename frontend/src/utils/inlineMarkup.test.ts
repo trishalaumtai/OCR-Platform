@@ -19,9 +19,23 @@ describe('stripInlineMarkup', () => {
     ['Name: ______', 'Name: ______'],
     ['2*3*4 = 24', '2*3*4 = 24'],
     ['a \\_b\\_ c', 'a \\_b\\_ c'],
-    ['**** ', '**** '],
+    ['* ', '* '],
+    ['______', '______'],
+    // Bold around nothing: the OCR's blank cell beside a bold section heading reads as empty.
+    ['**', ''],
+    ['**** ', ''],
+    ['** **', ''],
   ])('%s', (raw, plain) => {
     expect(stripInlineMarkup(raw)).toBe(plain)
+  })
+
+  it('leaves the blank bold cells of a section heading row empty', () => {
+    const latex =
+      '\\begin{tabular}{lrr}\n**Financial Ratios (\\%)** & ** & ** \\\\\nTier 1 ratio & **15.8** & 15.9 \\\\\n\\end{tabular}'
+    expect(parseLatexTable(latex)).toEqual([
+      ['Financial Ratios (%)', '', ''],
+      ['Tier 1 ratio', '15.8', '15.9'],
+    ])
   })
 
   it('reads bold table headers', () => {

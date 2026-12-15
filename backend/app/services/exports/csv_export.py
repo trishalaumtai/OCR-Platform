@@ -21,8 +21,9 @@ ZIP of tables contains only the readable ones, keeping their numbers (table-1, t
 
 File names: one table alone -> ``<base>-ocr.csv`` (``table=N`` -> ``<base>-ocr-table-N.csv``).
 Several tables -> ``<base>-ocr-tables.zip`` of ``<base>-ocr-table-N[-<title>].csv``, where
-``<title>`` is a slug of the table's caption (without its "Table 1:" label) or of the heading
-directly before the table, when there is one.
+``<title>`` is a slug of the table's caption (without its "Table 1:" label), else of the heading
+directly before the table, else of a short paragraph directly before it that introduces it (three words
+or more ending with ":", "The movement in advances is as follows:"), when there is one.
 
 Key information (when extracted): without tables, one CSV (``<base>-ocr-key-information.csv``), or
 with line items, form fields or checkboxes a ZIP (``<base>-ocr-key-information.zip``). With tables
@@ -38,7 +39,7 @@ import zipfile
 from dataclasses import dataclass
 from typing import Any, Mapping
 
-from .common import FoundTable, element_text, raw_type
+from .common import FoundTable, element_text, raw_type, strip_inline_markup
 
 BOM = "﻿"
 _RISKY = re.compile(r"^[=+\-@\t\r]")
@@ -75,6 +76,8 @@ _TABLE_LABEL = re.compile(
     r"^\s*(?:table|tab\.|jadual)\s*(?:\d+[A-Za-z]?(?:[.\-]\d+)*|[IVXivx]+\b)\s*(?:[:.\-–—)]\s*|\s+(?=\S))",
     re.IGNORECASE,
 )
+DESCRIPTION_MAX = 120  # a paragraph this short, directly before a table, can name it
+_DESCRIPTION_WORDS = 3  # ... when it introduces the table: three words or more, ending with ":"
 _CONTINUED = re.compile(r"\b(?:cont(?:inued|'d|\.)?|sambungan|bersambung)\b", re.IGNORECASE)
 
 
@@ -82,7 +85,11 @@ _CONTINUED = re.compile(r"\b(?:cont(?:inued|'d|\.)?|sambungan|bersambung)\b", re
 class TableContext:
     """Where a Table element sits on its page (same order as ``collect_tables``)."""
 
-    heading: str | None  # a Title / Section-header directly before the table, if any
+    # A Title / Section-header directly before the table, else a short paragraph directly before it
+    # that introduces it: at most DESCRIPTION_MAX characters, three words or more, ending with ":"
+    # ("The movement in advances is as follows:"). A label line such as "Bill To: Syarikat Contoh"
+    # or "Customer Ali" (an invoice's or receipt's details) never names a table. None if neither.
+    heading: str | None
     first_on_page: bool  # nothing but page furniture (and its own caption) before it on the page
     last_on_page: bool  # nothing but page furniture after it on the page
 
@@ -108,6 +115,10 @@ def table_contexts(result: Mapping[str, Any]) -> list[TableContext]:
             heading = None
             if previous is not None and previous.get("type") in ("Title", "Section-header"):
                 heading = element_text(previous).strip() or None
+            elif previous is not None and previous.get("type") == "Text" and _is_content(previous):
+                text = " ".join(strip_inline_markup(element_text(previous)).split())
+                introduces = text.endswith(":") and len(text.split()) >= _DESCRIPTION_WORDS
+                heading = text if introduces and len(text) <= DESCRIPTION_MAX else None
             contexts.append(TableContext(heading, not before, not after))
     return contexts
 
@@ -118,12 +129,14 @@ def is_continued_caption(caption: str | None) -> bool:
 
 def short_title(table: FoundTable, context: TableContext | None) -> str | None:
     """The table's name without its number label: "Table 1: Staff directory" -> "Staff directory";
-    else the heading directly before it; else None."""
+    else the heading (or short introducing paragraph) directly before it; else None. Bold and
+    italic markers are dropped ("**Notes**" -> "Notes")."""
     if table.caption:
-        rest = _TABLE_LABEL.sub("", table.caption, count=1).strip()
-        return re.sub(r"\s+", " ", rest or table.caption).strip() or None
+        caption = strip_inline_markup(table.caption)
+        rest = _TABLE_LABEL.sub("", caption, count=1).strip()
+        return re.sub(r"\s+", " ", rest or caption).strip() or None
     if context is not None and context.heading:
-        return re.sub(r"\s+", " ", context.heading).strip() or None
+        return re.sub(r"\s+", " ", strip_inline_markup(context.heading)).strip() or None
     return None
 
 

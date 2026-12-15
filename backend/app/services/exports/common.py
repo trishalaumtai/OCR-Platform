@@ -53,6 +53,10 @@ _DOUBLE_STAR = re.compile(r"\*\*(?=[^\s*])([^\n]*?[^\s*\\])\*\*")
 _DOUBLE_UNDERSCORE = re.compile(r"(?<![\w\\])__(?=[^\s_])([^\n]*?[^\s_\\])__(?!\w)")
 _STAR_ITALIC = re.compile(r"(?<![\w*\\])\*(?=[^\s*])([^*\n]*?[^\s*\\])\*(?![\w*])")
 _TRAILING_UNDERSCORE = re.compile(r"(?<=[^\s_\\])_$", re.MULTILINE)
+# Nothing but bold stars: the OCR marks a blank table cell bold ("**") next to a bold section
+# heading. Read as an empty cell. A single "*" (a footnote mark) and underscores (a form's
+# "______" fill-in line) are real content and stay.
+_ONLY_MARKERS = re.compile(r"\s*\*\*[*\s]*")
 
 
 def strip_inline_markup(text: str) -> str:
@@ -71,6 +75,8 @@ def strip_inline_markup(text: str) -> str:
         text = changed
     if text != before:  # a stray closing "_" left over from the markers just removed
         text = _TRAILING_UNDERSCORE.sub("", text)
+    if _ONLY_MARKERS.fullmatch(text):  # "**", "****", "** **": bold around nothing (a blank cell)
+        return ""
     return text
 
 

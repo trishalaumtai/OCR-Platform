@@ -177,21 +177,28 @@ def test_tables_render_with_every_cell(fid):
     tables = [t for t in tables if t[0][:2] != ["Field", "Value"] or fid == "T24"]  # key-information tables
     if fid in ("T13", "T14"):  # also have key-information / line-item tables before the document
         tables = tables[-len(f.tables):]
-    assert tables == f.tables
+    assert tables == ([MERGED_FLAT] if fid == "T05" else f.tables)  # merged headers flattened
 
 
-def test_merged_cells_become_an_html_table():
+MERGED_FLAT = [  # MERGED_ROWS as one header row: spanning headers repeated, stacked ones joined
+    ["Region", "Sales (units) 2024", "Sales (units) 2025", "Revenue (RM) 2024", "Revenue (RM) 2025"],
+    *MERGED_ROWS[2:],
+]
+
+
+def test_merged_cells_become_a_plain_pipe_table():
+    # Many Markdown viewers do not show raw HTML, so a merged-cell table is a pipe table too.
     text = md_of(FIXTURES["T05"])[0]
-    assert "<table>" in text and "```" not in text
-    assert '<th rowspan="2">Region</th><th colspan="2">Sales (units)</th>' in text
-    assert '<td colspan="3">Total</td>' in text
-    assert Page(render(text)).tables == [MERGED_ROWS]
+    assert "<table" not in text and "```" not in text
+    assert "| Region | Sales (units) 2024 | Sales (units) 2025 | Revenue (RM) 2024 | Revenue (RM) 2025 |" in text
+    assert "| Total |   |   | 152,600.00 | 171,500.00 |" in text  # merged data cell: text in its first cell
+    assert Page(render(text)).tables == [MERGED_FLAT]
     latex = r"\begin{tabular}{ll}\multicolumn{2}{c}{<script>x</script> A \& B} \\ <img onerror=y> & z \\ \end{tabular}"
     text = md_of(Fixture("X", "x", job_of([page(0, [el("Table", latex)])], name="t.pdf")))[0]
-    assert '<th colspan="2">&lt;script&gt;x&lt;/script&gt; A &amp; B</th>' in text  # escaped in the HTML
+    assert "\\<script\\>" in text and "\\<img onerror=y\\>" in text  # escaped: never live HTML
     html = render(text)
     assert_safe(html, {})
-    assert Page(html).tables == [[["<script>x</script> A & B", ""], ["<img onerror=y>", "z"]]]
+    assert Page(html).tables == [[["<script>x</script> A & B", "<script>x</script> A & B"], ["<img onerror=y>", "z"]]]
 
 
 def test_large_document():

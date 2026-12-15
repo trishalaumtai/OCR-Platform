@@ -2,9 +2,11 @@
 
 Workbook
 - One worksheet per table, in document order, named after the table: its caption without the
-  "Table 1:" label ("Staff directory"), else the Title / Section-header directly before it, else
-  "Table N" (the review page's number). Names are cleaned for Excel (at most 31 characters, none of
-  ``[]:*?/\\``, unique ignoring case).
+  "Table 1:" label ("Staff directory"), else the Title / Section-header directly before it, else a
+  short paragraph directly before it that introduces it (three or more words ending with ":",
+  "The movement in advances is as follows:"; never a label line such as "Bill To: ..."), else
+  "Table N" (the review page's number). Names are cleaned for Excel (at most 31 characters, none
+  of ``[]:*?/\\``, unique ignoring case).
 - A table the OCR service split across pages becomes one sheet only when the continuation is
   reliable: the parts are on consecutive pages, the earlier part is the last thing on its page and
   the next the first thing on the next page (page headers/footers/footnotes ignored), both have the

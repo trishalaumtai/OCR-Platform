@@ -15,6 +15,8 @@ const DOUBLE_STAR = /\*\*(?=[^\s*])([^\n]*?[^\s*\\])\*\*/g
 const DOUBLE_UNDERSCORE = /(?<![\w\\])__(?=[^\s_])([^\n]*?[^\s_\\])__(?!\w)/g
 const STAR_ITALIC = /(?<![\w*\\])\*(?=[^\s*])([^*\n]*?[^\s*\\])\*(?![\w*])/g
 const TRAILING_UNDERSCORE = /(?<=[^\s_\\])_$/gm
+/** Nothing but bold stars ("**", "****"): a blank cell the OCR marked bold. Same rule as the backend. */
+const ONLY_STARS = /^\s*\*\*[*\s]*$/
 
 /** "**TAX INVOICE**" → "TAX INVOICE"; "_**Total:**_**RM 45.00**_" → "Total:RM 45.00". */
 export function stripInlineMarkup(text: string): string {
@@ -29,7 +31,8 @@ export function stripInlineMarkup(text: string): string {
     if (changed === out) break
     out = changed
   }
-  return out === before ? out : out.replace(TRAILING_UNDERSCORE, '')
+  if (out !== before) out = out.replace(TRAILING_UNDERSCORE, '')
+  return ONLY_STARS.test(out) ? '' : out
 }
 
 /** The response with every text element's markup removed (formulas and tables untouched). */
