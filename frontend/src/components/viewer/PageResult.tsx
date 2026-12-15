@@ -66,7 +66,7 @@ export function PageResult({
       className="card overflow-hidden"
       aria-label={t('review.page.resultFor', { page: pageIndex + 1 })}
     >
-      <header className="flex flex-wrap items-center gap-2 border-b border-peach-mid/40 bg-pastel-peach px-5 py-3">
+      <header className="flex flex-wrap items-center gap-2 border-b border-line-soft border-l-[3px] border-l-peach-mid bg-surface px-5 py-3">
         <h3 className="text-[17px] font-bold tracking-tight text-ink">
           {t('common.page', { page: pageIndex + 1 })}
         </h3>
@@ -84,14 +84,14 @@ export function PageResult({
       </header>
 
       {canEdit && (
-        <p className="flex items-center gap-1.5 border-b border-line-soft bg-pastel-butter/60 px-5 py-2 text-xs text-body">
+        <p className="flex items-center gap-1.5 border-b border-line-soft bg-wash-butter px-5 py-2 text-xs text-body">
           <PencilLine className="size-3.5 shrink-0 text-bronze" aria-hidden />
           {t('review.page.editHint')}
         </p>
       )}
 
       {warnings.length > 0 && (
-        <ul className="space-y-1 border-b border-butter-mid/70 bg-pastel-butter/60 px-5 py-2.5 text-sm text-butter-ink">
+        <ul className="space-y-1 border-b border-butter-mid/40 bg-wash-butter px-5 py-2.5 text-sm text-butter-ink">
           {warnings.map((warning, i) => (
             <li key={i} className="flex gap-2">
               <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />

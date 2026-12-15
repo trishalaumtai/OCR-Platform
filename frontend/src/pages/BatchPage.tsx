@@ -189,7 +189,7 @@ export function BatchPage() {
       )}
 
       <Panel className="overflow-hidden">
-        <div aria-hidden className="h-1.5 bg-pastel-butter" />
+        <div aria-hidden className="h-[3px] bg-butter-mid" />
         <div className="space-y-4 p-5 sm:p-6" data-testid="batch-progress">
           <div className="flex flex-wrap items-end justify-between gap-2">
             <p className="text-sm text-body">
@@ -290,7 +290,7 @@ export function BatchPage() {
             {batch.items.map((item) => (
               <li
                 key={item.job_id}
-                className={`flex flex-wrap items-center gap-x-4 gap-y-2 border-l-4 px-5 py-3 transition-colors ${ROW_TINT[item.status]}`}
+                className={`flex flex-wrap items-center gap-x-4 gap-y-2 border-l-[3px] px-5 py-3 transition-colors ${ROW_TINT[item.status]}`}
                 data-testid="batch-document"
               >
                 <SelectBox
@@ -377,10 +377,10 @@ const STATUS_STYLE = {
 
 /** A pastel edge per document row, matching its status. */
 const ROW_TINT = {
-  queued: 'border-l-sand-mid/70 hover:bg-pastel-sand/20',
-  processing: 'border-l-butter-mid hover:bg-pastel-butter/25',
-  done: 'border-l-sage-mid hover:bg-pastel-sage/20',
-  failed: 'border-l-rose-mid hover:bg-pastel-rose/25',
+  queued: 'border-l-sand-mid/70 hover:bg-wash-sand',
+  processing: 'border-l-butter-mid hover:bg-wash-butter',
+  done: 'border-l-sage-mid hover:bg-wash-sage',
+  failed: 'border-l-rose-mid hover:bg-wash-rose',
 } as const
 
 /** A file of this batch that has not been accepted by the server (yet). */
@@ -389,7 +389,7 @@ function UploadRow({ item, batchId }: { item: UploadItem; batchId: string }) {
   const passwordRetry = canRetryWithPassword(batchId, item)
   return (
     <li
-      className="flex flex-wrap items-center gap-x-4 gap-y-1 border-l-4 border-l-butter-mid/70 px-5 py-3 transition-colors hover:bg-pastel-butter/20"
+      className="flex flex-wrap items-center gap-x-4 gap-y-1 border-l-[3px] border-l-butter-mid/70 px-5 py-3 transition-colors hover:bg-wash-butter"
       data-testid="batch-upload"
     >
       <span className="flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-pastel-butter text-butter-ink ring-1 ring-butter-mid/60">

@@ -35,12 +35,12 @@ import { formatBytes, formatDateTime } from '../utils/format'
 /** While a document is waiting or processing, the list refreshes this often. */
 const REFRESH_WHILE_PROCESSING_MS = 5000
 
-/** A pastel edge on each row, so the list is visibly colour-coded by status. */
+/** A 3px pastel edge on each row, so the list is colour-coded without tinted rows. */
 const DOCUMENT_ROW_TINT: Record<StoredDocument['status'], string> = {
-  queued: 'border-l-sand-mid/70 hover:bg-pastel-sand/20',
-  processing: 'border-l-butter-mid hover:bg-pastel-butter/25',
-  done: 'border-l-sage-mid hover:bg-pastel-sage/20',
-  failed: 'border-l-rose-mid hover:bg-pastel-rose/25',
+  queued: 'border-l-sand-mid/70 hover:bg-wash-sand',
+  processing: 'border-l-butter-mid hover:bg-wash-butter',
+  done: 'border-l-sage-mid hover:bg-wash-sage',
+  failed: 'border-l-rose-mid hover:bg-wash-rose',
 }
 
 /**
@@ -222,7 +222,7 @@ export function DocumentsPage() {
             {batches.map((batch) => (
               <li
                 key={batch.batch_id}
-                className="flex flex-wrap items-center gap-x-4 gap-y-2 border-l-4 border-lilac-mid/60 bg-pastel-lilac/30 px-5 py-3 transition-colors hover:bg-pastel-lilac/50"
+                className="flex flex-wrap items-center gap-x-4 gap-y-2 border-l-[3px] border-lilac-mid/60 bg-wash-lilac px-5 py-3 transition-colors hover:bg-paper"
               >
                 <span className="flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-pastel-periwinkle text-periwinkle-ink ring-1 ring-periwinkle-mid/50">
                   <Layers className="size-4" aria-hidden />
@@ -265,7 +265,7 @@ export function DocumentsPage() {
       )}
 
       <Panel className="overflow-hidden">
-        <div aria-hidden className="h-1.5 bg-pastel-lilac" />
+        <div aria-hidden className="h-[3px] bg-lilac-mid" />
         {documents === null ? (
           !loadError && (
             <div className="flex justify-center p-12" role="status">
@@ -284,7 +284,7 @@ export function DocumentsPage() {
         ) : (
           <>
             <div
-              className="flex flex-wrap items-center gap-3 border-b border-line-soft bg-pastel-sky/50 px-5 py-3"
+              className="flex flex-wrap items-center gap-3 border-b border-line-soft bg-paper px-5 py-3"
               data-testid="selection-bar"
             >
               <button
@@ -322,7 +322,7 @@ export function DocumentsPage() {
               {documents.map((document) => (
                 <li
                   key={document.job_id}
-                  className={`flex flex-wrap items-center gap-x-4 gap-y-2 border-l-4 px-5 py-3.5 transition-colors ${DOCUMENT_ROW_TINT[document.status]}`}
+                  className={`flex flex-wrap items-center gap-x-4 gap-y-2 border-l-[3px] px-5 py-3.5 transition-colors ${DOCUMENT_ROW_TINT[document.status]}`}
                 >
                   <SelectBox
                     document={document}

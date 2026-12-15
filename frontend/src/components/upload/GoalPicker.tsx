@@ -26,32 +26,32 @@ const GOAL_ICONS: Record<ExtractionGoal, LucideIcon> = {
 const GOAL_TONES: Record<ExtractionGoal, { selected: string; icon: string; iconSelected: string }> =
   {
     editable_copy: {
-      selected: 'border-peach-mid/80 bg-pastel-peach/55 shadow-soft-sm',
+      selected: 'border-peach-mid/60 bg-wash-peach shadow-soft-sm',
       icon: 'bg-pastel-peach text-peach-ink',
       iconSelected: 'bg-pastel-apricot text-apricot-ink ring-1 ring-peach-mid/60',
     },
     text_only: {
-      selected: 'border-sky-mid/80 bg-pastel-sky/60 shadow-soft-sm',
+      selected: 'border-sky-mid/60 bg-wash-sky shadow-soft-sm',
       icon: 'bg-pastel-sky text-sky-ink',
       iconSelected: 'bg-pastel-sky text-sky-ink ring-1 ring-sky-mid/60',
     },
     searchable_pdf: {
-      selected: 'border-mint-mid/80 bg-pastel-mint/60 shadow-soft-sm',
+      selected: 'border-mint-mid/60 bg-wash-mint shadow-soft-sm',
       icon: 'bg-pastel-mint text-mint-ink',
       iconSelected: 'bg-pastel-mint text-mint-ink ring-1 ring-mint-mid/60',
     },
     tables: {
-      selected: 'border-sage-mid/80 bg-pastel-sage/65 shadow-soft-sm',
+      selected: 'border-sage-mid/60 bg-wash-sage shadow-soft-sm',
       icon: 'bg-pastel-sage text-sage-ink',
       iconSelected: 'bg-pastel-sage text-sage-ink ring-1 ring-sage-mid/60',
     },
     key_information: {
-      selected: 'border-butter-mid/90 bg-pastel-butter/65 shadow-soft-sm',
+      selected: 'border-butter-mid/70 bg-wash-butter shadow-soft-sm',
       icon: 'bg-pastel-butter text-butter-ink',
       iconSelected: 'bg-pastel-butter text-butter-ink ring-1 ring-butter-mid/70',
     },
     accessible: {
-      selected: 'border-lilac-mid/80 bg-pastel-lilac/60 shadow-soft-sm',
+      selected: 'border-lilac-mid/60 bg-wash-lilac shadow-soft-sm',
       icon: 'bg-pastel-lilac text-lilac-ink',
       iconSelected: 'bg-pastel-periwinkle text-periwinkle-ink ring-1 ring-lilac-mid/60',
     },
@@ -171,7 +171,7 @@ export function GoalPicker({
         fieldRequest &&
         onFieldRequestChange &&
         goals.some((goal) => goal.id === 'key_information' && goalAvailable(goal)) && (
-          <div className="mt-4 rounded-panel border border-butter-mid/60 bg-pastel-butter/30 p-4">
+          <div className="mt-4 rounded-panel border border-butter-mid/40 bg-wash-butter p-4">
             <p className="mb-3 text-sm font-bold text-ink">{t('keyInfo.uploadTitle')}</p>
             <FieldRequestEditor
               value={fieldRequest}

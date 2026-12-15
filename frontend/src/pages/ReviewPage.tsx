@@ -317,7 +317,7 @@ function ReviewResult() {
         <div
           role="status"
           // Text and button side by side from sm up (the text wraps, the button never does).
-          className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-panel border border-butter-mid/60 bg-pastel-butter px-4 py-2.5 text-sm text-butter-ink sm:flex-nowrap"
+          className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-panel border border-butter-mid/40 bg-wash-butter px-4 py-2.5 text-sm text-butter-ink sm:flex-nowrap"
         >
           <PencilLine className="size-4 shrink-0 text-butter-ink" aria-hidden />
           <span className="min-w-0 flex-1">

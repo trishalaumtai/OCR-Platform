@@ -45,7 +45,7 @@ export function PdfPasswordField({
   return (
     <form
       onSubmit={submit}
-      className="space-y-2 rounded-panel border border-butter-mid/70 bg-pastel-butter/70 p-3.5 text-left"
+      className="space-y-2 rounded-panel border border-butter-mid/40 bg-wash-butter p-3.5 text-left"
       data-testid="pdf-password"
     >
       <label

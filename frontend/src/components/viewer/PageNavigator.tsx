@@ -50,7 +50,7 @@ export function PageNavigator({
   return (
     <nav
       aria-label={t('review.navigator.label')}
-      className="flex items-center gap-1 rounded-full border border-sky-mid/50 bg-pastel-sky/40 p-1 shadow-soft-sm"
+      className="flex items-center gap-1 rounded-full border border-sky-mid/30 bg-wash-sky p-1 shadow-soft-sm"
     >
       <button
         type="button"

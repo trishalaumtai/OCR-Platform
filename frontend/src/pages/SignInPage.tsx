@@ -54,8 +54,8 @@ export function SignInPage() {
         className="relative flex flex-1 items-start justify-center px-4 pt-6 pb-16 sm:pt-16"
       >
         <div className="card relative w-full max-w-sm overflow-hidden p-6 ring-1 ring-line sm:p-8">
-          {/* One flat pastel strip along the top of the white card. */}
-          <div aria-hidden className="absolute inset-x-0 top-0 h-1.5 bg-pastel-sage" />
+          {/* One thin sage rule along the top of the white card. */}
+          <div aria-hidden className="absolute inset-x-0 top-0 h-[3px] bg-sage-mid" />
           <div className="relative flex items-center gap-2.5 pt-1">
             <span className="flex size-10 items-center justify-center rounded-[14px] bg-pastel-peach shadow-soft-sm ring-1 ring-white/70">
               <ScanText className="size-5 text-peach-ink" aria-hidden />

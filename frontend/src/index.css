@@ -3,22 +3,39 @@
 @theme {
   /*
    * Aras Integrasi (AKAL) — calm, flat pastel interpretation.
-   * Near-white grounds; colour comes from discrete flat pastel surfaces (tiles, pills, headers).
-   * No washes or decorative gradients. Arial/system only: bold sans is the brand voice.
+   * Near-white grounds; colour is concentrated in small accents (active nav, pills, chips,
+   * icon tiles, 3px rules). Large panels get a faint wash, never a saturated fill.
+   * Flat: no gradients. Arial/system only: bold sans is the brand voice.
    */
   --font-sans: Arial, 'Helvetica Neue', Helvetica, ui-sans-serif, system-ui, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
   /* Grounds: white cards on a near-white page, not a warm beige wash. */
-  --color-paper: #fbfaf8;
+  --color-paper: #fbfaf9;
   --color-surface: #ffffff;
-  --color-cream: #f6f5f2;
+  --color-cream: #f4f3f1;
 
   /*
-   * Pastels: a flat system. Every hue has three steps —
-   *   pastel-<hue>  soft surface (chips, tiles, headers)
-   *   <hue>-mid     border/accent (visible but still pastel)
+   * Washes: the faint tint a large panel may have — roughly 6–8% of the hue over white, so a big
+   * block reads as warm off-white with a hint of colour rather than a coloured surface.
+   */
+  --color-wash-sand: #faf9f4;
+  --color-wash-peach: #fdf9f4;
+  --color-wash-rose: #fdf8f8;
+  --color-wash-sage: #f6faf4;
+  --color-wash-sky: #f6fafd;
+  --color-wash-lilac: #f9f8fd;
+  --color-wash-butter: #fdfbf4;
+  --color-wash-mint: #f5faf8;
+  --color-wash-apricot: #fdf9f3;
+  --color-wash-periwinkle: #f7f8fd;
+
+  /*
+   * Pastels: a flat system, concentrated in small deliberate accents —
+   *   pastel-<hue>  soft fill for pills and icon tiles (the strongest colour on the page)
+   *   <hue>-mid     border, 3px rule, small accent
    *   <hue>-ink     text and icons on the soft surface (AA: 5.3–6.6:1)
+   * Large panels use the washes above, never these fills.
    */
   --color-pastel-sand: #f5e4c4;
   --color-sand-mid: #e6c489;
@@ -74,8 +91,8 @@
   --color-on-accent: #ffffff;
 
   /* Neutral hairlines: 1px structure, no warm beige */
-  --color-line: #eae4dd;
-  --color-line-soft: #f2efea;
+  --color-line: #ece8e2;
+  --color-line-soft: #f3f0eb;
 
   /* Radii */
   --radius-card: 28px;

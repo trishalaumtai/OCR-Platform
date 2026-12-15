@@ -109,7 +109,7 @@ export function TaskCard({
   const { t, i18n } = useTranslation()
   return (
     <li
-      className="space-y-3 rounded-panel border border-pastel-lilac bg-pastel-lilac/25 p-4"
+      className="space-y-3 rounded-panel border border-lilac-mid/30 bg-wash-lilac p-4"
       data-testid="ai-task"
       aria-label={title}
     >

@@ -1,23 +1,24 @@
 import type { ReactNode } from 'react'
 
 /**
- * Flat pastel fills for panel headers, so each area is recognisable at a glance (documents
- * lilac, batches butter, review panels sky/peach, and so on). Still pale enough for ink headings.
+ * Each area keeps its hue as a 3px rule at the start of its header (documents lilac, batches
+ * butter, review panels sky/peach, and so on). The header itself stays white: colour is an accent,
+ * not a fill.
  */
-const HEADER_TONES = {
-  peach: 'bg-pastel-peach',
-  rose: 'bg-pastel-rose',
-  sand: 'bg-pastel-sand',
-  butter: 'bg-pastel-butter',
-  sage: 'bg-pastel-sage',
-  mint: 'bg-pastel-mint',
-  sky: 'bg-pastel-sky',
-  lilac: 'bg-pastel-lilac',
+const HEADER_RULES = {
+  peach: 'bg-peach-mid',
+  rose: 'bg-rose-mid',
+  sand: 'bg-sand-mid',
+  butter: 'bg-butter-mid',
+  sage: 'bg-sage-mid',
+  mint: 'bg-mint-mid',
+  sky: 'bg-sky-mid',
+  lilac: 'bg-lilac-mid',
 } as const
 
-export type PanelTone = keyof typeof HEADER_TONES
+export type PanelTone = keyof typeof HEADER_RULES
 
-/** A rounded white section with an optional header row. `tone` tints the header with a pastel. */
+/** A rounded white section with an optional header row. `tone` adds a thin pastel rule beside the title. */
 export function Panel({
   title,
   actions,
@@ -36,12 +37,16 @@ export function Panel({
   return (
     <section id={id} className={`card ${className}`}>
       {title && (
-        <header
-          className={`flex items-center justify-between rounded-t-card border-b border-line-soft px-5 py-3.5 ${
-            tone ? HEADER_TONES[tone] : ''
-          }`}
-        >
-          <h2 className="text-lg font-bold tracking-tight text-ink">{title}</h2>
+        <header className="relative flex items-center justify-between rounded-t-card border-b border-line-soft bg-surface px-5 py-3.5">
+          {tone && (
+            <span
+              aria-hidden
+              className={`absolute top-3 bottom-3 left-5 w-[3px] rounded-full ${HEADER_RULES[tone]}`}
+            />
+          )}
+          <h2 className={`text-lg font-bold tracking-tight text-ink ${tone ? 'pl-3.5' : ''}`}>
+            {title}
+          </h2>
           {actions}
         </header>
       )}

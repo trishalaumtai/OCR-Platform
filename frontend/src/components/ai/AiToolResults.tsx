@@ -326,7 +326,7 @@ export function ReviewView({
                     {suggestion.original}
                   </dd>
                 </div>
-                <div className="min-w-0 rounded-[14px] bg-pastel-lilac/60 p-2.5">
+                <div className="min-w-0 rounded-[14px] bg-wash-lilac p-2.5">
                   <dt className="text-[11px] font-bold tracking-wide text-lilac-ink uppercase">
                     {t('aiTools.review.suggested')}
                   </dt>

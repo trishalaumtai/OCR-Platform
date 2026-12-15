@@ -228,8 +228,9 @@ export function AssistantPanel() {
           className="fixed inset-0 z-40 flex flex-col border-line bg-paper shadow-soft outline-none sm:top-16 sm:right-0 sm:bottom-0 sm:left-auto sm:w-[400px] sm:border-t sm:border-l"
         >
           {/* Header */}
-          <header className="flex items-start gap-3 border-b border-peach-mid/40 bg-pastel-peach px-4 py-3">
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-[14px] bg-surface text-peach-ink ring-1 ring-white/70">
+          <header className="relative flex items-start gap-3 border-b border-line-soft bg-surface px-4 py-3">
+            <span aria-hidden className="absolute inset-x-0 top-0 h-[3px] bg-peach-mid" />
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-[14px] bg-pastel-peach text-peach-ink ring-1 ring-peach-mid/40">
               <Bot className="size-5" aria-hidden />
             </span>
             <div className="min-w-0 flex-1">
@@ -439,7 +440,7 @@ function MessageBubble({ message }: { message: ChatMessage }) {
     return (
       <div
         role="alert"
-        className="flex gap-2 rounded-panel border border-rose-mid/60 bg-pastel-rose px-3.5 py-2.5 text-sm text-rose-ink"
+        className="flex gap-2 rounded-panel border border-rose-mid/40 bg-wash-rose px-3.5 py-2.5 text-sm text-rose-ink"
       >
         <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
         <p className="break-words whitespace-pre-wrap">

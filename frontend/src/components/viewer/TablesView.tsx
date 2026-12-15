@@ -56,7 +56,7 @@ export function TablesView({ result, jobId }: { result: OcrResult; jobId: string
     <div className="space-y-4">
       {tables.map((table, i) => (
         <section key={i} className="card">
-          <header className="flex flex-wrap items-start justify-between gap-2 border-b border-sage-mid/40 bg-pastel-sage px-4 py-3 text-sm">
+          <header className="flex flex-wrap items-start justify-between gap-2 border-b border-line-soft border-l-[3px] border-l-sage-mid bg-surface px-4 py-3 text-sm">
             <div className="min-w-0">
               <span className="font-bold text-ink">{t('tablesView.table', { number: i + 1 })}</span>
               <span className="text-body">
@@ -86,7 +86,7 @@ export function TablesView({ result, jobId }: { result: OcrResult; jobId: string
           {failure?.table === i + 1 && (
             <p
               role="alert"
-              className="flex items-start gap-1.5 border-b border-rose-mid/60 bg-pastel-rose px-4 py-2 text-xs font-semibold text-rose-ink"
+              className="flex items-start gap-1.5 border-b border-rose-mid/40 bg-wash-rose px-4 py-2 text-xs font-semibold text-rose-ink"
             >
               <CircleAlert className="mt-px size-3.5 shrink-0" aria-hidden /> {failure.text}
             </p>

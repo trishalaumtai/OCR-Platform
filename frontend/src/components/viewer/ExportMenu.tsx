@@ -174,7 +174,7 @@ export function ExportMenu({ response, edits, goalFormats }: ExportMenuProps) {
       {failure && !open && (
         <p
           role="alert"
-          className="absolute top-full right-0 z-20 mt-1.5 flex w-72 items-start gap-1.5 rounded-panel border border-rose-mid/60 bg-pastel-rose px-3 py-2 text-xs font-semibold text-rose-ink shadow-soft-sm max-sm:fixed max-sm:inset-x-4 max-sm:top-auto max-sm:bottom-4 max-sm:w-auto"
+          className="absolute top-full right-0 z-20 mt-1.5 flex w-72 items-start gap-1.5 rounded-panel border border-rose-mid/40 bg-wash-rose px-3 py-2 text-xs font-semibold text-rose-ink shadow-soft-sm max-sm:fixed max-sm:inset-x-4 max-sm:top-auto max-sm:bottom-4 max-sm:w-auto"
         >
           <CircleAlert className="mt-px size-3.5 shrink-0" aria-hidden /> {failure}
         </p>

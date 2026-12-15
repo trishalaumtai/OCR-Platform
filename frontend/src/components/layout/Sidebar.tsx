@@ -110,9 +110,9 @@ export function Sidebar({ open = true }: { open?: boolean }) {
         })}
       </nav>
 
-      {/* Helpful tip card: one flat butter panel with a white icon tile. */}
-      <div className="relative m-4 hidden overflow-hidden rounded-panel bg-pastel-butter p-4 shadow-soft-sm ring-1 ring-white/60 md:block">
-        <span className="relative flex size-9 items-center justify-center rounded-[14px] bg-surface text-butter-ink ring-1 ring-butter-mid/60">
+      {/* Helpful tip card: white with one small butter icon tile, no tinted block. */}
+      <div className="relative m-4 hidden overflow-hidden rounded-panel border border-line bg-surface p-4 shadow-soft-sm md:block">
+        <span className="relative flex size-9 items-center justify-center rounded-[14px] bg-pastel-butter text-butter-ink ring-1 ring-butter-mid/50">
           <Lightbulb className="size-5" aria-hidden />
         </span>
         <p className="relative mt-3 text-sm font-bold text-ink">{t('shell.tip.title')}</p>

@@ -34,8 +34,8 @@ export function SelectedFileCard({
       {...handlers}
       className={`flex items-center gap-3 rounded-panel border-2 px-4 py-3.5 shadow-soft-sm transition-colors ${
         isDragging
-          ? 'border-apricot-mid bg-pastel-butter'
-          : 'border-peach-mid/50 bg-pastel-peach/40'
+          ? 'border-apricot-mid/60 bg-wash-butter'
+          : 'border-peach-mid/40 bg-wash-peach'
       }`}
     >
       <span className="flex size-11 shrink-0 items-center justify-center rounded-[14px] bg-pastel-lilac text-lilac-ink ring-1 ring-white/70">

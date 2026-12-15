@@ -32,8 +32,8 @@ export function FileDropzone({
       {...handlers}
       className={`relative flex flex-col items-center justify-center overflow-hidden rounded-card border-2 border-dashed px-6 py-12 text-center transition-colors ${
         isDragging
-          ? 'border-apricot-mid bg-pastel-butter'
-          : 'border-sky-mid/60 bg-pastel-sky hover:border-sage-mid/70'
+          ? 'border-apricot-mid bg-wash-butter'
+          : 'border-sky-mid/50 bg-wash-sky hover:border-sage-mid/60'
       }`}
     >
       <span

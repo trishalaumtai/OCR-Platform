@@ -67,9 +67,10 @@ export function ElementBlock({
     // box on the preview. Keys pressed inside its own controls (edit, undo, details) are ignored.
     <div
       className={`group relative py-3 pr-10 pl-5 transition-colors ${
-        // Selected: a clear blue tint, outline and left bar (the pale yellow was hard to see).
+        // Selected: a faint blue tint plus a firm outline and left bar, so it stays obvious
+        // without colouring the block.
         selected
-          ? 'bg-pastel-sky shadow-[inset_5px_0_0_var(--color-sky-ink)] ring-2 ring-sky-ink/40 ring-inset'
+          ? 'bg-wash-sky shadow-[inset_5px_0_0_var(--color-sky-ink)] ring-2 ring-sky-ink/40 ring-inset'
           : highlighted
             ? 'bg-cream'
             : ''
@@ -275,7 +276,7 @@ function FormulaContent({ latex }: { latex: string }) {
   if (!latex.trim()) return <p className="text-sm text-body">{t('elements.formulaEmpty')}</p>
   return (
     <div className="pr-6">
-      <p className="rounded-panel bg-pastel-rose/60 px-4 py-3 text-center font-sans text-lg font-semibold text-ink">
+      <p className="rounded-panel bg-wash-rose px-4 py-3 text-center font-sans text-lg font-semibold text-ink">
         {formulaToReadable(latex)}
       </p>
       <details className="mt-1">
@@ -341,7 +342,7 @@ function PictureContent({ element, described }: { element: OcrElement; described
           className="block max-h-72 max-w-full rounded-panel border border-line bg-surface object-contain"
         />
       )}
-      <div className="flex gap-3 rounded-panel border border-lilac-mid/50 bg-pastel-lilac/50 px-3.5 py-3">
+      <div className="flex gap-3 rounded-panel border border-lilac-mid/30 bg-wash-lilac px-3.5 py-3">
         {/* The placeholder icon only when the picture itself is not shown: beside the real
             picture it looked like something had not loaded. */}
         {(!src || failed) && (

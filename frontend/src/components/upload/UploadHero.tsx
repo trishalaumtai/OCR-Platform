@@ -3,16 +3,16 @@ import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 /**
- * Welcome banner at the top of the upload page: one flat peach panel, white document cards and
- * flat pastel icon tiles. Ink text, never a dark band and no gradient wash.
+ * Welcome banner at the top of the upload page: one faint peach tint (a warm off-white block),
+ * white document cards and flat pastel icon tiles. Ink text, never a dark band and no gradient.
  */
 export function UploadHero() {
   const { t } = useTranslation()
   return (
-    <section className="relative overflow-hidden rounded-card bg-pastel-peach px-6 py-7 text-ink shadow-soft ring-1 ring-white/60 sm:px-8 sm:py-9">
+    <section className="relative overflow-hidden rounded-card border border-line bg-wash-peach px-6 py-7 text-ink shadow-soft sm:px-8 sm:py-9">
       <div className="relative flex items-center gap-6">
         <div className="max-w-xl">
-          <p className="inline-flex items-center gap-1.5 rounded-full bg-surface px-3 py-1 text-[11px] font-bold tracking-[0.14em] text-peach-ink uppercase ring-1 ring-peach-mid/60">
+          <p className="inline-flex items-center gap-1.5 rounded-full bg-surface px-3 py-1 text-[11px] font-bold tracking-[0.14em] text-peach-ink uppercase ring-1 ring-peach-mid/50">
             <Sparkles className="size-3.5 text-peach-ink" aria-hidden /> {t('upload.hero.badge')}
           </p>
           <h1 className="mt-3 text-[28px] leading-[1.12] font-extrabold tracking-[-0.02em] text-ink sm:text-[34px]">

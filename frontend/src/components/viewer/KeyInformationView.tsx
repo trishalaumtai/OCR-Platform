@@ -849,7 +849,7 @@ function AiFill({
 
   return (
     <section
-      className="space-y-3 rounded-panel border border-pastel-lilac bg-pastel-lilac/30 p-4"
+      className="space-y-3 rounded-panel border border-lilac-mid/30 bg-wash-lilac p-4"
       aria-labelledby="ai-fill-heading"
     >
       <h3 id="ai-fill-heading" className="flex items-center gap-2 text-sm font-bold text-ink">
