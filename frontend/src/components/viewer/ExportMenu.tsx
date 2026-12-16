@@ -281,9 +281,13 @@ export function ExportMenu({
   )
 }
 
-/** One format of the menu: its name, "Recommended", and its hint or why it is not available. */
+/**
+ * One format of the menu: its name and its hint or why it is not available. No "Recommended"
+ * badge for now: `recommended` is still worked out (see exportOptions) for a later version that
+ * suggests a format to the user.
+ */
 function FormatItem({
-  option: { format, unavailable, recommended },
+  option: { format, unavailable },
   counts,
   onChoose,
   indented = false,
@@ -308,11 +312,6 @@ function FormatItem({
     >
       <span className="text-ink flex items-center gap-2 text-sm font-bold">
         {t(`export.formats.${format}.label`)}
-        {recommended && (
-          <span className="bg-pastel-lilac text-lilac-ink rounded-full px-2 py-0.5 text-[10px] font-bold tracking-wide uppercase">
-            {t('common.recommended')}
-          </span>
-        )}
       </span>
       <span className="text-body text-xs">
         {counted ? t(counted[0], counted[1]) : t(unavailable ?? `export.formats.${format}.hint`)}

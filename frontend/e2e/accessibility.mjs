@@ -332,8 +332,8 @@ check(
   names.join(' | '),
 )
 
-await clickByText('a', 'Back to upload')
-await waitText('Process again')
+await clickByText('button', 'Back to upload')
+await waitText('Browse files')
 
 // ── Sign-in page (a browser that is not signed in) ──────────────────────────
 const visitor = await (await browser.createBrowserContext()).newPage()

@@ -112,6 +112,11 @@ interface ZipExportPanelProps {
   batchId?: string
   /** Batch page: every document of the batch has finished (so "all of them" means the batch). */
   batchFinished?: boolean
+  /**
+   * Show the panel's own "Select all completed" button. My documents turns it off: its list already
+   * has one beside the checkboxes, and two buttons for the same thing were confusing.
+   */
+  showSelectAll?: boolean
 }
 
 /**
@@ -125,6 +130,7 @@ export function ZipExportPanel({
   onSelectedChange,
   batchId,
   batchFinished = false,
+  showSelectAll = true,
 }: ZipExportPanelProps) {
   const { t, i18n } = useTranslation()
   const formatId = useId()
@@ -176,19 +182,21 @@ export function ZipExportPanel({
       <div className="space-y-3 p-5" data-testid="zip-export">
         <p className="text-body text-sm">{t('zipExport.description')}</p>
         <div className="flex flex-wrap items-end gap-2">
-          <button
-            type="button"
-            onClick={() => onSelectedChange(allSelected ? new Set() : new Set(completed))}
-            disabled={completed.length === 0}
-            className={`${SECONDARY_BUTTON} px-3 py-1.5 text-xs`}
-          >
-            {allSelected ? (
-              <CheckSquare className="size-3.5" aria-hidden />
-            ) : (
-              <Square className="size-3.5" aria-hidden />
-            )}
-            {allSelected ? t('zipExport.clearSelection') : t('zipExport.selectAllCompleted')}
-          </button>
+          {showSelectAll && (
+            <button
+              type="button"
+              onClick={() => onSelectedChange(allSelected ? new Set() : new Set(completed))}
+              disabled={completed.length === 0}
+              className={`${SECONDARY_BUTTON} px-3 py-1.5 text-xs`}
+            >
+              {allSelected ? (
+                <CheckSquare className="size-3.5" aria-hidden />
+              ) : (
+                <Square className="size-3.5" aria-hidden />
+              )}
+              {allSelected ? t('zipExport.clearSelection') : t('zipExport.selectAllCompleted')}
+            </button>
+          )}
           <div className="flex flex-col gap-1">
             <label htmlFor={formatId} className="text-body text-xs font-bold">
               {t('zipExport.formatLabel')}

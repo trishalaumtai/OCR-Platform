@@ -170,16 +170,20 @@ check(
 // ── Corrections are saved with the document, so processing again loses nothing ──
 await editFirst('KEEP ME')
 check('save: corrections saved to the server', await waitText('Saved.', 4000))
-await clickByText('a', 'Back to upload')
-await waitText('Process again')
 const dialogCount = dialogs.length
-await clickByText('button', 'Process again')
+await clickByText('button', 'Back to upload')
 await page
-  .waitForFunction(() => location.pathname.startsWith('/review/'), { timeout: 15000 })
+  .waitForFunction(() => location.pathname === '/upload', { timeout: 5000 })
   .catch(() => null)
 await wait(500)
-check('save: Process again does not ask once corrections are saved', dialogs.length === dialogCount)
-check('save: the new result starts without corrections', !(await text()).includes('KEEP ME'))
+t = await text()
+check(
+  'back: a fresh upload page (no file left to replace or process again)',
+  t.includes('Browse files') && !t.includes('Process again') && !t.includes('Replace'),
+)
+check('back: no "unsaved corrections" question once they are saved', dialogs.length === dialogCount)
+await clickByText('a', 'My documents')
+check('back: the document is kept in My documents', await waitText('Open', 5000))
 
 // ── Another file: tables ────────────────────────────────────────────────────
 check('table: processed', await processScenario('table', { file: 'photo.png' }))

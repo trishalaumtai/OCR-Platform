@@ -189,6 +189,8 @@ function ReviewResult() {
     reviewPage: pageIndex,
     setReviewPage,
     setFields,
+    flushCorrections,
+    removeFile,
   } = useOcrSession()
   const { t, i18n } = useTranslation()
   const navigate = useNavigate()
@@ -220,6 +222,19 @@ function ReviewResult() {
   const attention = pagesNeedingAttention(result, warnings)
   const attentionSet = new Set(attention)
   const statusOf = (index: number): PageStatus => pageAt(result, index)?.quality ?? 'missing'
+
+  // The document is already stored (My documents has it), so going back starts afresh: an empty
+  // upload page, not this file waiting to be replaced. Pending corrections are saved first; if
+  // that fails, stay here so nothing is lost (the page shows that they were not saved).
+  async function startNewDocument() {
+    try {
+      await flushCorrections()
+    } catch {
+      return
+    }
+    navigate('/upload')
+    removeFile()
+  }
 
   async function handleDelete() {
     if (
@@ -274,9 +289,13 @@ function ReviewResult() {
         })}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Link to="/upload" className={SECONDARY_BUTTON}>
+            <button
+              type="button"
+              onClick={() => void startNewDocument()}
+              className={SECONDARY_BUTTON}
+            >
               <ArrowLeft className="size-4" aria-hidden /> {t('review.backToUpload')}
-            </Link>
+            </button>
             <button
               type="button"
               onClick={handleDelete}

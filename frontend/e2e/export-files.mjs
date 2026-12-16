@@ -27,7 +27,7 @@ const docx = (file) => {
   }
 }
 
-// ── Word, recommended for "Editable document" ──────────────────────────────
+// ── Word first for "Editable document" ─────────────────────────────────────
 await processScenario('standard')
 const items = await menuItems()
 check(
@@ -36,13 +36,13 @@ check(
   JSON.stringify(items.map((i) => i.label)),
 )
 check(
-  'Word is recommended for "Editable document"',
+  'no "Recommended" badge in the menu (kept for a later version)',
   await page.evaluate(async () => {
     document.querySelector('button[aria-haspopup=menu]').click()
     await new Promise((r) => setTimeout(r, 150))
-    const first = document.querySelector('[role=menuitem]')?.innerText ?? ''
+    const text = document.querySelector('[role=menu]')?.innerText ?? ''
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
-    return /Recommended/i.test(first)
+    return text.length > 0 && !/Recommended/i.test(text)
   }),
 )
 await wait(200)

@@ -247,7 +247,11 @@ await other.close()
 // ── ZIP of several documents, prepared on the server ────────────────────────
 await page.goto(`${BASE}/documents`, { waitUntil: 'networkidle0' })
 check('zip: panel shown on My documents', await waitText('Download several documents', 5000))
-await clickByText('button', 'Select all completed')
+check(
+  'zip: only one "select all" on My documents',
+  !(await text()).includes('Select all completed'),
+)
+await clickByText('[data-testid=selection-bar] button', 'Select all')
 await page.select('[data-testid=zip-export] select', 'txt')
 const zipsBefore = new Set(fs.readdirSync(downloads))
 await clickByText('button', 'Download as ZIP')

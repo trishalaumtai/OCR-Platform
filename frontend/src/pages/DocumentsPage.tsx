@@ -377,7 +377,12 @@ export function DocumentsPage() {
       </Panel>
       {/* Below the list: pick documents in the list first, then download them together. */}
       {documents !== null && documents.length > 0 && (
-        <ZipExportPanel documents={documents} selected={selected} onSelectedChange={setChosen} />
+        <ZipExportPanel
+          documents={documents}
+          selected={selected}
+          onSelectedChange={setChosen}
+          showSelectAll={false}
+        />
       )}
     </div>
   )
