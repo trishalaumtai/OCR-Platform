@@ -59,7 +59,7 @@ function SignedInOnly() {
 function PageLoading() {
   return (
     <div className="flex h-full items-center justify-center p-16" role="status">
-      <LoaderCircle className="size-8 animate-spin text-amber" aria-hidden />
+      <LoaderCircle className="text-amber size-8 animate-spin" aria-hidden />
     </div>
   )
 }

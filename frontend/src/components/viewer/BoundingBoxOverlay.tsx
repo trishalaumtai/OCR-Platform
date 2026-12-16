@@ -67,7 +67,7 @@ export function BoundingBoxOverlay({
             }
             title={t('elements.boxTitle', { type })}
             style={bboxToPercentStyle(box)}
-            className={`pointer-events-auto absolute cursor-pointer rounded-[4px] border transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-amber ${
+            className={`focus-visible:outline-bronze-strong pointer-events-auto absolute cursor-pointer rounded-[4px] border transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 ${
               highlighted ? `${style.boxSelected} border-2 ring-4` : `${style.box} hover:border-2`
             }`}
           />

@@ -44,7 +44,14 @@
     "unreachableBody": "Pastikan pelayan platform sedang berjalan, kemudian cuba lagi.",
     "failed": "Log masuk tidak berjaya. Sila cuba lagi.",
     "signOut": "Log keluar",
-    "signOutTitle": "Log masuk sebagai {{name}}. Log keluar"
+    "signOutTitle": "Log masuk sebagai {{name}}. Log keluar",
+    "panel": {
+      "title": "Jadikan dokumen teks yang boleh digunakan",
+      "read": "Teks dan jadual daripada PDF, imbasan dan foto",
+      "review": "Semak dan betulkan setiap halaman",
+      "export": "Eksport ke Word, PDF, Excel dan lain-lain",
+      "privacy": "Dipadam secara automatik selepas 24 jam"
+    }
   },
   "shell": {
     "brand": {
@@ -53,11 +60,17 @@
     },
     "nav": {
       "label": "Utama",
-      "newDocument": "Dokumen Baharu",
-      "review": "Semakan Dokumen",
+      "newDocument": "Dokumen baharu",
+      "review": "Semakan dokumen",
       "documents": "Dokumen saya",
       "privacy": "Privasi",
-      "compare": "Bandingkan dokumen"
+      "compare": "Bandingkan dokumen",
+      "short": {
+        "newDocument": "Baharu",
+        "review": "Semakan",
+        "documents": "Dokumen",
+        "privacy": "Privasi"
+      }
     },
     "tip": {
       "title": "Petua untuk hasil terbaik",
@@ -80,15 +93,22 @@
     "ocrUnavailable": "Perkhidmatan OCR tidak tersedia",
     "ocrDegraded": "Perkhidmatan OCR tersedia sebahagiannya"
   },
+  "flow": {
+    "label": "Langkah",
+    "upload": "Muat naik",
+    "check": "Semak",
+    "export": "Eksport",
+    "done": "(selesai)"
+  },
   "upload": {
     "hero": {
-      "badge": "Dokumen baharu",
       "title": "Ekstrak teks, jadual dan banyak lagi daripada sebarang dokumen",
-      "subtitle": "Muat naik fail, semak pratonton, kemudian tekan Proses."
+      "subtitle": "Tak perlu menaip semula. Biar kami yang membacanya."
     },
     "dropzone": {
       "drag": "Seret dan lepaskan dokumen di sini",
       "drop": "Lepaskan dokumen untuk memilihnya",
+      "tap": "Pilih dokumen untuk dibaca",
       "or": "atau",
       "browse": "Pilih fail",
       "limits": "{{formats}} · sehingga {{max}} MB setiap satu · satu dokumen, atau sehingga {{files}} sekali gus"
@@ -176,7 +196,7 @@
       },
       "batchLine": "Setiap dokumen: {{options}}"
     },
-    "processHint": "Tekan Proses untuk membaca dokumen. Anda memilih format fail kemudian, semasa mengeksport: Word, PDF, Excel, teks dan lain-lain."
+    "processHint": "Selepas dibaca, eksportnya ke Word, PDF, Excel dan lain-lain."
   },
   "fileProblems": {
     "unsupported": "Format fail ini tidak disokong. Sila pilih PDF atau imej ({{formats}}).",
@@ -225,8 +245,12 @@
     "zoomOut": "Zum keluar",
     "zoomIn": "Zum masuk",
     "zoomTitle": "Berbanding saiz muat satu halaman penuh",
-    "fit": "Muat",
-    "fitTitle": "Muatkan seluruh halaman dalam pratonton"
+    "fitPage": "Muat halaman",
+    "fitPageTitle": "Tunjukkan seluruh halaman",
+    "fullScreen": "Skrin penuh",
+    "exitFullScreen": "Keluar skrin penuh",
+    "hint": "Ctrl + tatal untuk zum",
+    "viewportLabel": "Halaman dokumen. Guna + dan − untuk zum, 0 untuk muat, dan kekunci anak panah untuk bergerak."
   },
   "review": {
     "processingTitle": "Masih diproses",
@@ -255,25 +279,6 @@
       "text": "Teks",
       "tables": "Jadual",
       "fields": "Maklumat penting"
-    },
-    "technicalDetails": "Butiran teknikal",
-    "rawNote": "Data mentah ialah apa yang dipulangkan oleh OCR, tanpa pembetulan anda.",
-    "rawPage": "Data mentah untuk halaman {{page}} (JSON)",
-    "rawAll": "Data mentah untuk keseluruhan hasil (JSON)",
-    "copyJson": "Salin JSON",
-    "summary": {
-      "uploadedFile": "Fail dimuat naik",
-      "resultDocument": "Dokumen hasil",
-      "pages": "Halaman",
-      "goal": "Matlamat",
-      "modeUsed": "Mod digunakan",
-      "modeEngineSent": "Mod / enjin dihantar",
-      "serviceDefault": "lalai perkhidmatan",
-      "pictureDescriptions": "Huraian gambar",
-      "pictureCrops": "Keratan gambar",
-      "expertOverrides": "Tetapan pakar",
-      "parser": "Penghurai",
-      "jobId": "ID tugasan"
     },
     "page": {
       "resultFor": "Hasil untuk halaman {{page}}",
@@ -313,7 +318,9 @@
       "saving": "Menyimpan…",
       "failed": "Belum disimpan: semak sambungan anda; perubahan seterusnya akan mencuba lagi."
     },
-    "findKeyInfo": "Cari maklumat penting"
+    "findKeyInfo": "Cari maklumat penting",
+    "resizePanels": "Ubah saiz panel dokumen dan hasil",
+    "resizePanelsTitle": "Seret untuk ubah saiz. Klik dua kali untuk set semula."
   },
   "documents": {
     "title": "Dokumen saya",

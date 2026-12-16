@@ -186,6 +186,13 @@ await shot('reloaded.png')
 
 // ── My documents ────────────────────────────────────────────────────────────
 await clickByText('a', 'My documents')
+// Wait for the list itself: the file name is still on screen from the review page meanwhile.
+await page
+  .waitForFunction(
+    () => location.pathname === '/documents' && !document.querySelector('main .animate-spin'),
+    { timeout: 8000 },
+  )
+  .catch(() => null)
 check('list: shows the document', await waitText('multi_page-three-pages.pdf', 5000))
 t = await text()
 check('list: status and expiry', t.includes('Ready') && t.includes('Deleted automatically on'))

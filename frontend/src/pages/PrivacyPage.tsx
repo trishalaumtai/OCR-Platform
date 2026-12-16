@@ -76,8 +76,8 @@ export function PrivacyPage() {
     <div className="mx-auto max-w-3xl space-y-6 p-4 sm:p-6 lg:p-8">
       <PageHeader title={t('privacy.title')} description={t('privacy.description')} />
       <Panel className="overflow-hidden">
-        <div aria-hidden className="h-[3px] bg-amber" />
-        <div className="divide-y divide-line-soft">
+        <div aria-hidden className="bg-amber h-[3px]" />
+        <div className="divide-line-soft divide-y">
           {sections
             .filter(({ body }) => body)
             .map(({ key, body }) => {
@@ -96,17 +96,17 @@ export function PrivacyPage() {
                     <Icon className="size-5" />
                   </span>
                   <div className="min-w-0">
-                    <h2 id={`privacy-${key}`} className="text-lg font-bold text-ink">
+                    <h2 id={`privacy-${key}`} className="text-ink text-lg font-bold">
                       {t(`privacy.${key}.title`)}
                     </h2>
-                    <p className="mt-1.5 text-sm leading-relaxed text-body">{body}</p>
+                    <p className="text-body mt-1.5 text-sm leading-relaxed">{body}</p>
                   </div>
                 </section>
               )
             })}
         </div>
       </Panel>
-      <p className="text-sm text-body">{t('privacy.contact')}</p>
+      <p className="text-body text-sm">{t('privacy.contact')}</p>
       <Link to="/upload" className={SECONDARY_BUTTON}>
         <ArrowLeft className="size-4" aria-hidden /> {t('privacy.back')}
       </Link>

@@ -45,7 +45,7 @@ export function SummaryView({ result, onLocate }: { result: SummaryResult; onLoc
       )}
       {(result.important_dates ?? []).length > 0 && (
         <div>
-          <h4 className="mb-1 text-[11px] font-bold tracking-[0.14em] text-bronze uppercase">
+          <h4 className="text-bronze mb-1 text-[11px] font-bold tracking-[0.14em] uppercase">
             {t('aiTools.summary.dates')}
           </h4>
           <ul className="mt-1 space-y-1">
@@ -76,7 +76,9 @@ function PointList({
 }) {
   return (
     <div>
-      <h4 className="mb-1 text-[11px] font-bold tracking-[0.14em] text-bronze uppercase">{title}</h4>
+      <h4 className="text-bronze mb-1 text-[11px] font-bold tracking-[0.14em] uppercase">
+        {title}
+      </h4>
       <ul className="mt-1 list-disc space-y-1 pl-5">
         {items.map((item, i) => (
           <li key={i} className={AI_TEXT}>
@@ -111,7 +113,7 @@ export function TranslationView({
 
   return (
     <div className="space-y-3">
-      <p className="text-xs text-body">
+      <p className="text-body text-xs">
         {t('aiTools.translation.direction', {
           source: t(`aiTools.languages.${result.source_language}`),
           target: t(`aiTools.languages.${result.target}`),
@@ -147,8 +149,8 @@ export function TranslationView({
         </span>
       </div>
       {(result.pages ?? []).map((page) => (
-        <section key={page.page} className="rounded-panel border border-line bg-surface p-3.5">
-          <h4 className="text-[11px] font-bold tracking-wide text-bronze uppercase">
+        <section key={page.page} className="rounded-panel border-line bg-surface border p-3.5">
+          <h4 className="text-bronze text-[11px] font-bold tracking-wide uppercase">
             {t('aiTools.translation.pageHeading', { page: page.page + 1 })}
           </h4>
           <p className={`mt-1 ${AI_TEXT}`}>{page.text}</p>
@@ -161,11 +163,11 @@ export function TranslationView({
 function VerifiedBadge({ verified }: { verified: boolean }) {
   const { t } = useTranslation()
   return verified ? (
-    <span className="inline-flex items-center gap-1 rounded-full bg-pastel-sage px-2.5 py-0.5 text-[11px] font-bold text-sage-ink">
+    <span className="bg-pastel-sage text-sage-ink inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold">
       <CheckCircle2 className="size-3" aria-hidden /> {t('aiTools.verified')}
     </span>
   ) : (
-    <span className="inline-flex items-center gap-1 rounded-full bg-pastel-butter px-2.5 py-0.5 text-[11px] font-bold text-butter-ink">
+    <span className="bg-pastel-butter text-butter-ink inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold">
       <CircleHelp className="size-3" aria-hidden /> {t('aiTools.unverified')}
     </span>
   )
@@ -176,17 +178,17 @@ function CitationList({ citations, onLocate }: { citations: Citation[]; onLocate
   if (!citations.length) return null
   return (
     <div>
-      <h4 className="mb-1 text-[11px] font-bold tracking-[0.14em] text-bronze uppercase">
+      <h4 className="text-bronze mb-1 text-[11px] font-bold tracking-[0.14em] uppercase">
         {t('aiTools.question.sources')}
       </h4>
       <ul className="mt-1 space-y-2">
         {citations.map((citation, i) => (
-          <li key={i} className="rounded-panel border border-line bg-surface p-3">
+          <li key={i} className="rounded-panel border-line bg-surface border p-3">
             <p className="flex flex-wrap items-center gap-2">
               <PageLink page={citation.page} onLocate={onLocate} />
               <VerifiedBadge verified={citation.verified} />
             </p>
-            <blockquote className="mt-1 border-l-2 border-pastel-sand pl-2.5 text-xs break-words whitespace-pre-wrap text-body">
+            <blockquote className="border-pastel-sand text-body mt-1 border-l-2 pl-2.5 text-xs break-words whitespace-pre-wrap">
               {citation.excerpt}
             </blockquote>
           </li>
@@ -201,7 +203,7 @@ export function QuestionView({ result, onLocate }: { result: QuestionResult; onL
   return (
     <div className="space-y-3">
       {!result.found && (
-        <p className="text-xs font-bold text-butter-ink">{t('aiTools.question.notFound')}</p>
+        <p className="text-butter-ink text-xs font-bold">{t('aiTools.question.notFound')}</p>
       )}
       <p className={AI_TEXT}>{result.answer}</p>
       <CitationList citations={result.citations ?? []} onLocate={onLocate} />
@@ -212,13 +214,13 @@ export function QuestionView({ result, onLocate }: { result: QuestionResult; onL
 export function FindView({ result, onLocate }: { result: FindResult; onLocate: LocateFn }) {
   const { t } = useTranslation()
   if (!result.found || !(result.items ?? []).length) {
-    return <p className="text-sm text-body">{t('aiTools.find.nothing')}</p>
+    return <p className="text-body text-sm">{t('aiTools.find.nothing')}</p>
   }
   return (
-    <div className="overflow-x-auto rounded-panel border border-line bg-surface">
+    <div className="rounded-panel border-line bg-surface overflow-x-auto border">
       <table className="w-full min-w-[32rem] text-left text-sm">
         <caption className="sr-only">{t('aiTools.find.caption')}</caption>
-        <thead className="bg-cream text-xs font-bold text-body">
+        <thead className="bg-cream text-body text-xs font-bold">
           <tr>
             <th scope="col" className="px-3 py-2">
               {t('aiTools.find.label')}
@@ -234,7 +236,7 @@ export function FindView({ result, onLocate }: { result: FindResult; onLocate: L
             </th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-line-soft align-top">
+        <tbody className="divide-line-soft divide-y align-top">
           {result.items.map((item, i) => (
             <tr key={i}>
               <td className="px-3 py-2 break-words">{item.label}</td>
@@ -242,7 +244,7 @@ export function FindView({ result, onLocate }: { result: FindResult; onLocate: L
               <td className="px-3 py-2">
                 <PageLink page={item.page} onLocate={onLocate} />
               </td>
-              <td className="px-3 py-2 text-xs break-words text-body">
+              <td className="text-body px-3 py-2 text-xs break-words">
                 <span className="whitespace-pre-wrap">{item.excerpt}</span>
                 <span className="mt-1 block">
                   <VerifiedBadge verified={item.verified} />
@@ -279,12 +281,12 @@ export function ReviewView({
   const { t } = useTranslation()
   const suggestions = orderSuggestions(task.result?.suggestions ?? [])
   if (suggestions.length === 0) {
-    return <p className="text-sm text-body">{t('aiTools.review.none')}</p>
+    return <p className="text-body text-sm">{t('aiTools.review.none')}</p>
   }
   const pending = suggestions.filter((s) => s.status === 'pending').length
   return (
     <div className="space-y-2">
-      <p className="text-xs text-body">
+      <p className="text-body text-xs">
         {t('aiTools.review.count', { count: suggestions.length, pending })}{' '}
         {t('aiTools.review.howUndo')}
       </p>
@@ -295,10 +297,10 @@ export function ReviewView({
           return (
             <li
               key={suggestion.id}
-              className="rounded-panel border border-line bg-surface p-3.5"
+              className="rounded-panel border-line bg-surface border p-3.5"
               data-testid="review-suggestion"
             >
-              <p className="flex flex-wrap items-center gap-2 text-xs text-body">
+              <p className="text-body flex flex-wrap items-center gap-2 text-xs">
                 <PageLink page={suggestion.page} element={suggestion.element} onLocate={onLocate} />
                 <span>
                   {t(`aiTools.review.reasons.${suggestion.reason}`, {
@@ -318,19 +320,19 @@ export function ReviewView({
                 )}
               </p>
               <dl className="mt-2 grid gap-2 sm:grid-cols-2">
-                <div className="min-w-0 rounded-[14px] bg-cream p-2.5">
-                  <dt className="text-[11px] font-bold text-body">
+                <div className="bg-cream min-w-0 rounded-[14px] p-2.5">
+                  <dt className="text-body text-[11px] font-bold">
                     {t('aiTools.review.original')}
                   </dt>
-                  <dd className="text-sm break-words whitespace-pre-wrap text-ink">
+                  <dd className="text-ink text-sm break-words whitespace-pre-wrap">
                     {suggestion.original}
                   </dd>
                 </div>
-                <div className="min-w-0 rounded-[14px] bg-wash-lilac p-2.5">
-                  <dt className="text-[11px] font-bold tracking-wide text-lilac-ink uppercase">
+                <div className="bg-wash-lilac min-w-0 rounded-[14px] p-2.5">
+                  <dt className="text-lilac-ink text-[11px] font-bold tracking-wide uppercase">
                     {t('aiTools.review.suggested')}
                   </dt>
-                  <dd className="text-sm break-words whitespace-pre-wrap text-ink">
+                  <dd className="text-ink text-sm break-words whitespace-pre-wrap">
                     {suggestion.suggestion}
                   </dd>
                 </div>
@@ -355,7 +357,9 @@ export function ReviewView({
                     <X className="size-3.5" aria-hidden /> {t('aiTools.suggestion.reject')}
                   </button>
                   {!stillApplies && (
-                    <span className="text-xs font-bold text-butter-ink">{t('aiTools.review.stale')}</span>
+                    <span className="text-butter-ink text-xs font-bold">
+                      {t('aiTools.review.stale')}
+                    </span>
                   )}
                 </div>
               )}

@@ -3,6 +3,7 @@ import { useId, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { OcrElement } from '../../types/ocr'
 import { padRows, parseLatexTable, rowsToLatexTable } from '../../utils/latexTable'
+import { PRIMARY_BUTTON } from '../common/buttonStyles'
 
 interface ElementEditorProps {
   element: OcrElement
@@ -56,7 +57,7 @@ function TextEditor({ element, onSave, onCancel }: ElementEditorProps) {
 
   return (
     <form onSubmit={submit} className="space-y-2 pr-6">
-      <label htmlFor={id} className="block text-xs font-bold text-body">
+      <label htmlFor={id} className="text-body block text-xs font-bold">
         {label}
       </label>
       <textarea
@@ -66,7 +67,7 @@ function TextEditor({ element, onSave, onCancel }: ElementEditorProps) {
         autoFocus
         onChange={(e) => setText(e.target.value)}
         onKeyDown={shortcuts(save, onCancel)}
-        className={`block w-full resize-y rounded-input border border-line bg-paper px-3 py-2.5 text-sm text-ink outline-none focus:border-amber focus:bg-surface focus:ring-2 focus:ring-amber/20 ${
+        className={`rounded-input border-line bg-paper text-ink focus:border-amber focus:bg-surface focus:ring-amber/20 block w-full resize-y border px-3 py-2.5 text-sm outline-none focus:ring-2 ${
           element.type === 'Formula' || element.type === 'Table' ? 'font-mono text-xs' : ''
         }`}
       />
@@ -98,21 +99,21 @@ function TableEditor({
 
   return (
     <form onSubmit={submit} className="space-y-2 pr-6">
-      <p className="text-xs font-bold text-body">{t('correction.correctCells')}</p>
-      <div className="overflow-x-auto rounded-panel border border-line">
+      <p className="text-body text-xs font-bold">{t('correction.correctCells')}</p>
+      <div className="rounded-panel border-line overflow-x-auto border">
         <table className="min-w-full border-collapse text-sm">
           <tbody>
             {rows.map((row, r) => (
               <tr key={r} className={r === 0 ? 'bg-cream' : undefined}>
                 {row.map((cell, c) => (
-                  <td key={c} className="border border-line-soft p-0.5">
+                  <td key={c} className="border-line-soft border p-0.5">
                     <input
                       value={cell}
                       autoFocus={r === 0 && c === 0}
                       aria-label={t('correction.cell', { row: r + 1, column: c + 1 })}
                       onChange={(e) => setCell(r, c, e.target.value)}
                       onKeyDown={shortcuts(save, onCancel)}
-                      className={`w-full min-w-24 rounded-[10px] bg-transparent px-2 py-1 text-ink outline-none focus:bg-surface focus:ring-2 focus:ring-amber/25 ${
+                      className={`text-ink focus:bg-surface focus:ring-amber/25 w-full min-w-24 rounded-[10px] bg-transparent px-2 py-1 outline-none focus:ring-2 ${
                         r === 0 ? 'font-semibold' : ''
                       }`}
                     />
@@ -132,20 +133,17 @@ function EditorActions({ onCancel }: { onCancel: () => void }) {
   const { t } = useTranslation()
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <button
-        type="submit"
-        className="inline-flex items-center gap-1 rounded-full bg-brown-deep px-3.5 py-1.5 text-sm font-bold text-white shadow-soft-sm transition hover:bg-brown-deep/90 hover:ring-2 hover:ring-amber/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber"
-      >
+      <button type="submit" className={`${PRIMARY_BUTTON} gap-1 px-3.5 py-1.5`}>
         <Check className="size-3.5" aria-hidden /> {t('correction.save')}
       </button>
       <button
         type="button"
         onClick={onCancel}
-        className="inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-sm font-bold text-body hover:bg-cream hover:text-ink"
+        className="text-body hover:bg-cream hover:text-ink inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-sm font-bold"
       >
         <X className="size-3.5" aria-hidden /> {t('common.cancel')}
       </button>
-      <span className="text-xs text-body">{t('correction.shortcuts')}</span>
+      <span className="text-body text-xs">{t('correction.shortcuts')}</span>
     </div>
   )
 }

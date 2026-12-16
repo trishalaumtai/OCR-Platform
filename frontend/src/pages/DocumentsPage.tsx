@@ -13,7 +13,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { Alert } from '../components/common/Alert'
-import { PRIMARY_BUTTON, SECONDARY_BUTTON } from '../components/common/buttonStyles'
+import { DANGER_BUTTON, PRIMARY_BUTTON, SECONDARY_BUTTON } from '../components/common/buttonStyles'
 import { SelectBox } from '../components/exports/SelectBox'
 import { ZipExportPanel } from '../components/exports/ZipExportPanel'
 import { PageHeader } from '../components/common/PageHeader'
@@ -161,7 +161,7 @@ export function DocumentsPage() {
   }
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6 p-4 sm:p-6 lg:p-8">
+    <div className="mx-auto max-w-7xl space-y-6 p-4 sm:p-6 lg:p-8">
       <PageHeader
         title={t('documents.title')}
         description={t('documents.description')}
@@ -218,17 +218,17 @@ export function DocumentsPage() {
               </Alert>
             </div>
           )}
-          <ul className="divide-y divide-line-soft" data-testid="batch-list">
+          <ul className="divide-line-soft divide-y" data-testid="batch-list">
             {batches.map((batch) => (
               <li
                 key={batch.batch_id}
-                className="flex flex-wrap items-center gap-x-4 gap-y-2 border-l-[3px] border-lilac-mid/60 bg-wash-lilac px-5 py-3 transition-colors hover:bg-paper"
+                className="border-lilac-mid/60 bg-wash-lilac hover:bg-paper flex flex-wrap items-center gap-x-4 gap-y-2 border-l-[3px] px-5 py-3 transition-colors"
               >
-                <span className="flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-pastel-periwinkle text-periwinkle-ink ring-1 ring-periwinkle-mid/50">
+                <span className="bg-pastel-periwinkle text-periwinkle-ink ring-periwinkle-mid/50 flex size-8 shrink-0 items-center justify-center rounded-[10px] ring-1">
                   <Layers className="size-4" aria-hidden />
                 </span>
                 <div className="min-w-0 flex-1 basis-48">
-                  <p className="text-sm font-bold text-ink">
+                  <p className="text-ink text-sm font-bold">
                     {batchPart(batch)
                       ? t('documents.batchPartName', {
                           ...batchPart(batch),
@@ -238,7 +238,7 @@ export function DocumentsPage() {
                           date: formatDateTime(batch.created_at, i18n.language),
                         })}
                   </p>
-                  <p className="text-xs text-body">
+                  <p className="text-body text-xs">
                     {t('documents.batchMeta', {
                       done: batch.counts.done,
                       total: Math.max(batch.planned_documents, batch.documents),
@@ -255,9 +255,6 @@ export function DocumentsPage() {
           </ul>
         </Panel>
       )}
-      {documents !== null && documents.length > 0 && (
-        <ZipExportPanel documents={documents} selected={selected} onSelectedChange={setChosen} />
-      )}
       {deleteFailed && (
         <Alert variant="error" title={t('documents.deleteFailed')}>
           {t('documents.deleteFailedBody')}
@@ -265,26 +262,26 @@ export function DocumentsPage() {
       )}
 
       <Panel className="overflow-hidden">
-        <div aria-hidden className="h-[3px] bg-amber" />
+        <div aria-hidden className="bg-amber h-[3px]" />
         {documents === null ? (
           !loadError && (
             <div className="flex justify-center p-12" role="status">
-              <LoaderCircle className="size-7 animate-spin text-amber" aria-hidden />
+              <LoaderCircle className="text-amber size-7 animate-spin" aria-hidden />
               <span className="sr-only">{t('common.loading')}</span>
             </div>
           )
         ) : documents.length === 0 ? (
           <div className="flex flex-col items-center gap-2 px-6 py-12 text-center">
-            <span className="mb-1 flex size-16 items-center justify-center rounded-full bg-pastel-lilac text-lilac-ink shadow-soft-sm ring-1 ring-white/70">
+            <span className="bg-pastel-lilac text-lilac-ink shadow-soft-sm mb-1 flex size-16 items-center justify-center rounded-full ring-1 ring-white/70">
               <FolderOpen className="size-8" aria-hidden />
             </span>
-            <p className="text-base font-bold text-ink">{t('documents.emptyTitle')}</p>
-            <p className="max-w-sm text-sm text-body">{t('documents.emptyBody')}</p>
+            <p className="text-ink text-base font-bold">{t('documents.emptyTitle')}</p>
+            <p className="text-body max-w-sm text-sm">{t('documents.emptyBody')}</p>
           </div>
         ) : (
           <>
             <div
-              className="flex flex-wrap items-center gap-3 border-b border-line-soft bg-paper px-5 py-3"
+              className="border-line-soft bg-paper flex flex-wrap items-center gap-3 border-b px-5 py-3"
               data-testid="selection-bar"
             >
               <button
@@ -318,7 +315,7 @@ export function DocumentsPage() {
                 {t('documents.deleteSelected', { count: selected.size })}
               </button>
             </div>
-            <ul className="divide-y divide-line-soft" aria-label={t('documents.title')}>
+            <ul className="divide-line-soft divide-y" aria-label={t('documents.title')}>
               {documents.map((document) => (
                 <li
                   key={document.job_id}
@@ -329,12 +326,12 @@ export function DocumentsPage() {
                     checked={selected.has(document.job_id)}
                     onChange={(on) => toggle(document.job_id, on)}
                   />
-                  <span className="flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-pastel-sky text-sky-ink ring-1 ring-sky-mid/50">
+                  <span className="bg-pastel-sky text-sky-ink ring-sky-mid/50 flex size-8 shrink-0 items-center justify-center rounded-[10px] ring-1">
                     <FileText className="size-4" aria-hidden />
                   </span>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-bold text-ink">{document.filename}</p>
-                    <p className="text-xs text-body">
+                    <p className="text-ink truncate text-sm font-bold">{document.filename}</p>
+                    <p className="text-body text-xs">
                       {t('documents.meta', {
                         created: formatDateTime(document.created_at, i18n.language),
                         size: formatBytes(document.size_bytes),
@@ -367,7 +364,7 @@ export function DocumentsPage() {
                       onClick={() => void handleDelete(document)}
                       disabled={deleting === document.job_id}
                       aria-label={t('documents.deleteNamed', { name: document.filename })}
-                      className={`${SECONDARY_BUTTON} hover:border-rose-mid/60 hover:bg-pastel-rose hover:text-rose-ink`}
+                      className={DANGER_BUTTON}
                     >
                       <Trash2 className="size-4" aria-hidden /> {t('documents.delete')}
                     </button>
@@ -378,6 +375,10 @@ export function DocumentsPage() {
           </>
         )}
       </Panel>
+      {/* Below the list: pick documents in the list first, then download them together. */}
+      {documents !== null && documents.length > 0 && (
+        <ZipExportPanel documents={documents} selected={selected} onSelectedChange={setChosen} />
+      )}
     </div>
   )
 }

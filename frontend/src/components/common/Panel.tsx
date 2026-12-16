@@ -37,14 +37,14 @@ export function Panel({
   return (
     <section id={id} className={`card ${className}`}>
       {title && (
-        <header className="relative flex items-center justify-between rounded-t-card border-b border-line-soft bg-surface px-5 py-3.5">
+        <header className="rounded-t-card border-line-soft bg-surface relative flex items-center justify-between border-b px-5 py-3.5">
           {tone && (
             <span
               aria-hidden
               className={`absolute top-3 bottom-3 left-5 w-[3px] rounded-full ${HEADER_RULES[tone]}`}
             />
           )}
-          <h2 className={`text-lg font-bold tracking-tight text-ink ${tone ? 'pl-3.5' : ''}`}>
+          <h2 className={`text-ink text-lg font-bold tracking-tight ${tone ? 'pl-3.5' : ''}`}>
             {title}
           </h2>
           {actions}

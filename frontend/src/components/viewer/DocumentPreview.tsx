@@ -1,5 +1,5 @@
 import { FileImage, FileWarning, LoaderCircle } from 'lucide-react'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useElementSize } from '../../hooks/useElementSize'
 import { useObjectUrl } from '../../hooks/useObjectUrl'
@@ -10,7 +10,7 @@ import { translate } from '../../i18n/i18n'
 import { fileId } from '../../utils/fileIdentity'
 import { describeFileType, previewKind } from '../../utils/fileValidation'
 import { formatBytes } from '../../utils/format'
-import { fitScale } from '../../utils/zoom'
+import { anchoredScroll, clampZoom, fitScale, nextZoom, wheelZoom } from '../../utils/zoom'
 import { PdfPasswordField } from '../upload/PdfPasswordField'
 import { PdfPageCanvas } from './PdfPageCanvas'
 import { PreviewToolbar } from './PreviewToolbar'
@@ -74,10 +74,7 @@ export function DocumentPreview({
   const { t } = useTranslation()
   if (!file) {
     return (
-      <PreviewMessage
-        className={className}
-        icon={<FileImage className="size-8 text-peach-ink" />}
-      >
+      <PreviewMessage className={className} icon={<FileImage className="text-peach-ink size-8" />}>
         {t('preview.selectDocument')}
       </PreviewMessage>
     )
@@ -130,49 +127,45 @@ function ImagePreview({
   const url = useObjectUrl(file)
   const [natural, setNatural] = useState<{ width: number; height: number } | null>(null)
   const [failed, setFailed] = useState(false)
-  const [zoom, setZoom] = useState(1)
 
   if (failed) return <PreviewUnavailable file={file} className={className} />
 
   return (
-    <div className="flex flex-col">
-      <PreviewToolbar zoom={zoom} onZoomChange={setZoom} disabled={!natural} />
-      <PreviewViewport className={className}>
-        {(available) => {
-          if (!url) return null
-          // An image is one page; the result may have more.
-          if (pageIndex > 0) return <PageNotInPreview pageIndex={pageIndex} pageCount={1} />
-          // Small images stay at their natural size rather than being blown up.
-          const scale = natural ? fitScale(natural, available, false) * zoom : 0
-          const width = natural ? natural.width * scale : 0
-          const height = natural ? natural.height * scale : 0
-          return (
-            <PageFrame
-              width={width}
-              height={height}
-              hidden={!natural}
-              overlay={natural ? renderOverlay?.({ pageIndex: 0, width, height }) : null}
-            >
-              <img
-                src={url}
-                alt={t('preview.imageAlt', { name: file.name })}
-                // Explicit width and height from the natural aspect ratio: never stretched.
-                style={natural ? { width, height } : undefined}
-                className="block max-w-none select-none"
-                draggable={false}
-                onLoad={(event) =>
-                  setNatural({
-                    width: event.currentTarget.naturalWidth,
-                    height: event.currentTarget.naturalHeight,
-                  })
-                }
-                onError={() => setFailed(true)}
-              />
-            </PageFrame>
-          )
-        }}
-      </PreviewViewport>
-    </div>
+    <PreviewShell className={className} disabled={!natural}>
+      {({ available, zoom }) => {
+        if (!url) return null
+        // An image is one page; the result may have more.
+        if (pageIndex > 0) return <PageNotInPreview pageIndex={pageIndex} pageCount={1} />
+        // Small images stay at their natural size rather than being blown up.
+        const scale = natural ? fitScale(natural, available, false) * zoom : 0
+        const width = natural ? natural.width * scale : 0
+        const height = natural ? natural.height * scale : 0
+        return (
+          <PageFrame
+            width={width}
+            height={height}
+            hidden={!natural}
+            overlay={natural ? renderOverlay?.({ pageIndex: 0, width, height }) : null}
+          >
+            <img
+              src={url}
+              alt={t('preview.imageAlt', { name: file.name })}
+              // Explicit width and height from the natural aspect ratio: never stretched.
+              style={natural ? { width, height } : undefined}
+              className="block max-w-none select-none"
+              draggable={false}
+              onLoad={(event) =>
+                setNatural({
+                  width: event.currentTarget.naturalWidth,
+                  height: event.currentTarget.naturalHeight,
+                })
+              }
+              onError={() => setFailed(true)}
+            />
+          </PageFrame>
+        )
+      }}
+    </PreviewShell>
   )
 }
 
@@ -225,7 +218,7 @@ function PdfPreview({
     return (
       <PreviewMessage
         className={className}
-        icon={<LoaderCircle className="size-6 animate-spin text-muted" />}
+        icon={<LoaderCircle className="text-muted size-6 animate-spin" />}
       >
         {t('preview.openingPdf')}
       </PreviewMessage>
@@ -236,9 +229,9 @@ function PdfPreview({
       return (
         <PreviewMessage
           className={className}
-          icon={<FileWarning className="size-8 text-butter-ink" />}
+          icon={<FileWarning className="text-butter-ink size-8" />}
         >
-          <span className="font-bold text-ink">{t('preview.pdfErrors.password.title')}</span>
+          <span className="text-ink font-bold">{t('preview.pdfErrors.password.title')}</span>
           <span className="max-w-sm">{t('pdfPassword.previewOnly')}</span>
           <span className="w-full max-w-sm">
             <PdfPasswordField
@@ -282,7 +275,6 @@ function PdfPages({
 } & PageControl) {
   const { t } = useTranslation()
   const [ownIndex, setOwnIndex] = useState(0)
-  const [zoom, setZoom] = useState(1)
   const [renderFailed, setRenderFailed] = useState(false)
   const count = doc.numPages
   const requested = controlledIndex ?? ownIndex
@@ -299,47 +291,39 @@ function PdfPages({
   }
 
   return (
-    <div className="flex flex-col">
-      <PreviewToolbar
-        zoom={zoom}
-        onZoomChange={setZoom}
-        pages={count > 1 ? { index: pageIndex, count, onChange: changePage } : undefined}
-      />
-      <PreviewViewport className={className}>
-        {(available) => {
-          if (requested >= count) {
-            return <PageNotInPreview pageIndex={requested} pageCount={count} />
-          }
-          if (page === 'loading') {
-            return <LoaderCircle className="m-auto size-6 animate-spin text-muted" />
-          }
-          if (page === 'error' || renderFailed) {
-            return (
-              <p className="m-auto max-w-xs text-center text-sm text-body">
-                {t('preview.pageFailed', { page: pageIndex + 1 })}
-              </p>
-            )
-          }
-          const base = page.getViewport({ scale: 1 })
-          const scale = fitScale(base, available) * zoom
-          const width = base.width * scale
-          const height = base.height * scale
+    <PreviewShell
+      className={className}
+      pages={count > 1 ? { index: pageIndex, count, onChange: changePage } : undefined}
+    >
+      {({ available, zoom }) => {
+        if (requested >= count) {
+          return <PageNotInPreview pageIndex={requested} pageCount={count} />
+        }
+        if (page === 'loading') {
+          return <LoaderCircle className="text-muted m-auto size-6 animate-spin" />
+        }
+        if (page === 'error' || renderFailed) {
           return (
-            <PageFrame
-              width={width}
-              height={height}
-              overlay={renderOverlay?.({ pageIndex, width, height })}
-            >
-              <PdfPageCanvas
-                page={page}
-                scale={scale}
-                onRenderError={() => setRenderFailed(true)}
-              />
-            </PageFrame>
+            <p className="text-body m-auto max-w-xs text-center text-sm">
+              {t('preview.pageFailed', { page: pageIndex + 1 })}
+            </p>
           )
-        }}
-      </PreviewViewport>
-    </div>
+        }
+        const base = page.getViewport({ scale: 1 })
+        const scale = fitScale(base, available) * zoom
+        const width = base.width * scale
+        const height = base.height * scale
+        return (
+          <PageFrame
+            width={width}
+            height={height}
+            overlay={renderOverlay?.({ pageIndex, width, height })}
+          >
+            <PdfPageCanvas page={page} scale={scale} onRenderError={() => setRenderFailed(true)} />
+          </PageFrame>
+        )
+      }}
+    </PreviewShell>
   )
 }
 
@@ -352,8 +336,8 @@ function PdfError({
 }) {
   const { t } = useTranslation()
   return (
-    <PreviewMessage className={className} icon={<FileWarning className="size-8 text-butter-ink" />}>
-      <span className="font-bold text-ink">{t(`preview.pdfErrors.${reason}.title`)}</span>
+    <PreviewMessage className={className} icon={<FileWarning className="text-butter-ink size-8" />}>
+      <span className="text-ink font-bold">{t(`preview.pdfErrors.${reason}.title`)}</span>
       <span className="max-w-sm">{t(`preview.pdfErrors.${reason}.body`)}</span>
     </PreviewMessage>
   )
@@ -365,34 +349,238 @@ function PdfError({
 function PageNotInPreview({ pageIndex, pageCount }: { pageIndex: number; pageCount: number }) {
   const { t } = useTranslation()
   return (
-    <p className="m-auto max-w-xs text-center text-sm text-body">
+    <p className="text-body m-auto max-w-xs text-center text-sm">
       {t('preview.notInPreview', { count: pageCount, page: pageIndex + 1 })}
     </p>
   )
 }
 
+interface PreviewView {
+  available: { width: number; height: number }
+  /** Relative to the fit: 1 = fitted. */
+  zoom: number
+}
+
+/** A point in the viewport (from its top-left corner) that should stay put while zooming. */
+interface Anchor {
+  x: number
+  y: number
+  ratio: number
+}
+
 /**
- * The scrollable cream workspace. Measures its own size so pages can be fitted to it,
- * and centres content that is smaller than the viewport (margin:auto keeps a zoomed-in
- * page scrollable to every edge, unlike justify-content:center).
+ * The toolbar plus the scrollable cream workspace, with everything that makes checking a page
+ * comfortable:
+ * - Zoom buttons that zoom around the centre of the view, and Fit page to see it all again.
+ * - Ctrl (or ⌘) + scroll and trackpad pinch zoom around the cursor.
+ * - Dragging with the mouse moves a zoomed page; a plain click still reaches the boxes.
+ * - Keyboard, once the page has focus: + and − zoom, 0 fits again, the arrow keys scroll.
+ * - Full screen, where the browser allows it.
+ *
+ * The workspace measures itself so pages can be fitted to it, and centres content smaller than
+ * it (margin:auto keeps a zoomed-in page scrollable to every edge, unlike justify-content:center).
  */
-function PreviewViewport({
+function PreviewShell({
   className,
+  pages,
+  disabled,
   children,
 }: {
   className: string
-  children: (available: { width: number; height: number }) => ReactNode
+  pages?: { index: number; count: number; onChange: (index: number) => void }
+  disabled?: boolean
+  children: (view: PreviewView) => ReactNode
 }) {
-  const [ref, size] = useElementSize<HTMLDivElement>()
-  const PADDING = 16
-  const available = {
-    width: Math.max(size.width - PADDING * 2, 0),
-    height: Math.max(size.height - PADDING * 2, 0),
+  const { t } = useTranslation()
+  const [zoom, setZoom] = useState(1)
+  const [sizeRef, size] = useElementSize<HTMLDivElement>()
+  const [viewport, setViewport] = useState<HTMLDivElement | null>(null)
+  const viewportRef = useCallback((node: HTMLDivElement | null) => {
+    nodeRef.current = node
+    setViewport(node)
+  }, [])
+  const nodeRef = useRef<HTMLDivElement | null>(null)
+  const shellRef = useRef<HTMLDivElement>(null)
+  const anchor = useRef<Anchor | null>(null)
+  const [fullScreen, setFullScreen] = useState(false)
+  const [canPan, setCanPan] = useState(false)
+  const [panning, setPanning] = useState(false)
+  const drag = useRef<{
+    x: number
+    y: number
+    left: number
+    top: number
+    moved: boolean
+    pointerId: number
+  } | null>(null)
+  const swallowClick = useRef(false)
+
+  /** Zooms, keeping `pointer` (default: the centre of the view) in place. */
+  const zoomBy = useCallback(
+    (compute: (zoom: number) => number, pointer?: { x: number; y: number }) => {
+      setZoom((prev) => {
+        const next = clampZoom(compute(prev))
+        if (next === prev) return prev
+        const at =
+          pointer ??
+          (nodeRef.current
+            ? { x: nodeRef.current.clientWidth / 2, y: nodeRef.current.clientHeight / 2 }
+            : null)
+        anchor.current = at ? { ...at, ratio: next / prev } : null
+        return next
+      })
+    },
+    [],
+  )
+  const fitPage = () => {
+    anchor.current = null
+    setZoom(1)
+    nodeRef.current?.scrollTo({ left: 0, top: 0 })
   }
+
+  // After a zoom has been drawn, scroll so the anchor point is where it was.
+  useLayoutEffect(() => {
+    const node = nodeRef.current
+    const at = anchor.current
+    if (!node || !at) return
+    anchor.current = null
+    node.scrollTo({
+      left: anchoredScroll(node.scrollLeft, at.x, at.ratio),
+      top: anchoredScroll(node.scrollTop, at.y, at.ratio),
+    })
+  }, [zoom])
+
+  // Ctrl/⌘ + wheel and trackpad pinch (which browsers report as Ctrl + wheel). React's wheel
+  // handler is passive, so the page would zoom too: listen natively to be able to stop that.
+  useEffect(() => {
+    if (!viewport || disabled) return
+    const onWheel = (event: WheelEvent) => {
+      if (!event.ctrlKey && !event.metaKey) return
+      event.preventDefault()
+      const rect = viewport.getBoundingClientRect()
+      zoomBy((zoom) => wheelZoom(zoom, event.deltaY), {
+        x: event.clientX - rect.left,
+        y: event.clientY - rect.top,
+      })
+    }
+    viewport.addEventListener('wheel', onWheel, { passive: false })
+    return () => viewport.removeEventListener('wheel', onWheel)
+  }, [viewport, disabled, zoomBy])
+
+  useEffect(() => {
+    const onChange = () => setFullScreen(document.fullscreenElement === shellRef.current)
+    document.addEventListener('fullscreenchange', onChange)
+    return () => document.removeEventListener('fullscreenchange', onChange)
+  }, [])
+  const canFullScreen = typeof document !== 'undefined' && document.fullscreenEnabled === true
+  const toggleFullScreen = () => {
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => {})
+    else void shellRef.current?.requestFullscreen().catch(() => {})
+  }
+
+  const available = {
+    width: Math.max(size.width - PREVIEW_PADDING * 2, 0),
+    height: Math.max(size.height - PREVIEW_PADDING * 2, 0),
+  }
+
   return (
-    <div ref={ref} className={`relative flex overflow-auto bg-cream p-4 ${className}`}>
-      {size.width > 0 && children(available)}
+    <div ref={shellRef} className={`flex flex-col ${fullScreen ? 'bg-cream h-full' : ''}`}>
+      <PreviewToolbar
+        zoom={zoom}
+        onZoomChange={(zoom) => zoomBy(() => zoom)}
+        onFit={fitPage}
+        pages={pages}
+        fullScreen={canFullScreen ? { active: fullScreen, toggle: toggleFullScreen } : undefined}
+        disabled={disabled}
+      />
+      {/* The frame is measured, not the scrolling area inside it: scrollbars appearing at high zoom
+          would otherwise shrink the measured size, refit the page, remove the scrollbars and
+          start again, making the page jump back and forth. */}
+      <div ref={sizeRef} className={`relative ${fullScreen ? 'min-h-0 flex-1' : className}`}>
+        <div
+          ref={viewportRef}
+          role="region"
+          aria-label={t('preview.viewportLabel')}
+          tabIndex={0}
+          className={`bg-cream focus-visible:outline-bronze-strong absolute inset-0 flex overflow-auto p-4 focus-visible:outline-2 focus-visible:-outline-offset-2 ${
+            panning ? 'cursor-grabbing select-none' : canPan ? 'cursor-grab' : ''
+          }`}
+          onKeyDown={(event) => {
+            if (disabled || event.ctrlKey || event.metaKey || event.altKey) return
+            if (event.key === '+' || event.key === '=') zoomBy((zoom) => nextZoom(zoom, 1))
+            else if (event.key === '-' || event.key === '_') zoomBy((zoom) => nextZoom(zoom, -1))
+            else if (event.key === '0') fitPage()
+            else return
+            event.preventDefault()
+          }}
+          onPointerDown={(event) => {
+            if (event.pointerType !== 'mouse' || event.button !== 0) return
+            if (!overflows(event.currentTarget)) return
+            drag.current = {
+              x: event.clientX,
+              y: event.clientY,
+              left: event.currentTarget.scrollLeft,
+              top: event.currentTarget.scrollTop,
+              moved: false,
+              pointerId: event.pointerId,
+            }
+          }}
+          onPointerMove={(event) => {
+            const d = drag.current
+            if (!d) {
+              // Show the hand only when there is something to drag to.
+              if (event.pointerType === 'mouse') {
+                const next = overflows(event.currentTarget)
+                if (next !== canPan) setCanPan(next)
+              }
+              return
+            }
+            const dx = event.clientX - d.x
+            const dy = event.clientY - d.y
+            if (!d.moved) {
+              // A small wobble is still a click (selecting a box), not a drag.
+              if (Math.hypot(dx, dy) < 4) return
+              d.moved = true
+              event.currentTarget.setPointerCapture(d.pointerId)
+              setPanning(true)
+            }
+            event.currentTarget.scrollLeft = d.left - dx
+            event.currentTarget.scrollTop = d.top - dy
+          }}
+          onPointerUp={(event) => endDrag(event.currentTarget)}
+          onPointerCancel={(event) => endDrag(event.currentTarget)}
+          onClickCapture={(event) => {
+            // The click that ends a drag must not select a box.
+            if (!swallowClick.current) return
+            swallowClick.current = false
+            event.preventDefault()
+            event.stopPropagation()
+          }}
+        >
+          {size.width > 0 && children({ available, zoom })}
+        </div>
+      </div>
     </div>
+  )
+
+  function endDrag(element: HTMLDivElement) {
+    const d = drag.current
+    drag.current = null
+    if (!d?.moved) return
+    if (element.hasPointerCapture(d.pointerId)) element.releasePointerCapture(d.pointerId)
+    setPanning(false)
+    swallowClick.current = true
+    // If no click follows (released outside), do not swallow the next real one.
+    window.setTimeout(() => (swallowClick.current = false))
+  }
+}
+
+const PREVIEW_PADDING = 16
+
+/** Whether the page is bigger than the view, so there is something to scroll or drag to. */
+function overflows(element: HTMLElement): boolean {
+  return (
+    element.scrollWidth > element.clientWidth + 1 || element.scrollHeight > element.clientHeight + 1
   )
 }
 
@@ -412,7 +600,7 @@ function PageFrame({
 }) {
   return (
     <div
-      className={`m-auto shrink-0 rounded-[6px] border border-line bg-surface shadow-soft-sm ${hidden ? 'invisible absolute' : 'relative'}`}
+      className={`border-line bg-surface shadow-soft-sm m-auto shrink-0 rounded-[6px] border ${hidden ? 'invisible absolute' : 'relative'}`}
       style={hidden ? undefined : { width, height }}
     >
       {children}
@@ -427,25 +615,22 @@ function PreviewUnavailable({ file, className }: { file: File; className: string
   const typeMessage = describeFileType(file.name)
   const type = translate(t, typeMessage)
   return (
-    <PreviewMessage
-      className={className}
-      icon={<FileImage className="size-8 text-peach-ink" />}
-    >
-      <span className="font-bold text-ink">{t('preview.unavailableTitle')}</span>
+    <PreviewMessage className={className} icon={<FileImage className="text-peach-ink size-8" />}>
+      <span className="text-ink font-bold">{t('preview.unavailableTitle')}</span>
       <span className="max-w-sm">
         {typeMessage.key === 'fileTypes.tiff'
           ? t('preview.unavailableTiff')
           : t('preview.unavailableOther')}
       </span>
-      <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 rounded-panel border border-line bg-surface px-3 py-2 text-left text-xs">
+      <dl className="rounded-panel border-line bg-surface mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 border px-3 py-2 text-left text-xs">
         <dt className="text-muted">{t('preview.name')}</dt>
-        <dd className="max-w-56 truncate font-semibold text-ink" title={file.name}>
+        <dd className="text-ink max-w-56 truncate font-semibold" title={file.name}>
           {file.name}
         </dd>
         <dt className="text-muted">{t('preview.type')}</dt>
-        <dd className="font-semibold text-ink">{type}</dd>
+        <dd className="text-ink font-semibold">{type}</dd>
         <dt className="text-muted">{t('preview.size')}</dt>
-        <dd className="font-semibold text-ink">{formatBytes(file.size)}</dd>
+        <dd className="text-ink font-semibold">{formatBytes(file.size)}</dd>
       </dl>
     </PreviewMessage>
   )
@@ -462,7 +647,7 @@ function PreviewMessage({
 }) {
   return (
     <div
-      className={`flex flex-col items-center justify-center gap-2 bg-cream p-6 text-center text-sm text-body ${className}`}
+      className={`bg-cream text-body flex flex-col items-center justify-center gap-2 p-6 text-center text-sm ${className}`}
       role="status"
     >
       {icon}

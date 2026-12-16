@@ -89,10 +89,10 @@ export function GoalPicker({
   const { t, i18n } = useTranslation()
   return (
     <fieldset disabled={disabled} className="@container min-w-0">
-      <legend className="text-base font-bold tracking-tight text-ink">
+      <legend className="text-ink text-base font-bold tracking-tight">
         {t('upload.goalLegend')}
       </legend>
-      <p className="mt-1 text-xs text-body">{t('upload.goalSubtitle')}</p>
+      <p className="text-body mt-1 text-xs">{t('upload.goalSubtitle')}</p>
       <div className="mt-4 grid gap-2.5 @md:grid-cols-2 @2xl:grid-cols-3">
         {orderGoals(goals).map((goal) => {
           const Icon = GOAL_ICONS[goal.id] ?? FilePen
@@ -105,12 +105,12 @@ export function GoalPicker({
             <label
               key={goal.id}
               data-goal={goal.id}
-              className={`relative flex min-w-0 items-start gap-3 rounded-panel border-2 p-3.5 transition ${
+              className={`rounded-panel relative flex min-w-0 items-start gap-3 border-2 p-3.5 transition ${
                 !available
-                  ? 'cursor-not-allowed border-dashed border-line bg-cream/60'
+                  ? 'border-line bg-cream/60 cursor-not-allowed border-dashed'
                   : selected
-                    ? `cursor-pointer ${tone.selected} has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-amber/40`
-                    : 'cursor-pointer border-line-soft bg-surface hover:border-peach-mid/60 hover:bg-cream/60 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-amber/40'
+                    ? `cursor-pointer ${tone.selected} has-[:focus-visible]:ring-amber/40 has-[:focus-visible]:ring-2`
+                    : 'border-line-soft bg-surface hover:border-peach-mid/60 hover:bg-cream/60 has-[:focus-visible]:ring-amber/40 cursor-pointer has-[:focus-visible]:ring-2'
               }`}
             >
               <input
@@ -136,28 +136,28 @@ export function GoalPicker({
                 <Icon className="size-5" aria-hidden />
               </span>
               <span className="min-w-0">
-                <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-bold text-ink">
+                <span className="text-ink flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-bold">
                   {goalLabel(t, i18n.language, goal)}
                   {available && goal.id === recommended && (
-                    <span className="rounded-full bg-pastel-sage px-2 py-0.5 text-[11px] font-bold text-sage-ink">
+                    <span className="bg-pastel-sage text-sage-ink rounded-full px-2 py-0.5 text-[11px] font-bold">
                       {t('common.recommended')}
                     </span>
                   )}
                   {!available && (
-                    <span className="rounded-full bg-line-soft px-2 py-0.5 text-[11px] font-bold text-body">
+                    <span className="bg-line-soft text-body rounded-full px-2 py-0.5 text-[11px] font-bold">
                       {t('upload.goalComingSoon')}
                     </span>
                   )}
                 </span>
-                <span id={descriptionId} className="mt-0.5 block text-xs text-body">
+                <span id={descriptionId} className="text-body mt-0.5 block text-xs">
                   {backendText(t, i18n.language, `goals.${goal.id}.description`, goal.description)}
                   {!available && (
-                    <span className="mt-1 block font-semibold text-body">
+                    <span className="text-body mt-1 block font-semibold">
                       {t('upload.goalUnavailable')}
                     </span>
                   )}
                   {formats && (
-                    <span className="mt-1 block text-[11px] font-medium text-body">
+                    <span className="text-body mt-1 block text-[11px] font-medium">
                       {t('upload.goalFormats', { formats })}
                     </span>
                   )}
@@ -171,8 +171,8 @@ export function GoalPicker({
         fieldRequest &&
         onFieldRequestChange &&
         goals.some((goal) => goal.id === 'key_information' && goalAvailable(goal)) && (
-          <div className="mt-4 rounded-panel border border-butter-mid/40 bg-wash-butter p-4">
-            <p className="mb-3 text-sm font-bold text-ink">{t('keyInfo.uploadTitle')}</p>
+          <div className="rounded-panel border-butter-mid/40 bg-wash-butter mt-4 border p-4">
+            <p className="text-ink mb-3 text-sm font-bold">{t('keyInfo.uploadTitle')}</p>
             <FieldRequestEditor
               value={fieldRequest}
               onChange={onFieldRequestChange}

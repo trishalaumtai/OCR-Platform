@@ -97,7 +97,7 @@ await page.goto(`${BASE}/upload`, { waitUntil: 'networkidle0' })
 await upload(longDocument) // chosen again: a new submission
 await page.click('[role=group] button[lang=ms]')
 await waitText('Proses dokumen', 5000)
-await page.evaluate(() => document.querySelector('button.w-full[class*="from-brand-300"]')?.click())
+await page.evaluate(() => document.querySelector('button[data-testid=process]')?.click())
 check('job: queued message in BM', await waitText('Menunggu giliran', 4000))
 await page
   .waitForFunction(() => location.pathname.startsWith('/review/'), { timeout: 15000 })

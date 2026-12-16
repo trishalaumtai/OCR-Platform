@@ -24,7 +24,6 @@ interface PageResultProps {
   pageIndex: number
   /** Plain-language warnings for this page only. */
   warnings: PlainWarning[]
-  showDetails: boolean
   selectedIndex?: number | null
   hoveredIndex?: number | null
   onSelect?: (index: number) => void
@@ -38,7 +37,6 @@ export function PageResult({
   page,
   pageIndex,
   warnings,
-  showDetails,
   selectedIndex = null,
   hoveredIndex = null,
   onSelect,
@@ -66,56 +64,44 @@ export function PageResult({
       className="card overflow-hidden"
       aria-label={t('review.page.resultFor', { page: pageIndex + 1 })}
     >
-      <header className="flex flex-wrap items-center gap-2 border-b border-line-soft border-l-[3px] border-l-peach-mid bg-surface px-5 py-3">
-        <h3 className="text-[17px] font-bold tracking-tight text-ink">
+      <header className="border-line-soft border-l-peach-mid bg-surface flex flex-wrap items-center gap-2 border-b border-l-[3px] px-5 py-3">
+        <h3 className="text-ink text-[17px] font-bold tracking-tight">
           {t('common.page', { page: pageIndex + 1 })}
         </h3>
         {page && <QualityBadge quality={page.quality} />}
         {page && page.quality !== 'ok' && (
-          <span className="text-xs text-body">{t(`quality.${page.quality}.hint`)}</span>
-        )}
-        {showDetails && page && (
-          <span className="ml-auto font-mono text-[11px] text-body">
-            quality:{page.quality} · text_layer:{String(page.text_layer_available)} · elements:
-            {page.elements.length}
-            {page.trimmed && ` · trimmed:${page.trimmed.rule}/${page.trimmed.mode}`}
-          </span>
+          <span className="text-body text-xs">{t(`quality.${page.quality}.hint`)}</span>
         )}
       </header>
 
       {canEdit && (
-        <p className="flex items-center gap-1.5 border-b border-line-soft bg-wash-butter px-5 py-2 text-xs text-body">
-          <PencilLine className="size-3.5 shrink-0 text-bronze" aria-hidden />
+        <p className="border-line-soft bg-wash-butter text-body flex items-center gap-1.5 border-b px-5 py-2 text-xs">
+          <PencilLine className="text-bronze size-3.5 shrink-0" aria-hidden />
           {t('review.page.editHint')}
         </p>
       )}
 
       {warnings.length > 0 && (
-        <ul className="space-y-1 border-b border-butter-mid/40 bg-wash-butter px-5 py-2.5 text-sm text-butter-ink">
+        <ul className="border-butter-mid/40 bg-wash-butter text-butter-ink space-y-1 border-b px-5 py-2.5 text-sm">
           {warnings.map((warning, i) => (
             <li key={i} className="flex gap-2">
               <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-              <span>
-                {translate(t, warning.message)}
-                {showDetails && (
-                  <span className="block font-mono text-[11px] opacity-70">{warning.original}</span>
-                )}
-              </span>
+              <span>{translate(t, warning.message)}</span>
             </li>
           ))}
         </ul>
       )}
 
       {!page ? (
-        <EmptyPage icon={<FileQuestion className="size-7 text-bronze" aria-hidden />}>
+        <EmptyPage icon={<FileQuestion className="text-bronze size-7" aria-hidden />}>
           {t('review.page.noData')}
         </EmptyPage>
       ) : page.elements.length === 0 ? (
-        <EmptyPage icon={<CircleMinus className="size-7 text-bronze" aria-hidden />}>
+        <EmptyPage icon={<CircleMinus className="text-bronze size-7" aria-hidden />}>
           {t('review.page.nothingFound')}
         </EmptyPage>
       ) : (
-        <div ref={listRef} className="divide-y divide-line-soft">
+        <div ref={listRef} className="divide-line-soft divide-y">
           {page.elements.map((element, index) => {
             const key = elementKey(page.page_number, index)
             return (
@@ -123,7 +109,6 @@ export function PageResult({
               <div key={key} data-element-index={index}>
                 <ElementBlock
                   element={element}
-                  showDetails={showDetails}
                   selected={index === selectedIndex}
                   highlighted={index === hoveredIndex}
                   onSelect={onSelect ? () => onSelect(index) : undefined}
@@ -147,8 +132,10 @@ export function PageResult({
 function EmptyPage({ icon, children }: { icon: ReactNode; children: ReactNode }) {
   return (
     <div className="flex flex-col items-center gap-2 px-6 py-10 text-center">
-      <span className="flex size-14 items-center justify-center rounded-full bg-pastel-butter text-butter-ink ring-1 ring-white/70">{icon}</span>
-      <p className="max-w-sm text-sm text-body">{children}</p>
+      <span className="bg-pastel-butter text-butter-ink flex size-14 items-center justify-center rounded-full ring-1 ring-white/70">
+        {icon}
+      </span>
+      <p className="text-body max-w-sm text-sm">{children}</p>
     </div>
   )
 }

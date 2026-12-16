@@ -20,13 +20,17 @@ import {
   setExportStyle,
   type ExportStyle,
 } from '../../utils/exportStyle'
-import { SECONDARY_BUTTON } from '../common/buttonStyles'
+import { PRIMARY_BUTTON, SECONDARY_BUTTON } from '../common/buttonStyles'
 
 interface ExportMenuProps {
   response: ProcessDocumentResponse
   edits: ElementEdits
   /** The goal's preferred formats; the first available one is marked "Recommended". */
   goalFormats: ExportFormat[]
+  /** Show the button as the page's main action (the last step after checking). */
+  primary?: boolean
+  /** Called after a file was downloaded (the Export step is then done). */
+  onExported?: () => void
 }
 
 /**
@@ -36,7 +40,13 @@ interface ExportMenuProps {
  * first; LaTeX and the pictures ZIP sit under "More formats", collapsed
  * until opened (it is a menu item too, so the arrow keys reach it).
  */
-export function ExportMenu({ response, edits, goalFormats }: ExportMenuProps) {
+export function ExportMenu({
+  response,
+  edits,
+  goalFormats,
+  primary = false,
+  onExported,
+}: ExportMenuProps) {
   const { t, i18n } = useTranslation()
   const { flushCorrections } = useOcrSession()
   const [open, setOpen] = useState(false)
@@ -138,6 +148,7 @@ export function ExportMenu({ response, edits, goalFormats }: ExportMenuProps) {
         return
       }
       setLastFile(await downloadExport(response.job_id, format))
+      onExported?.()
     } catch (error) {
       setFailure(exportErrorText(t, i18n.language, error))
     } finally {
@@ -155,7 +166,7 @@ export function ExportMenu({ response, edits, goalFormats }: ExportMenuProps) {
         aria-expanded={open}
         aria-busy={busy !== null}
         disabled={busy !== null}
-        className={SECONDARY_BUTTON}
+        className={primary ? PRIMARY_BUTTON : SECONDARY_BUTTON}
       >
         {busy ? (
           <>
@@ -174,13 +185,13 @@ export function ExportMenu({ response, edits, goalFormats }: ExportMenuProps) {
       {failure && !open && (
         <p
           role="alert"
-          className="absolute top-full right-0 z-20 mt-1.5 flex w-72 items-start gap-1.5 rounded-panel border border-rose-mid/40 bg-wash-rose px-3 py-2 text-xs font-semibold text-rose-ink shadow-soft-sm max-sm:fixed max-sm:inset-x-4 max-sm:top-auto max-sm:bottom-4 max-sm:w-auto"
+          className="rounded-panel border-rose-mid/40 bg-wash-rose text-rose-ink shadow-soft-sm absolute top-full right-0 z-20 mt-1.5 flex w-72 items-start gap-1.5 border px-3 py-2 text-xs font-semibold max-sm:fixed max-sm:inset-x-4 max-sm:top-auto max-sm:bottom-4 max-sm:w-auto"
         >
           <CircleAlert className="mt-px size-3.5 shrink-0" aria-hidden /> {failure}
         </p>
       )}
       {lastFile && !open && (
-        <p className="absolute top-full right-0 z-20 mt-1.5 flex items-center gap-1 rounded-full bg-pastel-sage px-3 py-1 text-xs font-bold whitespace-nowrap text-sage-ink ring-1 ring-sage-mid/50 shadow-soft-sm max-sm:fixed max-sm:inset-x-4 max-sm:top-auto max-sm:bottom-4 max-sm:justify-center max-sm:whitespace-normal">
+        <p className="bg-pastel-sage text-sage-ink ring-sage-mid/50 shadow-soft-sm absolute top-full right-0 z-20 mt-1.5 flex items-center gap-1 rounded-full px-3 py-1 text-xs font-bold whitespace-nowrap ring-1 max-sm:fixed max-sm:inset-x-4 max-sm:top-auto max-sm:bottom-4 max-sm:justify-center max-sm:whitespace-normal">
           <Check className="size-3.5" aria-hidden /> {t('export.downloaded', { file: lastFile })}
         </p>
       )}
@@ -191,9 +202,9 @@ export function ExportMenu({ response, edits, goalFormats }: ExportMenuProps) {
           aria-label={t('export.menuLabel')}
           onKeyDown={onMenuKeyDown}
           // A dropdown on larger screens; a sheet along the bottom on phones, where it would not fit.
-          className="absolute top-full right-0 z-20 mt-1.5 max-h-[min(32rem,80vh)] w-80 overflow-y-auto rounded-panel border border-peach-mid/40 bg-surface py-1.5 shadow-soft max-sm:fixed max-sm:inset-x-3 max-sm:top-auto max-sm:bottom-3 max-sm:w-auto"
+          className="rounded-panel border-peach-mid/40 bg-surface shadow-soft absolute top-full right-0 z-20 mt-1.5 max-h-[min(32rem,80vh)] w-80 overflow-y-auto border py-1.5 max-sm:fixed max-sm:inset-x-3 max-sm:top-auto max-sm:bottom-3 max-sm:w-auto"
         >
-          <p className="px-4 pt-1 pb-2 text-xs text-body">
+          <p className="text-body px-4 pt-1 pb-2 text-xs">
             {editCount > 0 ? t('export.includes', { count: editCount }) : t('export.asShown')}
           </p>
           {mainOptions.map((option) => (
@@ -201,7 +212,7 @@ export function ExportMenu({ response, edits, goalFormats }: ExportMenuProps) {
           ))}
           {moreOptions.length > 0 && (
             <>
-              <div role="separator" className="mx-4 my-1 border-t border-line-soft" />
+              <div role="separator" className="border-line-soft mx-4 my-1 border-t" />
               <button
                 type="button"
                 role="menuitem"
@@ -213,18 +224,16 @@ export function ExportMenu({ response, edits, goalFormats }: ExportMenuProps) {
                   if (event.key === 'ArrowRight' && !moreOpen) setMoreOpen(true)
                   else if (event.key === 'ArrowLeft' && moreOpen) setMoreOpen(false)
                 }}
-                className="hover:bg-pastel-sky/30 focus-visible:bg-pastel-sky/40 flex w-full items-start gap-2 px-4 py-2 text-left outline-none focus-visible:outline-2 focus-visible:outline-amber"
+                className="hover:bg-pastel-sky/30 focus-visible:bg-pastel-sky/40 focus-visible:outline-bronze-strong flex w-full items-start gap-2 px-4 py-2 text-left outline-none focus-visible:outline-2"
                 data-testid="more-formats"
               >
                 <ChevronRight
-                  className={`mt-0.5 size-4 shrink-0 text-muted transition-transform ${moreOpen ? 'rotate-90' : ''}`}
+                  className={`text-muted mt-0.5 size-4 shrink-0 transition-transform ${moreOpen ? 'rotate-90' : ''}`}
                   aria-hidden
                 />
                 <span className="flex flex-col">
-                  <span className="text-sm font-bold text-ink">
-                    {t('export.more.label')}
-                  </span>
-                  <span className="text-xs text-body">{t('export.more.hint')}</span>
+                  <span className="text-ink text-sm font-bold">{t('export.more.label')}</span>
+                  <span className="text-body text-xs">{t('export.more.hint')}</span>
                 </span>
               </button>
               {moreOpen && (
@@ -242,11 +251,9 @@ export function ExportMenu({ response, edits, goalFormats }: ExportMenuProps) {
               )}
             </>
           )}
-          <div role="separator" className="mx-4 my-1 border-t border-line-soft" />
+          <div role="separator" className="border-line-soft mx-4 my-1 border-t" />
           <div role="group" aria-label={t('export.style.label')} data-testid="export-style">
-            <p className="px-4 pt-1 text-xs font-bold text-body">
-              {t('export.style.label')}
-            </p>
+            <p className="text-body px-4 pt-1 text-xs font-bold">{t('export.style.label')}</p>
             <div className="flex gap-1 px-3 pt-1 pb-2">
               {EXPORT_STYLES.map((option) => (
                 <button
@@ -257,7 +264,7 @@ export function ExportMenu({ response, edits, goalFormats }: ExportMenuProps) {
                   tabIndex={-1}
                   title={t(`export.style.${option}Hint`)}
                   onClick={() => chooseStyle(option)}
-                  className={`flex-1 rounded-full border px-2.5 py-1 text-xs font-bold outline-none focus-visible:outline-2 focus-visible:outline-amber ${
+                  className={`focus-visible:outline-bronze-strong flex-1 rounded-full border px-2.5 py-1 text-xs font-bold outline-none focus-visible:outline-2 ${
                     style === option
                       ? 'border-sky-mid/70 bg-pastel-sky text-sky-ink'
                       : 'border-sand-mid/50 text-body hover:bg-pastel-butter/40'
@@ -297,9 +304,9 @@ function FormatItem({
       // Unavailable formats stay focusable so screen readers can say why (ARIA menu pattern).
       aria-disabled={unavailable !== null}
       onClick={() => void onChoose(format)}
-      className={`hover:bg-pastel-sky/30 focus-visible:bg-pastel-sky/40 flex w-full flex-col items-start py-2 pr-4 text-left outline-none focus-visible:outline-2 focus-visible:outline-amber aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-disabled:hover:bg-transparent ${indented ? 'pl-10' : 'pl-4'}`}
+      className={`hover:bg-pastel-sky/30 focus-visible:bg-pastel-sky/40 focus-visible:outline-bronze-strong flex w-full flex-col items-start py-2 pr-4 text-left outline-none focus-visible:outline-2 aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-disabled:hover:bg-transparent ${indented ? 'pl-10' : 'pl-4'}`}
     >
-      <span className="flex items-center gap-2 text-sm font-bold text-ink">
+      <span className="text-ink flex items-center gap-2 text-sm font-bold">
         {t(`export.formats.${format}.label`)}
         {recommended && (
           <span className="bg-pastel-lilac text-lilac-ink rounded-full px-2 py-0.5 text-[10px] font-bold tracking-wide uppercase">
@@ -307,7 +314,7 @@ function FormatItem({
           </span>
         )}
       </span>
-      <span className="text-xs text-body">
+      <span className="text-body text-xs">
         {counted ? t(counted[0], counted[1]) : t(unavailable ?? `export.formats.${format}.hint`)}
       </span>
     </button>

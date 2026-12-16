@@ -109,7 +109,7 @@ export function KeyInformationView({
     <div className="space-y-4" data-testid="key-information">
       <ExtractAgain jobId={jobId} fields={fields} onFields={onFields} disabled={saving !== null} />
 
-      <p className="text-xs text-body" aria-live="polite">
+      <p className="text-body text-xs" aria-live="polite">
         {t('keyInfo.summary', {
           found,
           count: fields.items.length,
@@ -234,13 +234,13 @@ function ExtractAgain({
   }
 
   return (
-    <details className="group rounded-panel border border-line bg-surface shadow-soft-sm">
-      <summary className="cursor-pointer rounded-panel px-4 py-3 text-sm font-bold text-ink select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber">
+    <details className="group rounded-panel border-line bg-surface shadow-soft-sm border">
+      <summary className="rounded-panel text-ink focus-visible:outline-bronze-strong cursor-pointer px-4 py-3 text-sm font-bold select-none focus-visible:outline-2 focus-visible:outline-offset-2">
         {t('keyInfo.changeRequest')}
       </summary>
-      <div className="space-y-3 border-t border-line-soft p-4">
+      <div className="border-line-soft space-y-3 border-t p-4">
         <FieldRequestEditor value={request} onChange={setRequest} disabled={running || disabled} />
-        <p className="text-xs text-body">{t('keyInfo.extractAgainHint')}</p>
+        <p className="text-body text-xs">{t('keyInfo.extractAgainHint')}</p>
         <button
           type="button"
           onClick={() => void run()}
@@ -284,9 +284,9 @@ function ValueLine({ value, onLocate }: { value: FieldValue; onLocate: LocateFn 
   return (
     <li className="min-w-0 space-y-1">
       <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span className="text-sm font-bold break-words text-ink">{value.value}</span>
+        <span className="text-ink text-sm font-bold break-words">{value.value}</span>
         {value.normalized && value.normalized !== value.value && (
-          <span className="text-xs text-body">
+          <span className="text-body text-xs">
             ({t('keyInfo.normalised', { value: value.normalized })})
           </span>
         )}
@@ -296,7 +296,7 @@ function ValueLine({ value, onLocate }: { value: FieldValue; onLocate: LocateFn 
         )}
       </p>
       {value.evidence && (
-        <p className="text-xs break-words text-body">
+        <p className="text-body text-xs break-words">
           <span className="font-semibold">{t('keyInfo.evidence')}</span>{' '}
           <q className="whitespace-pre-wrap">{value.evidence}</q>
         </p>
@@ -339,10 +339,10 @@ function FieldCard({
       data-field={field.key}
     >
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <h3 id={headingId} className="min-w-0 flex-1 text-sm font-bold break-words text-ink">
+        <h3 id={headingId} className="text-ink min-w-0 flex-1 text-sm font-bold break-words">
           {label}
           {field.key.startsWith('custom:') && (
-            <span className="ml-2 text-[11px] font-medium text-body">
+            <span className="text-body ml-2 text-[11px] font-medium">
               {t('keyInfo.customBadge')}
             </span>
           )}
@@ -352,7 +352,7 @@ function FieldCard({
             {t('keyInfo.corrected')}
           </span>
         )}
-        {saving && <LoaderCircle className="size-3.5 animate-spin text-muted" aria-hidden />}
+        {saving && <LoaderCircle className="text-muted size-3.5 animate-spin" aria-hidden />}
       </div>
 
       {editing ? (
@@ -366,7 +366,7 @@ function FieldCard({
       ) : (
         <>
           {field.values.length === 0 ? (
-            <p className="text-sm text-body">
+            <p className="text-body text-sm">
               {field.corrected ? t('keyInfo.markedMissing') : t('keyInfo.sources.missing')}
             </p>
           ) : (
@@ -410,7 +410,7 @@ function FieldCard({
             )}
           </div>
           {field.corrected && field.original_values.length > 0 && (
-            <p className="text-xs text-body">
+            <p className="text-body text-xs">
               {t('keyInfo.originalWas', {
                 values: field.original_values.map((v) => v.value).join('; '),
               })}
@@ -467,7 +467,7 @@ function ValueEditor({
             maxLength={MAX_VALUE_CHARS}
             autoFocus={i === 0}
             onChange={(e) => setTexts((list) => list.map((v, j) => (j === i ? e.target.value : v)))}
-            className="block min-w-0 flex-1 rounded-input border border-line bg-paper px-3 py-2 text-sm text-ink outline-none focus:border-amber focus:bg-surface focus:ring-2 focus:ring-amber/20"
+            className="rounded-input border-line bg-paper text-ink focus:border-amber focus:bg-surface focus:ring-amber/20 block min-w-0 flex-1 border px-3 py-2 text-sm outline-none focus:ring-2"
           />
           {field.multiple && texts.length > 1 && (
             <button
@@ -475,14 +475,14 @@ function ValueEditor({
               onClick={() => setTexts((list) => list.filter((_, j) => j !== i))}
               aria-label={t('keyInfo.removeValue', { number: i + 1 })}
               title={t('keyInfo.removeValue', { number: i + 1 })}
-              className="rounded-full p-1.5 text-muted hover:bg-pastel-rose hover:text-rose-ink"
+              className="text-muted hover:bg-pastel-rose hover:text-rose-ink rounded-full p-1.5"
             >
               <X className="size-4" />
             </button>
           )}
         </div>
       ))}
-      <p className="text-xs text-body">{t('keyInfo.editHint')}</p>
+      <p className="text-body text-xs">{t('keyInfo.editHint')}</p>
       <div className="flex flex-wrap gap-1.5">
         {field.multiple && texts.length < 50 && (
           <button
@@ -529,7 +529,7 @@ function LineItemsEditor({
   return (
     <section className="card min-w-0 space-y-3 p-4" aria-labelledby="line-items-heading">
       <div className="flex flex-wrap items-center gap-2">
-        <h3 id="line-items-heading" className="min-w-0 flex-1 text-sm font-bold text-ink">
+        <h3 id="line-items-heading" className="text-ink min-w-0 flex-1 text-sm font-bold">
           {t('keyInfo.lineItems.title')}
         </h3>
         {corrected && (
@@ -541,7 +541,7 @@ function LineItemsEditor({
       <div className="overflow-x-auto">
         <table className="w-full min-w-[36rem] text-left text-sm">
           <caption className="sr-only">{t('keyInfo.lineItems.title')}</caption>
-          <thead className="text-xs text-body">
+          <thead className="text-body text-xs">
             <tr>
               {LINE_ITEM_COLUMNS.map((column) => (
                 <th key={column} scope="col" className="px-1.5 py-1.5">
@@ -558,7 +558,7 @@ function LineItemsEditor({
           </thead>
           <tbody className="align-top">
             {rows.map((row, i) => (
-              <tr key={i} className="border-t border-line-soft">
+              <tr key={i} className="border-line-soft border-t">
                 {LINE_ITEM_COLUMNS.map((column) => (
                   <td key={column} className="px-1.5 py-1">
                     <input
@@ -575,7 +575,7 @@ function LineItemsEditor({
                           list.map((r, j) => (j === i ? { ...r, [column]: e.target.value } : r)),
                         )
                       }
-                      className="block w-full min-w-20 rounded-[12px] border border-line bg-paper px-2 py-1.5 text-sm text-ink outline-none focus:border-amber focus:bg-surface focus:ring-2 focus:ring-amber/20"
+                      className="border-line bg-paper text-ink focus:border-amber focus:bg-surface focus:ring-amber/20 block w-full min-w-20 rounded-[12px] border px-2 py-1.5 text-sm outline-none focus:ring-2"
                     />
                   </td>
                 ))}
@@ -593,7 +593,7 @@ function LineItemsEditor({
                     onClick={() => setRows((list) => list.filter((_, j) => j !== i))}
                     aria-label={t('keyInfo.lineItems.removeRow', { row: i + 1 })}
                     title={t('keyInfo.lineItems.removeRow', { row: i + 1 })}
-                    className="rounded-full p-1.5 text-muted hover:bg-pastel-rose hover:text-rose-ink disabled:opacity-50"
+                    className="text-muted hover:bg-pastel-rose hover:text-rose-ink rounded-full p-1.5 disabled:opacity-50"
                   >
                     <Trash2 className="size-4" />
                   </button>
@@ -603,9 +603,7 @@ function LineItemsEditor({
           </tbody>
         </table>
       </div>
-      {rows.length === 0 && (
-        <p className="text-sm text-body">{t('keyInfo.lineItems.empty')}</p>
-      )}
+      {rows.length === 0 && <p className="text-body text-sm">{t('keyInfo.lineItems.empty')}</p>}
       <div className="flex flex-wrap gap-1.5">
         <button
           type="button"
@@ -657,14 +655,14 @@ function FormFieldsTable({
       aria-labelledby="form-fields-heading"
       data-testid="form-fields"
     >
-      <h3 id="form-fields-heading" className="text-sm font-bold text-ink">
+      <h3 id="form-fields-heading" className="text-ink text-sm font-bold">
         {t('keyInfo.formFields.title')}
       </h3>
-      <p className="text-xs text-body">{t('keyInfo.formFields.hint')}</p>
+      <p className="text-body text-xs">{t('keyInfo.formFields.hint')}</p>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[32rem] text-left text-sm">
           <caption className="sr-only">{t('keyInfo.formFields.title')}</caption>
-          <thead className="text-xs text-body">
+          <thead className="text-body text-xs">
             <tr>
               <th scope="col" className="px-1.5 py-1.5">
                 {t('keyInfo.formFields.label')}
@@ -682,15 +680,15 @@ function FormFieldsTable({
           </thead>
           <tbody className="align-top">
             {formFields.map((field) => (
-              <tr key={field.id} className="border-t border-line-soft" data-testid="form-field">
-                <th scope="row" className="px-1.5 py-1.5 font-bold break-words text-ink">
+              <tr key={field.id} className="border-line-soft border-t" data-testid="form-field">
+                <th scope="row" className="text-ink px-1.5 py-1.5 font-bold break-words">
                   {field.label}
                 </th>
-                <td className="px-1.5 py-1.5 break-words text-ink">{field.value}</td>
+                <td className="text-ink px-1.5 py-1.5 break-words">{field.value}</td>
                 <td className="px-1.5 py-1.5 whitespace-nowrap">
                   <PageLink page={field.page} element={field.element} onLocate={onLocate} />
                 </td>
-                <td className="px-1.5 py-1.5 text-xs break-words text-body">
+                <td className="text-body px-1.5 py-1.5 text-xs break-words">
                   <q className="whitespace-pre-wrap">{field.evidence}</q>
                 </td>
               </tr>
@@ -729,14 +727,14 @@ function CheckboxList({
       aria-labelledby="checkboxes-heading"
       data-testid="checkboxes"
     >
-      <h3 id="checkboxes-heading" className="text-sm font-bold text-ink">
+      <h3 id="checkboxes-heading" className="text-ink text-sm font-bold">
         {t('keyInfo.checkboxes.title')}
       </h3>
-      <p className="text-xs text-body">{t('keyInfo.checkboxes.note')}</p>
-      <p className="text-xs text-body">{t('keyInfo.checkboxes.hint')}</p>
+      <p className="text-body text-xs">{t('keyInfo.checkboxes.note')}</p>
+      <p className="text-body text-xs">{t('keyInfo.checkboxes.hint')}</p>
       {checkboxGroups(boxes).map(({ group, boxes: groupBoxes }, groupIndex) => (
         <fieldset key={group ?? `none-${groupIndex}`} className="min-w-0 space-y-1.5">
-          <legend className="mb-1 text-xs font-bold text-body">
+          <legend className="text-body mb-1 text-xs font-bold">
             {group ?? t('keyInfo.checkboxes.noGroup')}
           </legend>
           <ul className="space-y-1.5">
@@ -762,11 +760,11 @@ function CheckboxList({
                   />
                   <label
                     htmlFor={inputId}
-                    className="min-w-0 cursor-pointer text-sm break-words text-ink"
+                    className="text-ink min-w-0 cursor-pointer text-sm break-words"
                   >
                     {box.label}
                   </label>
-                  <span id={stateId} className="text-xs text-body">
+                  <span id={stateId} className="text-body text-xs">
                     (
                     {box.checked
                       ? t('keyInfo.checkboxes.ticked')
@@ -787,7 +785,7 @@ function CheckboxList({
                   )}
                   <PageLink page={box.page} element={box.element} onLocate={onLocate} />
                   {busyHere && (
-                    <LoaderCircle className="size-3.5 animate-spin text-muted" aria-hidden />
+                    <LoaderCircle className="text-muted size-3.5 animate-spin" aria-hidden />
                   )}
                 </li>
               )
@@ -849,15 +847,15 @@ function AiFill({
 
   return (
     <section
-      className="space-y-3 rounded-panel border border-lilac-mid/30 bg-wash-lilac p-4"
+      className="rounded-panel border-lilac-mid/30 bg-wash-lilac space-y-3 border p-4"
       aria-labelledby="ai-fill-heading"
     >
-      <h3 id="ai-fill-heading" className="flex items-center gap-2 text-sm font-bold text-ink">
-        <Sparkles className="size-4 text-lilac-ink" aria-hidden /> {t('keyInfo.ai.title')}
+      <h3 id="ai-fill-heading" className="text-ink flex items-center gap-2 text-sm font-bold">
+        <Sparkles className="text-lilac-ink size-4" aria-hidden /> {t('keyInfo.ai.title')}
       </h3>
-      <p className="text-xs text-body">{t('keyInfo.ai.description')}</p>
+      <p className="text-body text-xs">{t('keyInfo.ai.description')}</p>
       {status !== 'checking' && !ready && (
-        <p className="text-xs font-bold text-body" role="status">
+        <p className="text-body text-xs font-bold" role="status">
           {typeof status === 'object' && !status.enabled
             ? t('aiTools.unavailable.disabled')
             : t('aiTools.unavailable.unavailable')}
@@ -872,14 +870,14 @@ function AiFill({
         <Sparkles className="size-4" aria-hidden /> {t('keyInfo.ai.run')}
       </button>
       {candidates.length === 0 && (
-        <p className="text-xs text-body">{t('keyInfo.ai.nothingMissing')}</p>
+        <p className="text-body text-xs">{t('keyInfo.ai.nothingMissing')}</p>
       )}
       <ErrorAlert title={t('aiTools.startFailed')} error={consent.error} />
       <ErrorAlert title={t('aiTools.actionFailed')} error={error} />
 
       {latest && (
         <div className="space-y-2" data-testid="ai-fill-result">
-          <p className="flex flex-wrap items-center gap-2 text-xs text-body">
+          <p className="text-body flex flex-wrap items-center gap-2 text-xs">
             <AiBadge model={latest.model} />
           </p>
           {taskActive(latest) && <TaskProgress task={latest} label={t('keyInfo.ai.title')} />}
@@ -890,20 +888,18 @@ function AiFill({
           )}
           {latest.status === 'done' &&
             ((latest.result?.suggestions ?? []).length === 0 ? (
-              <p className="text-sm text-body">{t('keyInfo.ai.none')}</p>
+              <p className="text-body text-sm">{t('keyInfo.ai.none')}</p>
             ) : (
               <ul className="space-y-2">
                 {latest.result!.suggestions.map((suggestion) => (
                   <li
                     key={suggestion.id}
-                    className="rounded-panel border border-line bg-surface p-3"
+                    className="rounded-panel border-line bg-surface border p-3"
                     data-testid="field-suggestion"
                   >
-                    <p className="text-xs font-bold text-body">
-                      {labelOf(suggestion.key)}
-                    </p>
+                    <p className="text-body text-xs font-bold">{labelOf(suggestion.key)}</p>
                     <p className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-bold break-words text-ink">
+                      <span className="text-ink text-sm font-bold break-words">
                         {suggestion.value}
                       </span>
                       <span
@@ -918,7 +914,7 @@ function AiFill({
                       )}
                     </p>
                     {suggestion.evidence && (
-                      <p className="mt-1 text-xs break-words text-body">
+                      <p className="text-body mt-1 text-xs break-words">
                         <span className="font-semibold">{t('keyInfo.evidence')}</span>{' '}
                         <q>{suggestion.evidence}</q>
                       </p>
@@ -945,7 +941,7 @@ function AiFill({
                         </button>
                       </div>
                     ) : (
-                      <p className="mt-1 text-xs font-bold text-body">
+                      <p className="text-body mt-1 text-xs font-bold">
                         {t(`aiTools.suggestion.${suggestion.status}`)}
                       </p>
                     )}

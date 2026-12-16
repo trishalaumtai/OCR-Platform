@@ -5,7 +5,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { Alert } from '../components/common/Alert'
 import { SelectBox } from '../components/exports/SelectBox'
 import { ZipExportPanel } from '../components/exports/ZipExportPanel'
-import { PRIMARY_BUTTON, SECONDARY_BUTTON } from '../components/common/buttonStyles'
+import { DANGER_BUTTON, PRIMARY_BUTTON, SECONDARY_BUTTON } from '../components/common/buttonStyles'
 import { PageHeader } from '../components/common/PageHeader'
 import { Panel } from '../components/common/Panel'
 import { useAuth } from '../context/authContext'
@@ -114,7 +114,7 @@ export function BatchPage() {
 
   if (loadError && !batch) {
     return (
-      <div className="mx-auto max-w-5xl space-y-6 p-4 sm:p-6 lg:p-8">
+      <div className="mx-auto max-w-7xl space-y-6 p-4 sm:p-6 lg:p-8">
         <PageHeader title={t('batchPage.title')} />
         <Alert variant="error" title={t('batchPage.loadFailed')}>
           <p>
@@ -135,7 +135,7 @@ export function BatchPage() {
   if (!batch) {
     return (
       <div className="flex justify-center p-16" role="status">
-        <LoaderCircle className="size-8 animate-spin text-amber" aria-hidden />
+        <LoaderCircle className="text-amber size-8 animate-spin" aria-hidden />
         <span className="sr-only">{t('common.loading')}</span>
       </div>
     )
@@ -148,7 +148,7 @@ export function BatchPage() {
   const missing = !uploads && !batch.finished && batch.documents < batch.planned_documents
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6 p-4 sm:p-6 lg:p-8">
+    <div className="mx-auto max-w-7xl space-y-6 p-4 sm:p-6 lg:p-8">
       <PageHeader
         title={
           batchPart(batch)
@@ -174,7 +174,7 @@ export function BatchPage() {
                   navigate('/documents')
                 })
               }}
-              className={`${SECONDARY_BUTTON} hover:border-rose-mid/60 hover:bg-pastel-rose hover:text-rose-ink`}
+              className={DANGER_BUTTON}
             >
               <Trash2 className="size-4" aria-hidden /> {t('batchPage.deleteBatch')}
             </button>
@@ -189,10 +189,10 @@ export function BatchPage() {
       )}
 
       <Panel className="overflow-hidden">
-        <div aria-hidden className="h-[3px] bg-amber" />
+        <div aria-hidden className="bg-amber h-[3px]" />
         <div className="space-y-4 p-5 sm:p-6" data-testid="batch-progress">
           <div className="flex flex-wrap items-end justify-between gap-2">
-            <p className="text-sm text-body">
+            <p className="text-body text-sm">
               {t('batchPage.totals', {
                 documents: batch.documents,
                 planned: expected,
@@ -200,14 +200,14 @@ export function BatchPage() {
                 size: formatBytes(batch.size_bytes),
               })}
             </p>
-            <p className="text-sm font-bold text-ink" aria-live="polite">
+            <p className="text-ink text-sm font-bold" aria-live="polite">
               {batch.finished
                 ? t('batchPage.finished')
                 : t('batchPage.progress', { settled, total: expected, percent })}
             </p>
           </div>
           <div
-            className="h-2.5 overflow-hidden rounded-full bg-line-soft"
+            className="bg-line-soft h-2.5 overflow-hidden rounded-full"
             role="progressbar"
             aria-valuemin={0}
             aria-valuemax={100}
@@ -215,7 +215,7 @@ export function BatchPage() {
             aria-label={t('batchPage.progressLabel')}
           >
             <div
-              className="h-full rounded-full bg-amber transition-all"
+              className="bg-amber h-full rounded-full transition-all"
               style={{ width: `${percent}%` }}
             />
           </div>
@@ -234,7 +234,7 @@ export function BatchPage() {
             ))}
           </ul>
           {missing && (
-            <div className="flex flex-wrap items-center gap-2 text-xs text-body">
+            <div className="text-body flex flex-wrap items-center gap-2 text-xs">
               <p>
                 {t('batchPage.missingUploads', {
                   count: batch.planned_documents - batch.documents,
@@ -254,13 +254,13 @@ export function BatchPage() {
 
       {notUploaded.length > 0 && (
         <Panel title={t('batchPage.uploadsTitle')} tone="butter">
-          <ul className="divide-y divide-line-soft" data-testid="batch-uploads">
+          <ul className="divide-line-soft divide-y" data-testid="batch-uploads">
             {notUploaded.map((item) => (
               <UploadRow key={item.id} item={item} batchId={batch.batch_id} />
             ))}
           </ul>
           {uploads?.awaitingPasswords && (
-            <div className="space-y-2 border-t border-line-soft px-5 py-3 text-xs text-body">
+            <div className="border-line-soft text-body space-y-2 border-t px-5 py-3 text-xs">
               <p>{t('pdfPassword.batchWaiting')}</p>
               <button
                 type="button"
@@ -284,9 +284,9 @@ export function BatchPage() {
 
       <Panel title={t('batchPage.documentsTitle')} tone="sky">
         {batch.items.length === 0 ? (
-          <p className="px-5 py-8 text-center text-sm text-body">{t('batchPage.noDocumentsYet')}</p>
+          <p className="text-body px-5 py-8 text-center text-sm">{t('batchPage.noDocumentsYet')}</p>
         ) : (
-          <ul className="divide-y divide-line-soft" data-testid="batch-documents">
+          <ul className="divide-line-soft divide-y" data-testid="batch-documents">
             {batch.items.map((item) => (
               <li
                 key={item.job_id}
@@ -298,12 +298,12 @@ export function BatchPage() {
                   checked={selected.has(item.job_id)}
                   onChange={(on) => toggle(item.job_id, on)}
                 />
-                <span className="flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-pastel-sky text-sky-ink ring-1 ring-sky-mid/50">
+                <span className="bg-pastel-sky text-sky-ink ring-sky-mid/50 flex size-8 shrink-0 items-center justify-center rounded-[10px] ring-1">
                   <FileText className="size-4" aria-hidden />
                 </span>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-bold text-ink">{item.filename}</p>
-                  <p className="text-xs text-body">
+                  <p className="text-ink truncate text-sm font-bold">{item.filename}</p>
+                  <p className="text-body text-xs">
                     {formatBytes(item.size_bytes)}
                     {item.pages ? ` Â· ${t('batch.pages', { count: item.pages })}` : ''}
                     {item.status === 'failed' && item.error_code
@@ -345,7 +345,7 @@ export function BatchPage() {
                         return
                       void run(`delete:${item.job_id}`, () => deleteDocument(item.job_id))
                     }}
-                    className={`${SECONDARY_BUTTON} hover:border-rose-mid/60 hover:bg-pastel-rose hover:text-rose-ink`}
+                    className={DANGER_BUTTON}
                     aria-label={t('documents.deleteNamed', { name: item.filename })}
                   >
                     <Trash2 className="size-4" aria-hidden /> {t('documents.delete')}
@@ -360,7 +360,7 @@ export function BatchPage() {
       <button
         type="button"
         onClick={reload}
-        className="inline-flex items-center gap-1 text-sm font-bold text-bronze hover:text-ink hover:underline"
+        className="text-bronze hover:text-ink inline-flex items-center gap-1 text-sm font-bold hover:underline"
       >
         <RefreshCw className="size-3.5" aria-hidden /> {t('batchPage.refresh')}
       </button>
@@ -389,15 +389,15 @@ function UploadRow({ item, batchId }: { item: UploadItem; batchId: string }) {
   const passwordRetry = canRetryWithPassword(batchId, item)
   return (
     <li
-      className="flex flex-wrap items-center gap-x-4 gap-y-1 border-l-[3px] border-l-butter-mid/70 px-5 py-3 transition-colors hover:bg-wash-butter"
+      className="border-l-butter-mid/70 hover:bg-wash-butter flex flex-wrap items-center gap-x-4 gap-y-1 border-l-[3px] px-5 py-3 transition-colors"
       data-testid="batch-upload"
     >
-      <span className="flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-pastel-butter text-butter-ink ring-1 ring-butter-mid/60">
+      <span className="bg-pastel-butter text-butter-ink ring-butter-mid/60 flex size-8 shrink-0 items-center justify-center rounded-[10px] ring-1">
         <FileText className="size-4" aria-hidden />
       </span>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-bold text-ink">{item.name}</p>
-        <p className="text-xs text-body">
+        <p className="text-ink truncate text-sm font-bold">{item.name}</p>
+        <p className="text-body text-xs">
           {formatBytes(item.size)}
           {item.error ? ` Â· ${errorText(t, i18n.language, item.error)}` : ''}
         </p>

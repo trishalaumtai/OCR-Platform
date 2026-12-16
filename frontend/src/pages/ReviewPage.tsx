@@ -9,28 +9,29 @@ import {
   Trash2,
   Undo2,
 } from 'lucide-react'
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 import { Link, Navigate, useNavigate, useParams } from 'react-router'
 import { AiToolsPanel } from '../components/ai/AiToolsPanel'
 import { Alert } from '../components/common/Alert'
-import { PRIMARY_BUTTON, SECONDARY_BUTTON } from '../components/common/buttonStyles'
+import { DANGER_BUTTON, PRIMARY_BUTTON, SECONDARY_BUTTON } from '../components/common/buttonStyles'
 import { PageHeader } from '../components/common/PageHeader'
 import { Panel } from '../components/common/Panel'
 import { BoundingBoxOverlay } from '../components/viewer/BoundingBoxOverlay'
 import { DocumentPreview } from '../components/viewer/DocumentPreview'
+import { FlowSteps } from '../components/common/FlowSteps'
 import { ExportMenu } from '../components/viewer/ExportMenu'
 import { KeyInformationView } from '../components/viewer/KeyInformationView'
 import { LEGEND } from '../components/viewer/elementStyles'
+import { SplitHandle } from '../components/viewer/SplitHandle'
 import { PageNavigator, type PageStatus } from '../components/viewer/PageNavigator'
 import { PageResult } from '../components/viewer/PageResult'
-import { RawJsonPanel } from '../components/viewer/RawJsonPanel'
-import { ResultSummary } from '../components/viewer/ResultSummary'
 import { TablesView } from '../components/viewer/TablesView'
 import { TextView } from '../components/viewer/TextView'
 import { WarningsList } from '../components/viewer/WarningsList'
 import { useOcrSession } from '../context/ocrSessionContext'
 import { useAiTasks, useAssistantStatus } from '../hooks/useAiTasks'
+import { useReviewSplit } from '../hooks/useReviewSplit'
 import { useOcrCapabilities } from '../hooks/useOcrCapabilities'
 import { errorText } from '../i18n/i18n'
 import { ApiError } from '../services/api'
@@ -40,15 +41,13 @@ import { resultViews, viewOrDefault } from '../utils/fields'
 import { formatDateTime } from '../utils/format'
 import { pageAt, pagesNeedingAttention, sortWarnings, totalPages } from '../utils/resultPages'
 
-/**
- * The Document view (the default) is the main tab and carries the AKAL amber accent; the other
- * views stay neutral when active so amber is the one thing that reads as "selected" here.
- */
+/** The selected view is always the AKAL amber, whichever tab it is (as for pages and AI tools). */
+const SELECTED_TAB = 'bg-amber text-on-amber ring-1 ring-gold/60 shadow-soft-sm'
 const TAB_TONES: Record<ResultView, string> = {
-  document: 'bg-amber text-on-amber ring-1 ring-gold/60 shadow-soft-sm',
-  text: 'bg-cream text-ink ring-1 ring-line',
-  tables: 'bg-cream text-ink ring-1 ring-line',
-  fields: 'bg-cream text-ink ring-1 ring-line',
+  document: SELECTED_TAB,
+  text: SELECTED_TAB,
+  tables: SELECTED_TAB,
+  fields: SELECTED_TAB,
 }
 
 /**
@@ -83,7 +82,7 @@ export function ReviewPage() {
       return (
         <EmptyState
           icon={
-            <span className="flex size-16 items-center justify-center rounded-full bg-pastel-butter text-butter-ink ring-1 ring-white/70">
+            <span className="bg-pastel-butter text-butter-ink flex size-16 items-center justify-center rounded-full ring-1 ring-white/70">
               <LoaderCircle className="size-9 animate-spin" aria-hidden />
             </span>
           }
@@ -98,7 +97,7 @@ export function ReviewPage() {
       return (
         <EmptyState
           icon={
-            <span className="flex size-16 items-center justify-center rounded-full bg-pastel-rose text-rose-ink ring-1 ring-white/70">
+            <span className="bg-pastel-rose text-rose-ink flex size-16 items-center justify-center rounded-full ring-1 ring-white/70">
               <FileSearch className="size-9" aria-hidden />
             </span>
           }
@@ -112,7 +111,7 @@ export function ReviewPage() {
     return (
       <EmptyState
         icon={
-          <span className="flex size-16 items-center justify-center rounded-full bg-pastel-sky text-sky-ink ring-1 ring-white/70">
+          <span className="bg-pastel-sky text-sky-ink flex size-16 items-center justify-center rounded-full ring-1 ring-white/70">
             <FileSearch className="size-9" aria-hidden />
           </span>
         }
@@ -151,7 +150,7 @@ function StoredDocumentLoader({ jobId }: { jobId: string }) {
     return (
       <EmptyState
         icon={
-          <span className="flex size-16 items-center justify-center rounded-full bg-pastel-peach text-peach-ink ring-1 ring-white/70">
+          <span className="bg-pastel-peach text-peach-ink flex size-16 items-center justify-center rounded-full ring-1 ring-white/70">
             <FileSearch className="size-9" aria-hidden />
           </span>
         }
@@ -168,13 +167,15 @@ function StoredDocumentLoader({ jobId }: { jobId: string }) {
   }
   return (
     <div className="flex h-full items-center justify-center p-16" role="status">
-      <LoaderCircle className="size-8 animate-spin text-amber" aria-hidden />
+      <LoaderCircle className="text-amber size-8 animate-spin" aria-hidden />
       <span className="sr-only">{t('review.loading')}</span>
     </div>
   )
 }
 
 function ReviewResult() {
+  const splitGrid = useRef<HTMLDivElement>(null)
+  const [split, setSplit] = useReviewSplit()
   const {
     file,
     response,
@@ -193,11 +194,11 @@ function ReviewResult() {
   const navigate = useNavigate()
   const assistant = useAssistantStatus()
   const aiTasks = useAiTasks(response?.job_id ?? '')
-  const { capabilities } = useOcrCapabilities()
   const [deleting, setDeleting] = useState(false)
   const [deleteFailed, setDeleteFailed] = useState(false)
+  // Set after a download from the Export menu: the steps strip then shows every step as done.
+  const [exported, setExported] = useState(false)
   const [view, setView] = useState<ResultView>(goal?.result_view ?? 'document')
-  const [showDetails, setShowDetails] = useState(false)
   const [showBoxes, setShowBoxes] = useState(true)
   const [selected, setSelected] = useState<number | null>(null)
   const [hovered, setHovered] = useState<number | null>(null)
@@ -213,8 +214,6 @@ function ReviewResult() {
   const jobId = response.job_id
 
   const editCount = Object.keys(edits).length
-  const technicalAvailable = capabilities?.expert_mode === true
-  const detailsOn = showDetails && technicalAvailable
   const pageCount = totalPages(result)
   const page = pageAt(reviewed, pageIndex)
   const originalPage = pageAt(result, pageIndex)
@@ -264,7 +263,10 @@ function ReviewResult() {
   }
 
   return (
-    <div className="space-y-5 p-4 sm:p-6 lg:p-8">
+    // A size container: the two columns depend on the room this page has (sidebar open or
+    // closed), not on the window width.
+    <div className="@container space-y-5 p-4 sm:p-6 lg:p-8">
+      <FlowSteps current={exported ? 'finished' : 'check'} />
       <PageHeader
         title={response.uploaded_file.filename}
         description={t('review.description', {
@@ -275,24 +277,27 @@ function ReviewResult() {
             <Link to="/upload" className={SECONDARY_BUTTON}>
               <ArrowLeft className="size-4" aria-hidden /> {t('review.backToUpload')}
             </Link>
-            <ExportMenu
-              response={response}
-              edits={edits}
-              goalFormats={goal?.export_formats ?? []}
-            />
             <button
               type="button"
               onClick={handleDelete}
               disabled={deleting}
-              className={`${SECONDARY_BUTTON} hover:border-rose-mid/60 hover:bg-pastel-rose hover:text-rose-ink`}
+              className={DANGER_BUTTON}
             >
               <Trash2 className="size-4" aria-hidden /> {t('documents.delete')}
             </button>
+            {/* Last and in the brand colour: exporting is the step after checking. */}
+            <ExportMenu
+              response={response}
+              edits={edits}
+              goalFormats={goal?.export_formats ?? []}
+              primary
+              onExported={() => setExported(true)}
+            />
           </div>
         }
       />
 
-      <p className="-mt-3 text-xs text-body">
+      <p className="text-body -mt-3 text-xs">
         {response.expires_at &&
           t('documents.expiresOn', {
             date: formatDateTime(response.expires_at, i18n.language),
@@ -313,16 +318,15 @@ function ReviewResult() {
           goToPage(index)
           setView('document')
         }}
-        showDetails={detailsOn}
       />
 
       {editCount > 0 && (
         <div
           role="status"
           // Text and button side by side from sm up (the text wraps, the button never does).
-          className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-panel border border-butter-mid/40 bg-wash-butter px-4 py-2.5 text-sm text-butter-ink sm:flex-nowrap"
+          className="rounded-panel border-butter-mid/40 bg-wash-butter text-butter-ink flex flex-wrap items-center gap-x-3 gap-y-1 border px-4 py-2.5 text-sm sm:flex-nowrap"
         >
-          <PencilLine className="size-4 shrink-0 text-butter-ink" aria-hidden />
+          <PencilLine className="text-butter-ink size-4 shrink-0" aria-hidden />
           <span className="min-w-0 flex-1">
             <Trans
               i18nKey="review.corrections"
@@ -330,7 +334,7 @@ function ReviewResult() {
               values={{ count: editCount }}
               components={{ strong: <strong /> }}
             />{' '}
-            <span className={correctionsSync === 'failed' ? 'font-bold text-rose-ink' : ''}>
+            <span className={correctionsSync === 'failed' ? 'text-rose-ink font-bold' : ''}>
               {t(`review.sync.${correctionsSync}`)}
             </span>
           </span>
@@ -339,7 +343,7 @@ function ReviewResult() {
             onClick={() => {
               if (window.confirm(t('review.undoAllConfirm'))) revertAllEdits()
             }}
-            className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1 text-xs font-bold whitespace-nowrap text-sand-ink transition hover:bg-surface"
+            className="text-sand-ink hover:bg-surface ml-auto inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1 text-xs font-bold whitespace-nowrap transition"
           >
             <Undo2 className="size-3.5" aria-hidden /> {t('review.undoAll')}
           </button>
@@ -349,27 +353,33 @@ function ReviewResult() {
       {result.pages.length === 0 ? (
         <Panel>
           <div className="flex flex-col items-center gap-2 px-6 py-12 text-center">
-            <span className="mb-1 flex size-14 items-center justify-center rounded-full bg-pastel-lilac text-lilac-ink ring-1 ring-white/70">
+            <span className="bg-pastel-lilac text-lilac-ink mb-1 flex size-14 items-center justify-center rounded-full ring-1 ring-white/70">
               <FileSearch className="size-7" aria-hidden />
             </span>
-            <p className="text-base font-bold text-ink">{t('review.noPagesTitle')}</p>
-            <p className="max-w-sm text-sm text-body">{t('review.noPagesBody')}</p>
+            <p className="text-ink text-base font-bold">{t('review.noPagesTitle')}</p>
+            <p className="text-body max-w-sm text-sm">{t('review.noPagesBody')}</p>
           </div>
         </Panel>
       ) : (
-        <div className="grid items-start gap-5 lg:grid-cols-2">
-          {/* Left: the original, sticky on desktop so it stays beside the result while scrolling. */}
+        <div
+          ref={splitGrid}
+          // Side by side, the bar in the middle sets how wide each half is (see SplitHandle).
+          style={{ '--split': `${split}%` } as CSSProperties}
+          className="grid items-start gap-5 @xl:grid-cols-[minmax(0,var(--split))_1.25rem_minmax(0,1fr)] @xl:gap-x-0"
+        >
+          {/* Left: the original, side by side with the result from about 580px of page width, and
+              sticky so it stays beside the result while you scroll through it. */}
           <Panel
             id="review-original"
             title={t('review.original')}
             tone="sky"
-            className="flex flex-col overflow-hidden lg:sticky lg:top-4"
+            className="flex flex-col overflow-hidden @xl:sticky @xl:top-4"
             actions={
               <button
                 type="button"
                 onClick={() => setShowBoxes((v) => !v)}
                 aria-pressed={showBoxes}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold whitespace-nowrap text-body transition hover:bg-pastel-sky hover:text-sky-ink"
+                className="text-body hover:bg-pastel-sky hover:text-sky-ink inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold whitespace-nowrap transition"
               >
                 {showBoxes ? (
                   <EyeOff className="size-3.5" aria-hidden />
@@ -384,7 +394,7 @@ function ReviewResult() {
               file={file}
               pageIndex={pageIndex}
               onPageChange={goToPage}
-              className="h-[55vh] min-h-[320px] lg:h-[calc(100vh-13rem)]"
+              className="h-[55vh] min-h-[320px] @xl:h-[calc(100dvh-13rem)]"
               renderOverlay={
                 showBoxes && page
                   ? () => (
@@ -400,9 +410,9 @@ function ReviewResult() {
               }
             />
             {showBoxes && (
-              <div className="space-y-1 border-t border-line-soft bg-cream px-4 py-2.5">
+              <div className="border-line-soft bg-cream space-y-1 border-t px-4 py-2.5">
                 <ul
-                  className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-body"
+                  className="text-body flex flex-wrap gap-x-3 gap-y-1 text-xs"
                   aria-label={t('review.regionColours')}
                 >
                   {LEGEND.map((item) => (
@@ -416,13 +426,15 @@ function ReviewResult() {
             )}
           </Panel>
 
+          <SplitHandle container={splitGrid} split={split} onChange={setSplit} />
+
           {/* Right: the result. */}
           <div className="min-w-0 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div
                 role="tablist"
                 aria-label={t('review.views.label')}
-                className="flex max-w-full gap-1 overflow-x-auto rounded-full border border-line bg-surface p-1 shadow-soft-sm"
+                className="border-line bg-surface shadow-soft-sm flex max-w-full gap-1 overflow-x-auto rounded-full border p-1"
               >
                 {views.map((id, index) => (
                   <button
@@ -462,30 +474,7 @@ function ReviewResult() {
                   </button>
                 ))}
               </div>
-              {technicalAvailable && (
-                <label className="flex items-center gap-2 text-xs font-medium text-body">
-                  <input
-                    type="checkbox"
-                    checked={showDetails}
-                    onChange={(e) => setShowDetails(e.target.checked)}
-                    className="size-3.5 accent-amber"
-                  />
-                  {t('review.technicalDetails')}
-                </label>
-              )}
             </div>
-
-            {detailsOn && (
-              <Panel title={t('review.technicalDetails')} tone="lilac">
-                <ResultSummary response={response} />
-                <p className="px-5 pt-3 text-xs text-body">{t('review.rawNote')}</p>
-                <RawJsonPanel
-                  label={t('review.rawPage', { page: pageIndex + 1 })}
-                  data={originalPage}
-                />
-                <RawJsonPanel label={t('review.rawAll')} data={result} />
-              </Panel>
-            )}
 
             <div role="tabpanel" id="result-view" aria-labelledby={`result-tab-${activeView}`}>
               {activeView === 'document' && (
@@ -501,7 +490,6 @@ function ReviewResult() {
                     page={page}
                     pageIndex={pageIndex}
                     warnings={warnings.byPage.get(pageIndex) ?? []}
-                    showDetails={detailsOn}
                     selectedIndex={selected}
                     hoveredIndex={hovered}
                     onSelect={showBoxes ? select : undefined}
@@ -564,8 +552,8 @@ function EmptyState({
   return (
     <div className="mx-auto flex max-w-md flex-col items-center gap-3 p-16 text-center">
       {icon}
-      <h1 className="text-2xl font-extrabold tracking-[-0.02em] text-ink">{title}</h1>
-      <p className="text-sm text-body">{children}</p>
+      <h1 className="text-ink text-2xl font-extrabold tracking-[-0.02em]">{title}</h1>
+      <p className="text-body text-sm">{children}</p>
       <Link to="/upload" className={`${PRIMARY_BUTTON} mt-2`}>
         {action === 'new' ? (
           <>

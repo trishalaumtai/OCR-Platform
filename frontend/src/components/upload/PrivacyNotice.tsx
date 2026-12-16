@@ -7,18 +7,18 @@ export function PrivacyNotice({ retentionHours }: { retentionHours: number }) {
   const { t } = useTranslation()
   return (
     <aside
-      className="flex items-start gap-2.5 rounded-panel border border-sage-mid/40 bg-wash-sage px-4 py-3 text-xs leading-relaxed text-body"
+      className="rounded-panel border-sage-mid/40 bg-wash-sage text-body flex items-start gap-2.5 border px-4 py-3 text-xs leading-relaxed"
       aria-label={t('privacy.title')}
       data-testid="privacy-notice"
     >
-      <span className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-[8px] bg-surface text-sage-ink ring-1 ring-sage-mid/40">
+      <span className="bg-surface text-sage-ink ring-sage-mid/40 mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-[8px] ring-1">
         <ShieldCheck className="size-3.5" aria-hidden />
       </span>
       <p>
         {t('privacy.notice', { hours: retentionHours })}{' '}
         <Link
           to="/privacy"
-          className="font-semibold text-sage-ink underline underline-offset-2 hover:text-ink"
+          className="text-sage-ink hover:text-ink font-semibold underline underline-offset-2"
         >
           {t('privacy.link')}
         </Link>

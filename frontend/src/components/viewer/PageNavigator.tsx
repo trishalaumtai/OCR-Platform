@@ -15,8 +15,8 @@ const DOTS: Record<PageStatus, string> = {
 
 /** Each page chip carries its status as a pale pastel, not just a dot. */
 const CHIP_WASH: Record<PageStatus, string> = {
-  ok: 'bg-pastel-sage/45 text-sage-ink ring-1 ring-sage-mid/40 hover:bg-pastel-sage/75',
-  review: 'bg-pastel-butter/55 text-butter-ink ring-1 ring-butter-mid/50 hover:bg-pastel-butter/80',
+  ok: 'bg-pastel-sage text-sage-ink ring-1 ring-sage-mid/60 hover:ring-sage-mid',
+  review: 'bg-pastel-butter text-butter-ink ring-1 ring-butter-mid/70 hover:ring-butter-mid',
   empty: 'bg-cream/80 text-body ring-1 ring-line hover:bg-cream',
   missing: 'border border-dashed border-line text-muted hover:bg-cream',
 }
@@ -50,7 +50,7 @@ export function PageNavigator({
   return (
     <nav
       aria-label={t('review.navigator.label')}
-      className="flex items-center gap-1 rounded-full border border-amber/30 bg-surface p-1 shadow-soft-sm"
+      className="border-amber/30 bg-surface shadow-soft-sm flex items-center gap-1 rounded-full border p-1"
     >
       <button
         type="button"
@@ -78,9 +78,9 @@ export function PageNavigator({
                   title={t('review.navigator.chipTitle', { page: index + 1, status: statusLabel })}
                   className={`relative inline-flex h-8 min-w-8 items-center justify-center gap-1 rounded-full px-2.5 text-sm font-semibold tabular-nums transition ${
                     current
-                      ? 'bg-amber font-bold text-on-amber shadow-soft-sm ring-1 ring-gold/60'
+                      ? 'bg-amber text-on-amber shadow-soft-sm ring-gold/60 font-bold ring-1'
                       : needsAttention.has(index)
-                        ? 'bg-pastel-butter/40 text-butter-ink ring-1 ring-butter-ink/30 hover:bg-pastel-butter'
+                        ? 'bg-pastel-butter/40 text-butter-ink ring-butter-ink/30 hover:bg-pastel-butter ring-1'
                         : CHIP_WASH[status]
                   }`}
                 >
@@ -92,7 +92,7 @@ export function PageNavigator({
           })}
         </ol>
       ) : (
-        <span className="px-2 text-sm font-bold text-ink tabular-nums" aria-live="polite">
+        <span className="text-ink px-2 text-sm font-bold tabular-nums" aria-live="polite">
           {t('common.pageOf', { page: pageIndex + 1, count: pageCount })}
         </span>
       )}

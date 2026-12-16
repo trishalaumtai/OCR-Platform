@@ -1,4 +1,4 @@
-import { FileText, ScanText, Sheet, Sparkles } from 'lucide-react'
+import { FileText, ScanText, Sheet } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -9,16 +9,13 @@ import { useTranslation } from 'react-i18next'
 export function UploadHero() {
   const { t } = useTranslation()
   return (
-    <section className="relative overflow-hidden rounded-card border border-line bg-wash-peach px-6 py-7 text-ink shadow-soft sm:px-8 sm:py-9">
+    <section className="rounded-card border-line bg-wash-peach text-ink shadow-soft relative overflow-hidden border px-6 py-7 sm:px-8 sm:py-9">
       <div className="relative flex items-center gap-6">
         <div className="max-w-xl">
-          <p className="inline-flex items-center gap-1.5 rounded-full bg-amber-light px-3 py-1 text-[11px] font-bold tracking-[0.14em] text-brown-deep uppercase ring-1 ring-amber/50">
-            <Sparkles className="size-3.5 text-bronze-strong" aria-hidden /> {t('upload.hero.badge')}
-          </p>
-          <h1 className="mt-3 text-[28px] leading-[1.12] font-extrabold tracking-[-0.02em] text-ink sm:text-[34px]">
+          <h1 className="text-ink text-[28px] leading-[1.12] font-extrabold tracking-[-0.02em] sm:text-[34px]">
             {t('upload.hero.title')}
           </h1>
-          <p className="mt-2 max-w-md text-sm font-medium text-body sm:text-base">
+          <p className="text-body mt-2 max-w-md text-sm font-medium sm:text-base">
             {t('upload.hero.subtitle')}
           </p>
         </div>
@@ -26,18 +23,18 @@ export function UploadHero() {
         {/* Illustration: a stack of white document cards with flat pastel tiles. Hidden on phones. */}
         <div className="relative ml-auto hidden h-32 w-56 shrink-0 md:block" aria-hidden>
           <HeroCard
-            className="top-6 left-0 -rotate-6 bg-surface"
+            className="bg-surface top-6 left-0 -rotate-6"
             icon={<Sheet className="size-6" />}
             iconClass="bg-pastel-apricot text-apricot-ink ring-1 ring-apricot-mid/50"
             lines={['bg-rose-mid/70', 'bg-sky-mid/70', 'bg-sage-mid/70', 'bg-butter-mid/80']}
           />
           <HeroCard
-            className="top-0 left-16 rotate-3 bg-surface"
+            className="bg-surface top-0 left-16 rotate-3"
             icon={<FileText className="size-6" />}
             iconClass="bg-pastel-lilac text-lilac-ink ring-1 ring-lilac-mid/50"
             lines={['bg-butter-mid/80', 'bg-rose-mid/70', 'bg-lilac-mid/70', 'bg-peach-mid/70']}
           />
-          <span className="absolute top-14 left-36 flex size-14 items-center justify-center rounded-[18px] bg-pastel-sage text-sage-ink shadow-soft-sm ring-2 ring-white/80">
+          <span className="bg-pastel-sage text-sage-ink shadow-soft-sm absolute top-14 left-36 flex size-14 items-center justify-center rounded-[18px] ring-2 ring-white/80">
             <ScanText className="size-7" />
           </span>
         </div>
@@ -59,7 +56,7 @@ function HeroCard({
 }) {
   return (
     <span
-      className={`absolute flex h-28 w-20 flex-col gap-1.5 rounded-[18px] p-2.5 shadow-soft ring-1 ring-white/70 ${className}`}
+      className={`shadow-soft absolute flex h-28 w-20 flex-col gap-1.5 rounded-[18px] p-2.5 ring-1 ring-white/70 ${className}`}
     >
       <span className={`flex size-8 items-center justify-center rounded-[10px] ${iconClass}`}>
         {icon}

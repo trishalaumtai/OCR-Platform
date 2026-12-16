@@ -8,7 +8,8 @@ const MAX_CANVAS_PIXELS = 16_000_000
 /**
  * Draws one PDF page into a <canvas> at `scale` (CSS pixels per PDF point).
  * The canvas is rendered at the screen's pixel density so text stays sharp on
- * high-DPI displays. A render still running when the page or zoom changes is cancelled.
+ * high-DPI displays. A render still running when the page or zoom changes is cancelled, and the
+ * previous picture stays up until the new one is finished.
  */
 export function PdfPageCanvas({
   page,
@@ -36,13 +37,29 @@ export function PdfPageCanvas({
       pixelRatio = Math.sqrt(MAX_CANVAS_PIXELS / (width * height))
     }
     const viewport = page.getViewport({ scale: scale * pixelRatio })
-    canvas.width = Math.floor(viewport.width)
-    canvas.height = Math.floor(viewport.height)
-    const task = page.render({ canvas, viewport })
-    task.promise.catch((error: { name?: string }) => {
-      if (error?.name !== 'RenderingCancelledException') onErrorRef.current()
-    })
-    return () => task.cancel()
+    // Draw off screen and swap the finished picture in: resizing the visible canvas would wipe it,
+    // and while zooming (pinch, Ctrl + scroll) the page would keep flashing blank. Until the new
+    // picture is ready the old one is shown stretched to the new size.
+    const offscreen = document.createElement('canvas')
+    offscreen.width = Math.floor(viewport.width)
+    offscreen.height = Math.floor(viewport.height)
+    let cancelled = false
+    const task = page.render({ canvas: offscreen, viewport })
+    task.promise.then(
+      () => {
+        if (cancelled) return
+        canvas.width = offscreen.width
+        canvas.height = offscreen.height
+        canvas.getContext('2d')?.drawImage(offscreen, 0, 0)
+      },
+      (error: { name?: string }) => {
+        if (error?.name !== 'RenderingCancelledException') onErrorRef.current()
+      },
+    )
+    return () => {
+      cancelled = true
+      task.cancel()
+    }
   }, [page, scale, width, height])
 
   return (

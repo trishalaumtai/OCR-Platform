@@ -32,10 +32,10 @@ export function ProcessingStatus({
   if (status === 'processing') {
     return (
       <div className="space-y-2" role="status" aria-live="polite">
-        <div className="h-1.5 overflow-hidden rounded-full bg-line-soft">
-          <div className="animate-indeterminate h-full w-1/3 rounded-full bg-amber" />
+        <div className="bg-line-soft h-1.5 overflow-hidden rounded-full">
+          <div className="animate-indeterminate bg-amber h-full w-1/3 rounded-full" />
         </div>
-        <div className="flex items-start justify-between gap-3 text-xs text-body">
+        <div className="text-body flex items-start justify-between gap-3 text-xs">
           <p>
             {jobStatus === 'queued'
               ? t('upload.status.jobQueued')
@@ -46,7 +46,7 @@ export function ProcessingStatus({
           <button
             type="button"
             onClick={onCancel}
-            className="shrink-0 font-semibold text-bronze hover:text-ink hover:underline"
+            className="text-bronze hover:text-ink shrink-0 font-semibold hover:underline"
           >
             {t('common.cancel')}
           </button>
@@ -74,7 +74,7 @@ export function ProcessingStatus({
           <button
             type="button"
             onClick={onDismiss}
-            className="ml-auto text-rose-ink/80 underline-offset-2 hover:underline"
+            className="text-rose-ink/80 ml-auto underline-offset-2 hover:underline"
           >
             {t('common.dismiss')}
           </button>

@@ -89,8 +89,8 @@
    *
    *   amber-light    faint tint behind active pills and chips; brown-deep text is AA (6.0:1)
    *   amber / gold   flat fills for the primary accent; ink-on-amber #3A2A12 is AA (6.4:1 / 5.7:1)
-   *   bronze-strong  borders, rules and small icons on white (3.7:1, non-text AA)
-   *   brown-deep     primary text, strong borders and primary-button fill (white text 8.0:1)
+   *   bronze-strong  focus outlines, borders, rules and small icons on white (3.7:1, non-text AA)
+   *   brown-deep     primary text and strong borders (white text 8.0:1)
    *
    * Never put amber/gold text on white (2.1–2.4:1): use brown-deep text or an amber tint chip.
    */
@@ -101,7 +101,7 @@
   --color-brown-deep: #6b4a22;
   --color-on-amber: #3a2a12;
 
-  /* Primary-button fill: dark brown (white text is AA, 8.0:1). */
+  /* The brand word "Platform" and other strong accents in text. */
   --color-bronze: #6b4a22;
   --color-on-accent: #ffffff;
 
@@ -121,12 +121,12 @@
 
 /* White rounded card with a modest neutral shadow: panels, result pages, settings. */
 @utility card {
-  @apply rounded-card border border-line bg-surface shadow-soft;
+  @apply rounded-card border-line bg-surface shadow-soft border;
 }
 
 /* Amber eyebrow chip: small uppercase labels above headings, AA with brown-deep ink. */
 @utility eyebrow {
-  @apply inline-flex items-center rounded-full bg-amber-light px-2.5 py-1 text-[11px] font-bold tracking-[0.14em] text-brown-deep uppercase;
+  @apply bg-amber-light text-brown-deep inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-bold tracking-[0.14em] uppercase;
 }
 
 html,
@@ -137,7 +137,7 @@ body,
 
 body {
   /* Flat near-white ground. Colour comes from discrete pastel surfaces, not a page wash. */
-  @apply bg-paper font-sans text-body antialiased;
+  @apply bg-paper text-body font-sans antialiased;
 }
 
 h1,
@@ -148,10 +148,10 @@ h4 {
   letter-spacing: -0.02em;
 }
 
-/* Amber focus rings everywhere (keyboard-only). */
+/* Bronze focus outlines everywhere (keyboard-only); 3.7:1 on white, unlike the amber fill. */
 @layer base {
   :focus-visible {
-    outline-color: var(--color-amber);
+    outline-color: var(--color-bronze-strong);
   }
 }
 

@@ -66,7 +66,7 @@ await page.reload({ waitUntil: 'networkidle0' })
 await waitText('Process document')
 check(
   'default language is English',
-  (await lang()) === 'en' && (await text()).includes('Press Process to read the document.'),
+  (await lang()) === 'en' && (await text()).includes('export it to Word, PDF, Excel and more'),
 )
 check(
   'EN selected in the switch',
@@ -78,7 +78,7 @@ await waitText('Proses dokumen', 5000)
 let t = await text()
 check(
   'switch to BM updates the interface',
-  t.includes('Proses dokumen') && t.includes('Dokumen Baharu'),
+  t.includes('Proses dokumen') && t.includes('Dokumen baharu'),
 )
 check(
   'no goal choice on the upload page',

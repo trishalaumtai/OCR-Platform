@@ -52,21 +52,21 @@ export function ExpertOptionsPanel({
 
   return (
     <details className="group card">
-      <summary className="flex cursor-pointer items-center gap-2 rounded-card px-4 py-3 text-sm font-bold text-ink select-none">
-        <SlidersHorizontal className="size-4 text-bronze" aria-hidden />
+      <summary className="rounded-card text-ink flex cursor-pointer items-center gap-2 px-4 py-3 text-sm font-bold select-none">
+        <SlidersHorizontal className="text-bronze size-4" aria-hidden />
         {t('upload.advanced.title')}
         {changed > 0 && (
-          <span className="rounded-full bg-pastel-sand px-2.5 py-0.5 text-[11px] font-bold text-sand-ink">
+          <span className="bg-pastel-sand text-sand-ink rounded-full px-2.5 py-0.5 text-[11px] font-bold">
             {t('upload.advanced.changed', { count: changed })}
           </span>
         )}
-        <span className="ml-auto text-xs font-medium text-body group-open:hidden">
+        <span className="text-body ml-auto text-xs font-medium group-open:hidden">
           {t('common.optional')}
         </span>
       </summary>
 
-      <fieldset disabled={disabled} className="space-y-4 border-t border-line-soft px-4 py-4">
-        <p className="text-xs text-body">{t('upload.advanced.intro')}</p>
+      <fieldset disabled={disabled} className="border-line-soft space-y-4 border-t px-4 py-4">
+        <p className="text-body text-xs">{t('upload.advanced.intro')}</p>
 
         <Field
           label={t('upload.advanced.readingMode')}
@@ -141,13 +141,13 @@ export function ExpertOptionsPanel({
           <button
             type="button"
             onClick={() => onChange({})}
-            className="text-xs font-bold text-bronze hover:text-ink hover:underline"
+            className="text-bronze hover:text-ink text-xs font-bold hover:underline"
           >
             {t('upload.advanced.reset')}
           </button>
         )}
 
-        <p className="flex gap-1.5 border-t border-line-soft pt-3 text-xs text-body">
+        <p className="border-line-soft text-body flex gap-1.5 border-t pt-3 text-xs">
           <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden />
           {t('upload.advanced.preprocessingNote')}
         </p>
@@ -168,11 +168,11 @@ function Field({
   children: ReactNode
 }) {
   return (
-    <label className="block text-xs font-bold text-body">
+    <label className="text-body block text-xs font-bold">
       {label}
       {children}
-      <span className="mt-1 block font-medium text-muted">{hint}</span>
-      {note && <span className="mt-0.5 block font-medium text-butter-ink">{note}</span>}
+      <span className="text-muted mt-1 block font-medium">{hint}</span>
+      {note && <span className="text-butter-ink mt-0.5 block font-medium">{note}</span>}
     </label>
   )
 }

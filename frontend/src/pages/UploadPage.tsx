@@ -25,6 +25,7 @@ import { formatTime } from '../utils/format'
 import { useOcrSession } from '../context/ocrSessionContext'
 import { useOcrCapabilities } from '../hooks/useOcrCapabilities'
 import { errorText, translate, type Message } from '../i18n/i18n'
+import { FlowSteps } from '../components/common/FlowSteps'
 import type { OcrCapabilities } from '../types/ocr'
 import { previewKind, validateSelectedFile } from '../utils/fileValidation'
 import { randomId } from '../utils/randomId'
@@ -219,6 +220,7 @@ export function UploadPage() {
 
   return (
     <div className="mx-auto max-w-7xl space-y-7 p-4 sm:p-6 lg:p-8">
+      <FlowSteps current="upload" />
       <UploadHero />
 
       {capabilitiesError && (
@@ -239,7 +241,7 @@ export function UploadPage() {
       )}
 
       {!capabilities && !capabilitiesError && (
-        <p className="flex items-center gap-2 text-sm text-body" role="status">
+        <p className="text-body flex items-center gap-2 text-sm" role="status">
           <LoaderCircle className="size-4 animate-spin" aria-hidden /> {t('common.loading')}
         </p>
       )}
@@ -333,9 +335,9 @@ export function UploadPage() {
           <div className="space-y-4">
             <Panel className="overflow-hidden">
               {/* One thin amber rule, so the action panel is not a plain white card. */}
-              <div aria-hidden className="h-[3px] bg-amber" />
+              <div aria-hidden className="bg-amber h-[3px]" />
               <div className="p-5">
-                <p className="text-sm text-body">{t('upload.processHint')}</p>
+                <p className="text-body text-sm">{t('upload.processHint')}</p>
                 {goal.picture_options && (
                   <div className="mt-4">
                     <PictureOptionsPanel
@@ -346,7 +348,7 @@ export function UploadPage() {
                   </div>
                 )}
               </div>
-              <div className="space-y-3 border-t border-line-soft p-5">
+              <div className="border-line-soft space-y-3 border-t p-5">
                 {batch !== null ? (
                   <BatchProcessButton
                     files={batch}
@@ -362,6 +364,7 @@ export function UploadPage() {
                       disabled={!file || isProcessing || !canProcessWith(pdfLock)}
                       aria-disabled={!file || isProcessing || !canProcessWith(pdfLock)}
                       className={`${PRIMARY_BUTTON} w-full py-3`}
+                      data-testid="process"
                     >
                       {isProcessing ? (
                         <>
@@ -376,12 +379,10 @@ export function UploadPage() {
                       )}
                     </button>
                     {!file && (
-                      <p className="text-center text-xs text-body">
-                        {t('upload.selectFirst')}
-                      </p>
+                      <p className="text-body text-center text-xs">{t('upload.selectFirst')}</p>
                     )}
                     {file && !canProcessWith(pdfLock) && (
-                      <p className="text-center text-xs text-body">
+                      <p className="text-body text-center text-xs">
                         {t('pdfPassword.unlockFirst')}
                       </p>
                     )}
@@ -429,7 +430,7 @@ function UsageLine() {
   const { t, i18n } = useTranslation()
   if (!usage) return null
   return (
-    <p className="text-center text-xs text-body" data-testid="usage-line">
+    <p className="text-body text-center text-xs" data-testid="usage-line">
       {t('usage.line', {
         remaining: usage.pages_remaining,
         limit: usage.daily_page_limit,
@@ -477,7 +478,7 @@ function BatchProcessButton({
         )}
         {t('batch.process', { count: totals.files - totals.invalidFiles })}
       </button>
-      <p className="text-center text-xs text-body">
+      <p className="text-body text-center text-xs">
         {files.length === 0
           ? t('batch.empty')
           : totals.counting

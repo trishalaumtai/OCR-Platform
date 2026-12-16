@@ -359,7 +359,7 @@ if (fs.existsSync(locked)) {
     await waitText('Password for locked-three-pages.pdf', 5000),
   )
   const processDisabled = await page.evaluate(
-    () => document.querySelector('button.w-full[class*="from-brand-300"]')?.disabled,
+    () => document.querySelector('button[data-testid=process]')?.disabled,
   )
   check('password: Process disabled while locked', processDisabled === true)
   await setValue('input[type=password]', 'wrong guess')

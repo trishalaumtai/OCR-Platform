@@ -44,7 +44,14 @@
     "unreachableBody": "Check that the platform backend is running, then try again.",
     "failed": "Signing in did not work. Please try again.",
     "signOut": "Sign out",
-    "signOutTitle": "Signed in as {{name}}. Sign out"
+    "signOutTitle": "Signed in as {{name}}. Sign out",
+    "panel": {
+      "title": "Turn documents into text you can use",
+      "read": "Text and tables from PDFs, scans and photos",
+      "review": "Check and correct every page",
+      "export": "Export to Word, PDF, Excel and more",
+      "privacy": "Deleted automatically after 24 hours"
+    }
   },
   "shell": {
     "brand": {
@@ -53,11 +60,17 @@
     },
     "nav": {
       "label": "Main",
-      "newDocument": "New Document",
-      "review": "Document Review",
+      "newDocument": "New document",
+      "review": "Document review",
       "documents": "My documents",
       "privacy": "Privacy",
-      "compare": "Compare documents"
+      "compare": "Compare documents",
+      "short": {
+        "newDocument": "New",
+        "review": "Review",
+        "documents": "Documents",
+        "privacy": "Privacy"
+      }
     },
     "tip": {
       "title": "Tip for best results",
@@ -80,15 +93,22 @@
     "ocrUnavailable": "OCR service unavailable",
     "ocrDegraded": "OCR service partly unavailable"
   },
+  "flow": {
+    "label": "Steps",
+    "upload": "Upload",
+    "check": "Check",
+    "export": "Export",
+    "done": "(done)"
+  },
   "upload": {
     "hero": {
-      "badge": "New document",
       "title": "Extract text, tables and more from any document",
-      "subtitle": "Upload a file, check the preview, then press Process."
+      "subtitle": "No more retyping. Let us do the reading."
     },
     "dropzone": {
       "drag": "Drag and drop a document here",
       "drop": "Drop the document to select it",
+      "tap": "Choose a document to read",
       "or": "or",
       "browse": "Browse files",
       "limits": "{{formats}} · up to {{max}} MB each · one document, or up to {{files}} at once"
@@ -176,7 +196,7 @@
       },
       "batchLine": "Every document: {{options}}"
     },
-    "processHint": "Press Process to read the document. You choose the file format afterwards, when you export: Word, PDF, Excel, text and more."
+    "processHint": "Once it's read, export it to Word, PDF, Excel and more."
   },
   "fileProblems": {
     "unsupported": "This file format is not supported. Please choose a PDF or an image ({{formats}}).",
@@ -225,8 +245,12 @@
     "zoomOut": "Zoom out",
     "zoomIn": "Zoom in",
     "zoomTitle": "Relative to fitting the whole page",
-    "fit": "Fit",
-    "fitTitle": "Fit the whole page in the preview"
+    "fitPage": "Fit page",
+    "fitPageTitle": "Show the whole page",
+    "fullScreen": "Full screen",
+    "exitFullScreen": "Exit full screen",
+    "hint": "Ctrl + scroll to zoom",
+    "viewportLabel": "Document page. Use + and − to zoom, 0 to fit, and the arrow keys to move around."
   },
   "review": {
     "processingTitle": "Still processing",
@@ -255,25 +279,6 @@
       "text": "Text",
       "tables": "Tables",
       "fields": "Key information"
-    },
-    "technicalDetails": "Technical details",
-    "rawNote": "Raw data is exactly what the OCR returned, without your corrections.",
-    "rawPage": "Raw data for page {{page}} (JSON)",
-    "rawAll": "Raw data for the whole result (JSON)",
-    "copyJson": "Copy JSON",
-    "summary": {
-      "uploadedFile": "Uploaded file",
-      "resultDocument": "Result document",
-      "pages": "Pages",
-      "goal": "Goal",
-      "modeUsed": "Mode used",
-      "modeEngineSent": "Mode / engine sent",
-      "serviceDefault": "service default",
-      "pictureDescriptions": "Picture descriptions",
-      "pictureCrops": "Picture crops",
-      "expertOverrides": "Expert overrides",
-      "parser": "Parser",
-      "jobId": "Job ID"
     },
     "page": {
       "resultFor": "Result for page {{page}}",
@@ -313,7 +318,9 @@
       "saving": "Saving…",
       "failed": "Not saved yet: check your connection; the next change will try again."
     },
-    "findKeyInfo": "Find key information"
+    "findKeyInfo": "Find key information",
+    "resizePanels": "Resize the document and result panels",
+    "resizePanelsTitle": "Drag to resize. Double-click to reset."
   },
   "documents": {
     "title": "My documents",

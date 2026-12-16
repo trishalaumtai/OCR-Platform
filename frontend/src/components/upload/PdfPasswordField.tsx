@@ -45,14 +45,14 @@ export function PdfPasswordField({
   return (
     <form
       onSubmit={submit}
-      className="space-y-2 rounded-panel border border-butter-mid/40 bg-wash-butter p-3.5 text-left"
+      className="rounded-panel border-butter-mid/40 bg-wash-butter space-y-2 border p-3.5 text-left"
       data-testid="pdf-password"
     >
       <label
         htmlFor={`${id}-password`}
-        className="flex items-center gap-1.5 text-sm font-bold text-ink"
+        className="text-ink flex items-center gap-1.5 text-sm font-bold"
       >
-        <LockKeyhole className="size-4 shrink-0 text-butter-ink" aria-hidden />
+        <LockKeyhole className="text-butter-ink size-4 shrink-0" aria-hidden />
         <span className="min-w-0 break-words">{t('pdfPassword.label', { name: fileName })}</span>
       </label>
       <div className="flex min-w-0 flex-wrap gap-2">
@@ -70,7 +70,7 @@ export function PdfPasswordField({
               .join(' ') || undefined
           }
           onChange={(e) => setValue(e.target.value)}
-          className="rounded-input block min-w-0 flex-1 basis-40 border border-line bg-surface px-3.5 py-2 text-sm text-ink outline-none placeholder:text-muted focus:border-amber focus:ring-2 focus:ring-amber/20 disabled:bg-cream disabled:text-muted"
+          className="rounded-input border-line bg-surface text-ink placeholder:text-muted focus:border-amber focus:ring-amber/20 disabled:bg-cream disabled:text-muted block min-w-0 flex-1 basis-40 border px-3.5 py-2 text-sm outline-none focus:ring-2"
         />
         <button
           type="submit"
@@ -83,12 +83,12 @@ export function PdfPasswordField({
         </button>
       </div>
       {problem && (
-        <p id={`${id}-problem`} className="text-xs font-bold text-rose-ink" role="alert">
+        <p id={`${id}-problem`} className="text-rose-ink text-xs font-bold" role="alert">
           {problem}
         </p>
       )}
       {privacyNote && (
-        <p id={`${id}-note`} className="text-xs text-body">
+        <p id={`${id}-note`} className="text-body text-xs">
           {t('pdfPassword.privacy')}
         </p>
       )}

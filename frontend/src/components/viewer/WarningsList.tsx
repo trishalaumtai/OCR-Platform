@@ -16,14 +16,12 @@ export function WarningsList({
   attentionPages,
   currentPage,
   onGoToPage,
-  showDetails,
 }: {
   documentWarnings: PlainWarning[]
   /** Zero-based pages with warnings or a quality other than "looks good". */
   attentionPages: number[]
   currentPage: number
   onGoToPage: (pageIndex: number) => void
-  showDetails: boolean
 }) {
   const { t } = useTranslation()
   if (documentWarnings.length === 0 && attentionPages.length === 0) return null
@@ -48,7 +46,7 @@ export function WarningsList({
               type="button"
               onClick={() => onGoToPage(index)}
               aria-current={index === currentPage ? 'page' : undefined}
-              className="rounded-full border border-butter-ink/30 bg-surface px-3 py-1 text-xs font-bold text-butter-ink transition hover:bg-pastel-butter aria-[current=page]:bg-pastel-butter aria-[current=page]:ring-1 aria-[current=page]:ring-butter-ink/30"
+              className="border-butter-ink/30 bg-surface text-butter-ink hover:bg-pastel-butter aria-[current=page]:bg-pastel-butter aria-[current=page]:ring-butter-ink/30 rounded-full border px-3 py-1 text-xs font-bold transition aria-[current=page]:ring-1"
             >
               {t('review.warnings.goToPage', { page: index + 1 })}
             </button>
@@ -58,12 +56,7 @@ export function WarningsList({
       {documentWarnings.length > 0 && (
         <ul className="mt-1 list-disc space-y-0.5 pl-4">
           {documentWarnings.map((item, i) => (
-            <li key={i}>
-              {translate(t, item.message)}
-              {showDetails && (
-                <span className="block font-mono text-[11px] opacity-70">{item.original}</span>
-              )}
-            </li>
+            <li key={i}>{translate(t, item.message)}</li>
           ))}
         </ul>
       )}

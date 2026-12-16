@@ -339,8 +339,7 @@ export async function start(suite) {
     waitProcessEnabled: () =>
       page
         .waitForFunction(
-          () =>
-            document.querySelector('button.w-full[class*="from-brand-300"]')?.disabled === false,
+          () => document.querySelector('button[data-testid=process]')?.disabled === false,
           { timeout: 10000 },
         )
         .catch(() => null),
@@ -405,9 +404,7 @@ export async function start(suite) {
         })
       }
       await helpers.waitProcessEnabled()
-      await page.evaluate(() =>
-        document.querySelector('button.w-full[class*="from-brand-300"]')?.click(),
-      )
+      await page.evaluate(() => document.querySelector('button[data-testid=process]')?.click())
       const ok = await page
         .waitForFunction(() => location.pathname.startsWith('/review/'), { timeout: 15000 })
         .then(() => true)

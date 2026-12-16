@@ -297,7 +297,10 @@ check(
 )
 
 await processScenario('standard')
-check('technical details available in development', (await text()).includes('Technical details'))
+check(
+  'no technical details option on the review page',
+  !(await text()).includes('Technical details'),
+)
 
 // ── Phone (set before processing: puppeteer reloads on isMobile, which clears the session) ──
 await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true })

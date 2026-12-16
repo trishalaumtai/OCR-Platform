@@ -17,7 +17,7 @@ const job = async (id) => (await apiFetch(`/ocr/jobs/${id}`)).json()
 const enabledProcess = () =>
   page
     .waitForFunction(
-      () => document.querySelector('button.w-full[class*="from-brand-300"]')?.disabled === false,
+      () => document.querySelector('button[data-testid=process]')?.disabled === false,
       { timeout: 10000 },
     )
     .catch(() => null)

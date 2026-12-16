@@ -18,14 +18,6 @@ import { ConsentDialog } from './ConsentDialog'
 /** The tools offered here; "fields" lives in the Key information view. */
 const TOOLS = ['summary', 'translation', 'question', 'find', 'review'] as const
 
-/** One pastel per tool, so the tool picker is a visible colour row rather than uniform pills. */
-const TOOL_TONES = [
-  'border-peach-mid/70 bg-pastel-peach text-peach-ink',
-  'border-sky-mid/70 bg-pastel-sky text-sky-ink',
-  'border-sage-mid/70 bg-pastel-sage text-sage-ink',
-  'border-butter-mid/80 bg-pastel-butter text-butter-ink',
-  'border-lilac-mid/70 bg-pastel-lilac text-lilac-ink',
-]
 type PanelTool = (typeof TOOLS)[number]
 
 const MAX_QUESTION = 1000
@@ -129,10 +121,10 @@ export function AiToolsPanel({
   return (
     <Panel
       title={t('aiTools.title')}
-      actions={<Sparkles className="size-4 text-lilac-ink" aria-hidden />}
+      actions={<Sparkles className="text-lilac-ink size-4" aria-hidden />}
     >
       <div className="space-y-4 p-5" data-testid="ai-tools">
-        <p className="text-sm text-body">{t('aiTools.intro')}</p>
+        <p className="text-body text-sm">{t('aiTools.intro')}</p>
 
         {unavailable && (
           <Alert variant="info" title={t('aiTools.unavailable.title')}>
@@ -152,13 +144,13 @@ export function AiToolsPanel({
         <fieldset disabled={!ready} className="min-w-0 space-y-3 disabled:opacity-60">
           <legend className="sr-only">{t('aiTools.chooseTool')}</legend>
           <div className="flex flex-wrap gap-1.5">
-            {TOOLS.map((id, index) => (
+            {TOOLS.map((id) => (
               <label
                 key={id}
-                className={`has-[:focus-visible]:ring-amber/40 cursor-pointer rounded-full border px-3.5 py-1.5 text-sm font-bold transition has-[:focus-visible]:ring-2 ${
+                className={`has-[:focus-visible]:ring-amber/40 inline-flex cursor-pointer items-center gap-2 rounded-full border px-3.5 py-1.5 text-sm font-bold transition has-[:focus-visible]:ring-2 ${
                   tool === id
-                    ? `${TOOL_TONES[index]} shadow-soft-sm`
-                    : 'border-line bg-surface text-body hover:bg-cream'
+                    ? 'border-gold bg-amber text-on-amber shadow-soft-sm'
+                    : 'border-line bg-surface text-body hover:border-amber/50 hover:bg-cream'
                 }`}
               >
                 <input
@@ -173,7 +165,7 @@ export function AiToolsPanel({
               </label>
             ))}
           </div>
-          <p className="text-xs text-body">{t(`aiTools.tools.${tool}.description`)}</p>
+          <p className="text-body text-xs">{t(`aiTools.tools.${tool}.description`)}</p>
 
           <ToolOptions
             tool={tool}
@@ -355,19 +347,19 @@ function ToolOptions(props: {
     case 'translation':
       return (
         <div className="space-y-1">
-          <label htmlFor={`${id}-target`} className="text-xs font-bold text-body">
+          <label htmlFor={`${id}-target`} className="text-body text-xs font-bold">
             {t('aiTools.translation.targetLabel')}
           </label>
           <select
             id={`${id}-target`}
             value={props.target}
             onChange={(e) => props.setTarget(e.target.value as 'en' | 'ms')}
-            className="block rounded-full border border-line bg-surface px-3.5 py-2 text-sm font-medium text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber"
+            className="border-line bg-surface text-ink focus-visible:outline-bronze-strong block rounded-full border px-3.5 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2"
           >
             <option value="en">{t('aiTools.languages.en')}</option>
             <option value="ms">{t('aiTools.languages.ms')}</option>
           </select>
-          <p className="text-xs text-body">{t('aiTools.translation.sourceAuto')}</p>
+          <p className="text-body text-xs">{t('aiTools.translation.sourceAuto')}</p>
         </div>
       )
     case 'question':
@@ -425,10 +417,10 @@ function RadioRow<T extends string>({
 }) {
   return (
     <fieldset className="min-w-0">
-      <legend className="text-xs font-bold text-body">{legend}</legend>
+      <legend className="text-body text-xs font-bold">{legend}</legend>
       <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
         {options.map(([option, label]) => (
-          <label key={option} className="flex items-center gap-1.5 text-sm text-body">
+          <label key={option} className="text-body flex items-center gap-1.5 text-sm">
             <input
               type="radio"
               name={name}
@@ -466,7 +458,7 @@ function TextInput({
   const tooLong = value.trim().length > max
   return (
     <div className="space-y-1">
-      <label htmlFor={id} className="text-xs font-bold text-body">
+      <label htmlFor={id} className="text-body text-xs font-bold">
         {label}
       </label>
       {multiline ? (

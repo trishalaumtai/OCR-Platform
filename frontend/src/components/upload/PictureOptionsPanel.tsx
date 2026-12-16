@@ -26,24 +26,24 @@ export function PictureOptionsPanel({ value, onChange, disabled }: PictureOption
   const ticked = OPTIONS.filter(({ key }) => value[key]).length
   return (
     <details
-      className="group rounded-panel border border-lilac-mid/30 bg-wash-lilac shadow-soft-sm"
+      className="group rounded-panel border-lilac-mid/30 bg-wash-lilac shadow-soft-sm border"
       data-testid="picture-options"
     >
-      <summary className="flex cursor-pointer items-center gap-2 rounded-panel px-4 py-3 text-sm font-bold text-ink select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber">
-        <span className="flex size-6 items-center justify-center rounded-[8px] bg-surface/80 text-lilac-ink ring-1 ring-lilac-mid/50">
+      <summary className="rounded-panel text-ink focus-visible:outline-bronze-strong flex cursor-pointer items-center gap-2 px-4 py-3 text-sm font-bold select-none focus-visible:outline-2 focus-visible:outline-offset-2">
+        <span className="bg-surface/80 text-lilac-ink ring-lilac-mid/50 flex size-6 items-center justify-center rounded-[8px] ring-1">
           <ImagePlus className="size-4" aria-hidden />
         </span>
         {t('upload.pictures.title')}
         {ticked > 0 && (
-          <span className="rounded-full bg-pastel-lilac px-2.5 py-0.5 text-[11px] font-bold text-lilac-ink ring-1 ring-lilac-mid/50">
+          <span className="bg-pastel-lilac text-lilac-ink ring-lilac-mid/50 rounded-full px-2.5 py-0.5 text-[11px] font-bold ring-1">
             {t('upload.pictures.chosen', { count: ticked })}
           </span>
         )}
-        <span className="ml-auto text-xs font-medium text-body group-open:hidden">
+        <span className="text-body ml-auto text-xs font-medium group-open:hidden">
           {t('common.optional')}
         </span>
       </summary>
-      <fieldset disabled={disabled} className="space-y-3 border-t border-line-soft px-4 py-4">
+      <fieldset disabled={disabled} className="border-line-soft space-y-3 border-t px-4 py-4">
         <legend className="sr-only">{t('upload.pictures.title')}</legend>
         {OPTIONS.map(({ key, text }) => (
           <div key={key} className="flex items-start gap-2.5">
@@ -53,17 +53,14 @@ export function PictureOptionsPanel({ value, onChange, disabled }: PictureOption
               checked={value[key]}
               onChange={(event) => onChange({ ...value, [key]: event.target.checked })}
               aria-describedby={`${id}-${key}-hint`}
-              className="mt-0.5 size-4 shrink-0 cursor-pointer accent-amber"
+              className="accent-amber mt-0.5 size-4 shrink-0 cursor-pointer"
               data-option={key}
             />
             <div className="min-w-0">
-              <label
-                htmlFor={`${id}-${key}`}
-                className="cursor-pointer text-sm font-bold text-ink"
-              >
+              <label htmlFor={`${id}-${key}`} className="text-ink cursor-pointer text-sm font-bold">
                 {t(`upload.pictures.${text}.label`)}
               </label>
-              <p id={`${id}-${key}-hint`} className="text-xs text-body">
+              <p id={`${id}-${key}-hint`} className="text-body text-xs">
                 {t(`upload.pictures.${text}.hint`)}
               </p>
             </div>

@@ -132,7 +132,7 @@ async function processScenario(scenario, [name, bytes, type], goal) {
   await upload(scenarioName(scenario, name), bytes, type)
   await wait(600)
   if (goal) await clickText('label', goal)
-  await exec(`document.querySelector('button.w-full[class*="from-brand-300"]').click()`)
+  await exec(`document.querySelector('button[data-testid=process]').click()`)
   return waitFor(
     `location.pathname.startsWith('/review/') && document.querySelector('button[aria-haspopup=menu]')`,
     20000,
@@ -290,7 +290,7 @@ try {
   await go('/upload')
   await upload(scenarioName('long_document', pdf[0]), pdf[1], pdf[2])
   await wait(500)
-  await exec(`document.querySelector('button.w-full[class*="from-brand-300"]').click()`)
+  await exec(`document.querySelector('button[data-testid=process]').click()`)
   check(
     'long document: background status shown',
     await waitFor(`document.body.innerText.includes('in the background')`, 6000),

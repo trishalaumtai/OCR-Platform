@@ -30,25 +30,29 @@ export function FileDropzone({
   return (
     <div
       {...handlers}
-      className={`relative flex flex-col items-center justify-center overflow-hidden rounded-card border-2 border-dashed px-6 py-12 text-center transition-colors ${
+      className={`rounded-card relative flex flex-col items-center justify-center overflow-hidden border-2 border-dashed px-6 py-12 text-center transition-colors ${
         isDragging
-          ? 'border-apricot-mid bg-wash-butter'
-          : 'border-sky-mid/50 bg-wash-sky hover:border-sage-mid/60'
+          ? 'border-amber bg-amber-light/40'
+          : 'border-sand-mid/70 bg-wash-sand hover:border-amber/70 hover:bg-wash-butter'
       }`}
     >
       <span
-        className={`relative flex size-16 items-center justify-center rounded-full shadow-soft-sm ring-1 ring-white/70 transition-colors ${
+        className={`shadow-soft-sm relative flex size-16 items-center justify-center rounded-full ring-1 transition-colors ${
           isDragging
-            ? 'bg-surface text-butter-ink'
-            : 'bg-pastel-peach text-peach-ink'
+            ? 'bg-amber text-on-amber ring-gold/60'
+            : 'bg-amber-light text-brown-deep ring-amber/40'
         }`}
       >
         <CloudUpload className="size-7" aria-hidden />
       </span>
-      <p className="mt-4 text-base font-bold text-ink">
+      {/* Touch screens cannot drag files in: they get one plain instruction and the button. */}
+      <p className="text-ink mt-4 text-base font-bold pointer-coarse:hidden">
         {isDragging ? t('upload.dropzone.drop') : t('upload.dropzone.drag')}
       </p>
-      <p className="mt-1 text-sm text-body">{t('upload.dropzone.or')}</p>
+      <p className="text-ink mt-4 hidden text-base font-bold pointer-coarse:block">
+        {t('upload.dropzone.tap')}
+      </p>
+      <p className="text-body mt-1 text-sm pointer-coarse:hidden">{t('upload.dropzone.or')}</p>
       <button
         type="button"
         disabled={disabled}
@@ -63,7 +67,7 @@ export function FileDropzone({
         onFiles={onFiles}
         multiple
       />
-      <p className="mt-4 text-xs text-body">
+      <p className="text-body mt-4 text-xs">
         {t('upload.dropzone.limits', {
           formats: supportedFormatsLabel(acceptedExtensions),
           max: maxUploadMb,

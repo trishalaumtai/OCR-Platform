@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { fitScale, MAX_ZOOM, MIN_ZOOM, nextZoom } from './zoom'
+import {
+  anchoredScroll,
+  clampZoom,
+  fitScale,
+  MAX_ZOOM,
+  MIN_ZOOM,
+  nextZoom,
+  wheelZoom,
+} from './zoom'
 
 describe('nextZoom', () => {
   it('steps through the zoom levels', () => {
@@ -28,5 +36,26 @@ describe('fitScale', () => {
 
   it('falls back to 1 before anything is measured', () => {
     expect(fitScale({ width: 100, height: 100 }, { width: 0, height: 0 })).toBe(1)
+  })
+})
+
+describe('wheel zoom', () => {
+  it('zooms in when scrolling up and out when scrolling down', () => {
+    expect(wheelZoom(1, -100)).toBeGreaterThan(1.2)
+    expect(wheelZoom(1, 100)).toBeLessThan(0.85)
+  })
+
+  it('treats huge wheel jumps like one notch and stays within the limits', () => {
+    expect(wheelZoom(1, -5000)).toBe(wheelZoom(1, -100))
+    expect(wheelZoom(MAX_ZOOM, -100)).toBe(MAX_ZOOM)
+    expect(wheelZoom(MIN_ZOOM, 100)).toBe(MIN_ZOOM)
+    expect(clampZoom(10)).toBe(MAX_ZOOM)
+  })
+
+  it('keeps the point under the cursor in place', () => {
+    // Cursor 100px into the viewport, scrolled 200px: that point is at 300 in the content.
+    // Doubling the content moves it to 600, so the scroll must become 500.
+    expect(anchoredScroll(200, 100, 2)).toBe(500)
+    expect(anchoredScroll(0, 50, 0.5)).toBe(0)
   })
 })

@@ -43,11 +43,11 @@ export function TablesView({ result, jobId }: { result: OcrResult; jobId: string
   if (tables.length === 0) {
     return (
       <div className="card flex flex-col items-center gap-2 p-10 text-center">
-        <span className="mb-1 flex size-16 items-center justify-center rounded-full bg-pastel-sage text-sage-ink ring-1 ring-white/70">
-          <Sheet className="size-8 text-sage-ink" aria-hidden />
+        <span className="bg-pastel-sage text-sage-ink mb-1 flex size-16 items-center justify-center rounded-full ring-1 ring-white/70">
+          <Sheet className="text-sage-ink size-8" aria-hidden />
         </span>
-        <p className="text-base font-bold text-ink">{t('tablesView.emptyTitle')}</p>
-        <p className="text-sm text-body">{t('tablesView.emptyBody')}</p>
+        <p className="text-ink text-base font-bold">{t('tablesView.emptyTitle')}</p>
+        <p className="text-body text-sm">{t('tablesView.emptyBody')}</p>
       </div>
     )
   }
@@ -56,14 +56,14 @@ export function TablesView({ result, jobId }: { result: OcrResult; jobId: string
     <div className="space-y-4">
       {tables.map((table, i) => (
         <section key={i} className="card">
-          <header className="flex flex-wrap items-start justify-between gap-2 border-b border-line-soft border-l-[3px] border-l-sage-mid bg-surface px-4 py-3 text-sm">
+          <header className="border-line-soft border-l-sage-mid bg-surface flex flex-wrap items-start justify-between gap-2 border-b border-l-[3px] px-4 py-3 text-sm">
             <div className="min-w-0">
-              <span className="font-bold text-ink">{t('tablesView.table', { number: i + 1 })}</span>
+              <span className="text-ink font-bold">{t('tablesView.table', { number: i + 1 })}</span>
               <span className="text-body">
                 {' · '}
                 {t('tablesView.onPage', { page: table.pageNumber })}
               </span>
-              {table.caption && <p className="mt-0.5 text-body">{table.caption}</p>}
+              {table.caption && <p className="text-body mt-0.5">{table.caption}</p>}
             </div>
             {table.rows && (
               <button
@@ -72,7 +72,7 @@ export function TablesView({ result, jobId }: { result: OcrResult; jobId: string
                 disabled={busy !== null}
                 aria-busy={busy === i + 1}
                 aria-label={t('tablesView.downloadCsvNamed', { number: i + 1 })}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1.5 text-xs font-bold text-bronze shadow-soft-sm transition hover:border-gold/50 hover:bg-cream disabled:opacity-60"
+                className="border-line bg-surface text-bronze shadow-soft-sm hover:border-gold/50 hover:bg-cream inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold transition disabled:opacity-60"
               >
                 {busy === i + 1 ? (
                   <LoaderCircle className="size-3.5 animate-spin" aria-hidden />
@@ -86,7 +86,7 @@ export function TablesView({ result, jobId }: { result: OcrResult; jobId: string
           {failure?.table === i + 1 && (
             <p
               role="alert"
-              className="flex items-start gap-1.5 border-b border-rose-mid/40 bg-wash-rose px-4 py-2 text-xs font-semibold text-rose-ink"
+              className="border-rose-mid/40 bg-wash-rose text-rose-ink flex items-start gap-1.5 border-b px-4 py-2 text-xs font-semibold"
             >
               <CircleAlert className="mt-px size-3.5 shrink-0" aria-hidden /> {failure.text}
             </p>
@@ -96,8 +96,8 @@ export function TablesView({ result, jobId }: { result: OcrResult; jobId: string
               <DataTable rows={table.rows} merges={table.merges} />
             ) : (
               <>
-                <p className="mb-2 text-xs text-body">{t('elements.tableComplex')}</p>
-                <pre className="overflow-x-auto rounded-[14px] bg-cream p-3 font-mono text-xs whitespace-pre-wrap text-body">
+                <p className="text-body mb-2 text-xs">{t('elements.tableComplex')}</p>
+                <pre className="bg-cream text-body overflow-x-auto rounded-[14px] p-3 font-mono text-xs whitespace-pre-wrap">
                   {table.latex}
                 </pre>
               </>

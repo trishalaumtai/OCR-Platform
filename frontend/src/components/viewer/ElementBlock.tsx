@@ -15,7 +15,6 @@ const LOW_CONFIDENCE = 0.7
 
 interface ElementBlockProps {
   element: OcrElement
-  showDetails: boolean
   selected?: boolean
   highlighted?: boolean
   /** Select this element (highlights its box on the preview). Omitted = not selectable. */
@@ -34,14 +33,12 @@ interface ElementBlockProps {
 /**
  * One recognised element, shown the way a reader expects: headings as headings, paragraphs as
  * text, tables as tables, formulas in readable form, images as a described placeholder.
- * Technical metadata appears only with "Technical details" on.
  *
  * Only the labels around the content are translated. The element's own text is OCR output and is
  * always shown exactly as returned (or as the reviewer corrected it), never translated.
  */
 export function ElementBlock({
   element,
-  showDetails,
   selected = false,
   highlighted = false,
   onSelect,
@@ -70,11 +67,11 @@ export function ElementBlock({
         // Selected: a faint blue tint plus a firm outline and left bar, so it stays obvious
         // without colouring the block.
         selected
-          ? 'bg-wash-sky shadow-[inset_5px_0_0_var(--color-sky-ink)] ring-2 ring-sky-ink/40 ring-inset'
+          ? 'bg-wash-sky ring-sky-ink/40 shadow-[inset_5px_0_0_var(--color-sky-ink)] ring-2 ring-inset'
           : highlighted
             ? 'bg-cream'
             : ''
-      } ${canLocate ? 'cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-amber' : ''}`}
+      } ${canLocate ? 'focus-visible:outline-bronze-strong cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2' : ''}`}
       onClick={canLocate ? onSelect : undefined}
       onKeyDown={
         canLocate
@@ -122,14 +119,13 @@ export function ElementBlock({
               }}
               aria-label={t('elements.correct', { type: typeLabel })}
               title={t('elements.correctTitle')}
-              className={`rounded-full p-1 text-muted transition hover:bg-surface hover:text-ink ${hoverReveal}`}
+              className={`text-muted hover:bg-surface hover:text-ink rounded-full p-1 transition ${hoverReveal}`}
             >
               <PencilLine className="size-3.5" />
             </button>
           )}
         </div>
       )}
-      {showDetails && <TechnicalMeta element={element} />}
       {editing && onEdit ? (
         // Clicks inside the editor must not select the element (and close nothing by accident).
         <div onClick={(event) => event.stopPropagation()}>
@@ -171,28 +167,28 @@ function CorrectionNote({
   return (
     <div className="mt-1.5 pr-6" onClick={(event) => event.stopPropagation()}>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span className="inline-flex items-center gap-1 rounded-full bg-pastel-sand px-2.5 py-0.5 text-xs font-bold text-sand-ink ring-1 ring-sand-mid/50">
+        <span className="bg-pastel-sand text-sand-ink ring-sand-mid/50 inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold ring-1">
           <PencilLine className="size-3" aria-hidden /> {t('correction.badge')}
         </span>
         {onRevert && (
           <button
             type="button"
             onClick={onRevert}
-            className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-bold text-body transition hover:bg-pastel-sky hover:text-sky-ink"
+            className="text-body hover:bg-pastel-sky hover:text-sky-ink inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-bold transition"
           >
             <Undo2 className="size-3" aria-hidden /> {t('correction.undo')}
           </button>
         )}
       </div>
       <details className="mt-1">
-        <summary className="cursor-pointer text-xs text-body select-none hover:text-ink">
+        <summary className="text-body hover:text-ink cursor-pointer text-xs select-none">
           {t('correction.showOriginal')}
         </summary>
-        <div className="mt-1 rounded-lg border border-dashed border-line bg-cream/60 py-2 pl-3 opacity-80">
+        <div className="border-line bg-cream/60 mt-1 rounded-lg border border-dashed py-2 pl-3 opacity-80">
           {original.text ? (
             <ElementContent element={original} picturesDescribed={picturesDescribed} />
           ) : (
-            <p className="text-xs text-body">{t('correction.originalEmpty')}</p>
+            <p className="text-body text-xs">{t('correction.originalEmpty')}</p>
           )}
         </div>
       </details>
@@ -210,16 +206,14 @@ function ElementContent({
   switch (element.type) {
     case 'Title':
       return (
-        <h3 className="pr-6 text-xl leading-snug font-bold tracking-tight text-ink">
+        <h3 className="text-ink pr-6 text-xl leading-snug font-bold tracking-tight">
           {element.text}
         </h3>
       )
     case 'Section-header':
-      return (
-        <h4 className="pr-6 text-base leading-snug font-bold text-ink">{element.text}</h4>
-      )
+      return <h4 className="text-ink pr-6 text-base leading-snug font-bold">{element.text}</h4>
     case 'Caption':
-      return <p className="pr-6 text-sm text-body italic">{element.text}</p>
+      return <p className="text-body pr-6 text-sm italic">{element.text}</p>
     case 'Formula':
       return <FormulaContent latex={element.text} />
     case 'Table':
@@ -237,8 +231,8 @@ function TextContent({ element }: { element: OcrElement }) {
   const raw = element.raw_type?.toLowerCase() ?? ''
   if (raw === 'list-item') {
     return (
-      <p className="flex gap-2 pr-6 text-sm leading-relaxed text-body">
-        <span aria-hidden className="mt-2 size-1.5 shrink-0 rounded-full bg-muted" />
+      <p className="text-body flex gap-2 pr-6 text-sm leading-relaxed">
+        <span aria-hidden className="bg-muted mt-2 size-1.5 shrink-0 rounded-full" />
         <span className="whitespace-pre-wrap">{element.text}</span>
       </p>
     )
@@ -252,8 +246,8 @@ function TextContent({ element }: { element: OcrElement }) {
           : 'elements.pageFooter',
     )
     return (
-      <p className="pr-6 text-xs text-body">
-        <span className="mr-1.5 rounded-full bg-pastel-sky px-2 py-0.5 text-[10px] font-bold tracking-wide text-sky-ink uppercase">
+      <p className="text-body pr-6 text-xs">
+        <span className="bg-pastel-sky text-sky-ink mr-1.5 rounded-full px-2 py-0.5 text-[10px] font-bold tracking-wide uppercase">
           {label}
         </span>
         {element.text}
@@ -261,9 +255,7 @@ function TextContent({ element }: { element: OcrElement }) {
     )
   }
   return (
-    <p className="pr-6 text-sm leading-relaxed whitespace-pre-wrap text-body">
-      {element.text}
-    </p>
+    <p className="text-body pr-6 text-sm leading-relaxed whitespace-pre-wrap">{element.text}</p>
   )
 }
 
@@ -273,17 +265,17 @@ function TextContent({ element }: { element: OcrElement }) {
  */
 function FormulaContent({ latex }: { latex: string }) {
   const { t } = useTranslation()
-  if (!latex.trim()) return <p className="text-sm text-body">{t('elements.formulaEmpty')}</p>
+  if (!latex.trim()) return <p className="text-body text-sm">{t('elements.formulaEmpty')}</p>
   return (
     <div className="pr-6">
-      <p className="rounded-panel bg-wash-rose px-4 py-3 text-center font-sans text-lg font-semibold text-ink">
+      <p className="rounded-panel bg-wash-rose text-ink px-4 py-3 text-center font-sans text-lg font-semibold">
         {formulaToReadable(latex)}
       </p>
       <details className="mt-1">
-        <summary className="cursor-pointer text-xs text-body select-none hover:text-ink">
+        <summary className="text-body hover:text-ink cursor-pointer text-xs select-none">
           {t('elements.showFormulaSource')}
         </summary>
-        <code className="mt-1 block overflow-x-auto rounded-[14px] bg-cream px-3 py-2 font-mono text-xs text-body">
+        <code className="bg-cream text-body mt-1 block overflow-x-auto rounded-[14px] px-3 py-2 font-mono text-xs">
           {latex}
         </code>
       </details>
@@ -298,8 +290,8 @@ function TableContent({ latex }: { latex: string }) {
   if (!grid) {
     return (
       <div className="pr-6">
-        <p className="mb-1.5 text-xs text-body">{t('elements.tableComplex')}</p>
-        <pre className="overflow-x-auto rounded-[14px] bg-cream p-3 font-mono text-xs whitespace-pre-wrap text-body">
+        <p className="text-body mb-1.5 text-xs">{t('elements.tableComplex')}</p>
+        <pre className="bg-cream text-body overflow-x-auto rounded-[14px] p-3 font-mono text-xs whitespace-pre-wrap">
           {latex || t('elements.emptyTable')}
         </pre>
       </div>
@@ -309,10 +301,10 @@ function TableContent({ latex }: { latex: string }) {
     <div className="pr-6">
       <DataTable rows={grid.rows} merges={grid.merges} />
       <details className="mt-1">
-        <summary className="cursor-pointer text-xs text-body select-none hover:text-ink">
+        <summary className="text-body hover:text-ink cursor-pointer text-xs select-none">
           {t('elements.showTableData')}
         </summary>
-        <pre className="mt-1 overflow-x-auto rounded-[14px] bg-cream p-3 font-mono text-xs whitespace-pre-wrap text-body">
+        <pre className="bg-cream text-body mt-1 overflow-x-auto rounded-[14px] p-3 font-mono text-xs whitespace-pre-wrap">
           {latex}
         </pre>
       </details>
@@ -339,36 +331,36 @@ function PictureContent({ element, described }: { element: OcrElement; described
           alt={element.description || t('elements.imageAlt')}
           loading="lazy"
           onError={() => setFailed(true)}
-          className="block max-h-72 max-w-full rounded-panel border border-line bg-surface object-contain"
+          className="rounded-panel border-line bg-surface block max-h-72 max-w-full border object-contain"
         />
       )}
-      <div className="flex gap-3 rounded-panel border border-lilac-mid/30 bg-wash-lilac px-3.5 py-3">
+      <div className="rounded-panel border-lilac-mid/30 bg-wash-lilac flex gap-3 border px-3.5 py-3">
         {/* The placeholder icon only when the picture itself is not shown: beside the real
             picture it looked like something had not loaded. */}
         {(!src || failed) && (
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-[12px] bg-surface text-lilac-ink shadow-soft-sm">
+          <span className="bg-surface text-lilac-ink shadow-soft-sm flex size-9 shrink-0 items-center justify-center rounded-[12px]">
             <ImageIcon className="size-4.5" aria-hidden />
           </span>
         )}
         <div className="min-w-0 text-sm">
-          <p className="font-bold text-ink">{t('elements.image')}</p>
+          <p className="text-ink font-bold">{t('elements.image')}</p>
           {element.description ? (
-            <p className="mt-0.5 text-body">
+            <p className="text-body mt-0.5">
               <span className="text-muted">{t('elements.description')}</span>
               {element.description}
             </p>
           ) : (
             // Descriptions not asked for: say nothing (only a requested one that failed is noted).
-            described && <p className="mt-0.5 text-body">{t('elements.noDescription')}</p>
+            described && <p className="text-body mt-0.5">{t('elements.noDescription')}</p>
           )}
           {element.text && (
-            <p className="mt-1 text-xs whitespace-pre-wrap text-body">
+            <p className="text-body mt-1 text-xs whitespace-pre-wrap">
               <span className="text-muted">{t('elements.textInImage')}</span>
               {element.text}
             </p>
           )}
           {element.image_url && (!src || failed) && (
-            <p className="mt-1 text-xs text-body">{t('elements.imageUnavailable')}</p>
+            <p className="text-body mt-1 text-xs">{t('elements.imageUnavailable')}</p>
           )}
         </div>
       </div>
@@ -384,33 +376,15 @@ function ElementFlags({ element }: { element: OcrElement }) {
   return (
     <div className="mt-1.5 flex flex-wrap gap-1.5">
       {element.truncated && (
-        <span className="inline-flex items-center gap-1 rounded-full bg-pastel-butter px-2.5 py-1 text-xs font-semibold text-butter-ink ring-1 ring-butter-mid/60">
+        <span className="bg-pastel-butter text-butter-ink ring-butter-mid/60 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold ring-1">
           <Scissors className="size-3" aria-hidden /> {t('elements.flagCutOff')}
         </span>
       )}
       {lowConfidence && (
-        <span className="inline-flex items-center gap-1 rounded-full bg-pastel-butter px-2.5 py-1 text-xs font-semibold text-butter-ink ring-1 ring-butter-mid/60">
+        <span className="bg-pastel-butter text-butter-ink ring-butter-mid/60 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold ring-1">
           <CircleAlert className="size-3" aria-hidden /> {t('elements.flagCheck')}
         </span>
       )}
     </div>
-  )
-}
-
-function TechnicalMeta({ element }: { element: OcrElement }) {
-  const { bbox } = element
-  return (
-    <p className="mb-1 flex flex-wrap gap-x-2 pr-6 font-mono text-[11px] text-body">
-      <span>{element.type}</span>
-      {element.raw_type && <span>raw:{element.raw_type}</span>}
-      <span>{element.ocr_source}</span>
-      {element.confidence !== null && <span>conf:{element.confidence.toFixed(2)}</span>}
-      {element.truncated && <span className="text-butter-ink">truncated</span>}
-      <span>
-        bbox:[{bbox.xmin.toFixed(2)}, {bbox.ymin.toFixed(2)}, {bbox.xmax.toFixed(2)},{' '}
-        {bbox.ymax.toFixed(2)}]
-      </span>
-      {element.image_url && <span>crop:{element.image_url}</span>}
-    </p>
   )
 }

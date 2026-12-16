@@ -17,7 +17,7 @@ export function Alert({ variant, title, children }: AlertProps) {
   const { box, icon: Icon } = VARIANTS[variant]
   return (
     <div
-      className={`flex gap-3 rounded-panel border px-4 py-3 text-sm ${box}`}
+      className={`rounded-panel flex gap-3 border px-4 py-3 text-sm ${box}`}
       role={variant === 'error' ? 'alert' : 'status'}
     >
       <Icon className="mt-0.5 size-4 shrink-0" aria-hidden />

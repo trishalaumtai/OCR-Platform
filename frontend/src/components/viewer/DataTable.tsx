@@ -33,7 +33,7 @@ export function DataTable({ rows, merges = [] }: { rows: string[][]; merges?: Me
           key={c}
           scope={span && span.colSpan > 1 ? 'colgroup' : 'col'}
           {...spanProps}
-          className="border-b border-line bg-cream px-3 py-2 text-left font-bold text-ink"
+          className="border-line bg-cream text-ink border-b px-3 py-2 text-left font-bold"
         >
           {cell}
         </th>
@@ -41,7 +41,7 @@ export function DataTable({ rows, merges = [] }: { rows: string[][]; merges?: Me
         <td
           key={c}
           {...spanProps}
-          className={`border-t border-line-soft px-3 py-1.5 text-body ${span ? 'border-x border-x-line-soft text-center align-middle' : ''}`}
+          className={`border-line-soft text-body border-t px-3 py-1.5 ${span ? 'border-x-line-soft border-x text-center align-middle' : ''}`}
         >
           {cell}
         </td>
@@ -49,7 +49,7 @@ export function DataTable({ rows, merges = [] }: { rows: string[][]; merges?: Me
     })
   const [header, ...body] = padded
   return (
-    <div className="overflow-x-auto rounded-panel border border-line">
+    <div className="rounded-panel border-line overflow-x-auto border">
       <table className="min-w-full border-collapse text-sm">
         {headerSpansDown ? (
           <tbody>

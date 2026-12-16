@@ -16,6 +16,7 @@ import { ApiError, getAssistantStatus, sendAssistantMessage } from '../../servic
 import type { AssistantStatus, ChatTurn } from '../../types/assistant'
 import { buildDocumentContext, type ContextScope } from '../../utils/assistantContext'
 import { applyEdits } from '../../utils/edits'
+import { PRIMARY_BUTTON } from '../common/buttonStyles'
 
 interface ChatMessage {
   id: number
@@ -30,8 +31,7 @@ interface ChatMessage {
 }
 
 /** Starter suggestions share the AKAL amber tint, so the intro reads as part of the assistant. */
-const EXAMPLE_TONE =
-  'border-amber/40 bg-amber-light/60 text-brown-deep hover:bg-amber-light'
+const EXAMPLE_TONE = 'border-amber/40 bg-amber-light/60 text-brown-deep hover:bg-amber-light'
 
 /** Turns sent back as context; the backend trims further to LLM_MAX_HISTORY_MESSAGES. */
 const MAX_HISTORY = 12
@@ -204,7 +204,7 @@ export function AssistantPanel() {
           aria-expanded={false}
           aria-controls="assistant-panel"
           aria-label={t('assistant.open')}
-          className="fixed right-4 bottom-4 z-30 inline-flex items-center gap-2 rounded-full bg-amber px-4 py-3 text-sm font-bold text-on-amber shadow-soft ring-1 ring-gold/60 transition hover:bg-gold hover:ring-2 hover:ring-amber/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brown-deep"
+          className="bg-amber text-on-amber shadow-soft ring-gold/60 hover:bg-gold hover:ring-amber/40 focus-visible:outline-brown-deep fixed right-4 bottom-20 z-30 inline-flex items-center gap-2 rounded-full px-4 py-3 text-sm font-bold ring-1 transition hover:ring-2 focus-visible:outline-2 focus-visible:outline-offset-2 md:bottom-4"
         >
           <Bot className="size-5" aria-hidden />
           <span className="hidden sm:inline">{t('assistant.title')}</span>
@@ -222,16 +222,18 @@ export function AssistantPanel() {
           }}
           // Phones: a full-screen sheet. Larger screens: a side panel below the header, so the
           // language switch and backend status stay usable while it is open.
-          className="fixed inset-0 z-40 flex flex-col border-line bg-paper shadow-soft outline-none sm:top-16 sm:right-0 sm:bottom-0 sm:left-auto sm:w-[400px] sm:border-t sm:border-l"
+          className="border-line bg-paper shadow-soft fixed inset-0 z-40 flex flex-col outline-none sm:top-16 sm:right-0 sm:bottom-0 sm:left-auto sm:w-[400px] sm:border-t sm:border-l"
         >
           {/* Header */}
-          <header className="relative flex items-start gap-3 border-b border-line-soft bg-surface px-4 py-3">
-            <span aria-hidden className="absolute inset-x-0 top-0 h-[3px] bg-amber" />
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-[14px] bg-amber text-on-amber ring-1 ring-gold/50">
+          <header className="border-line-soft bg-surface relative flex items-start gap-3 border-b px-4 py-3">
+            <span aria-hidden className="bg-amber absolute inset-x-0 top-0 h-[3px]" />
+            <span className="bg-amber text-on-amber ring-gold/50 flex size-10 shrink-0 items-center justify-center rounded-[14px] ring-1">
               <Bot className="size-5" aria-hidden />
             </span>
             <div className="min-w-0 flex-1">
-              <h2 className="text-[17px] font-bold tracking-tight text-ink">{t('assistant.title')}</h2>
+              <h2 className="text-ink text-[17px] font-bold tracking-tight">
+                {t('assistant.title')}
+              </h2>
               <StatusLine status={status} onRetry={() => void checkStatus()} />
             </div>
             <button
@@ -240,7 +242,7 @@ export function AssistantPanel() {
               disabled={messages.length === 0 && !sending}
               aria-label={t('assistant.clear')}
               title={t('assistant.clear')}
-              className="rounded-full p-2 text-muted hover:bg-amber-light hover:text-brown-deep focus-visible:outline-2 focus-visible:outline-amber disabled:opacity-40"
+              className="text-muted hover:bg-amber-light hover:text-brown-deep focus-visible:outline-bronze-strong rounded-full p-2 focus-visible:outline-2 disabled:opacity-40"
             >
               <Trash2 className="size-4" />
             </button>
@@ -251,7 +253,7 @@ export function AssistantPanel() {
               aria-controls="assistant-panel"
               aria-label={t('assistant.close')}
               title={t('assistant.close')}
-              className="rounded-full p-2 text-muted hover:bg-amber-light hover:text-brown-deep focus-visible:outline-2 focus-visible:outline-amber"
+              className="text-muted hover:bg-amber-light hover:text-brown-deep focus-visible:outline-bronze-strong rounded-full p-2 focus-visible:outline-2"
             >
               <X className="size-4" />
             </button>
@@ -263,10 +265,10 @@ export function AssistantPanel() {
             role="log"
             aria-label={t('assistant.messagesLabel')}
             aria-live="polite"
-            className="flex-1 space-y-3 overflow-y-auto bg-cream px-4 py-4"
+            className="bg-cream flex-1 space-y-3 overflow-y-auto px-4 py-4"
           >
             {messages.length === 0 && !sending && (
-              <div className="space-y-3 text-sm text-body">
+              <div className="text-body space-y-3 text-sm">
                 <p>{t('assistant.intro')}</p>
                 <div className="flex flex-wrap gap-2">
                   {(['one', 'two', 'three'] as const).map((key) => (
@@ -278,7 +280,7 @@ export function AssistantPanel() {
                         setDraft(t(`assistant.examples.${key}`))
                         inputRef.current?.focus()
                       }}
-                      className={`rounded-full border px-3 py-1.5 text-xs font-bold shadow-soft-sm disabled:opacity-50 ${EXAMPLE_TONE}`}
+                      className={`shadow-soft-sm rounded-full border px-3 py-1.5 text-xs font-bold disabled:opacity-50 ${EXAMPLE_TONE}`}
                     >
                       {t(`assistant.examples.${key}`)}
                     </button>
@@ -290,7 +292,7 @@ export function AssistantPanel() {
               <MessageBubble key={message.id} message={message} />
             ))}
             {sending && (
-              <p className="flex items-center gap-2 text-sm text-body">
+              <p className="text-body flex items-center gap-2 text-sm">
                 <LoaderCircle className="size-4 animate-spin" aria-hidden />
                 {t('assistant.thinking')}
               </p>
@@ -298,10 +300,10 @@ export function AssistantPanel() {
           </div>
 
           {/* Document sharing: off by default, per result */}
-          <div className="space-y-2 border-t border-line px-4 py-3 text-xs">
+          <div className="border-line space-y-2 border-t px-4 py-3 text-xs">
             {response ? (
               <>
-                <label htmlFor={consentId} className="flex items-start gap-2 text-body">
+                <label htmlFor={consentId} className="text-body flex items-start gap-2">
                   <input
                     id={consentId}
                     type="checkbox"
@@ -311,7 +313,7 @@ export function AssistantPanel() {
                   />
                   <span>
                     <span className="font-semibold">{t('assistant.consent.label')}</span>
-                    <span className="mt-0.5 block text-muted">
+                    <span className="text-muted mt-0.5 block">
                       {t('assistant.consent.hint')}
                       {typeof status === 'object' &&
                         ` ${t(`assistant.consent.where.${status.model_location}`)}`}
@@ -322,7 +324,7 @@ export function AssistantPanel() {
                   <fieldset className="flex flex-wrap gap-x-4 gap-y-1 pl-5.5">
                     <legend className="sr-only">{t('assistant.consent.scopeLabel')}</legend>
                     {(['page', 'document'] as const).map((value) => (
-                      <label key={value} className="flex items-center gap-1.5 text-body">
+                      <label key={value} className="text-body flex items-center gap-1.5">
                         <input
                           type="radio"
                           name="assistant-scope"
@@ -345,7 +347,7 @@ export function AssistantPanel() {
           </div>
 
           {/* Message box */}
-          <form onSubmit={submit} className="border-t border-line px-4 py-3">
+          <form onSubmit={submit} className="border-line border-t px-4 py-3">
             <label htmlFor={inputId} className="sr-only">
               {t('assistant.inputLabel')}
             </label>
@@ -366,23 +368,23 @@ export function AssistantPanel() {
                   }
                 }}
                 aria-invalid={tooLong}
-                className="block max-h-40 min-h-11 flex-1 resize-y rounded-input border border-line bg-surface px-3.5 py-2.5 text-sm text-ink outline-none placeholder:text-muted focus:border-amber focus:ring-2 focus:ring-amber/25 disabled:bg-cream disabled:text-muted"
+                className="rounded-input border-line bg-surface text-ink placeholder:text-muted focus:border-amber focus:ring-amber/25 disabled:bg-cream disabled:text-muted block max-h-40 min-h-11 flex-1 resize-y border px-3.5 py-2.5 text-sm outline-none focus:ring-2"
               />
               <button
                 type="submit"
                 disabled={!ready || sending || !draft.trim() || tooLong}
-                className="inline-flex h-11 items-center gap-1.5 rounded-full bg-brown-deep px-4 text-sm font-bold text-white shadow-soft-sm transition hover:ring-2 hover:ring-amber/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber disabled:bg-line disabled:text-muted disabled:shadow-none"
+                className={`${PRIMARY_BUTTON} h-11 px-4 py-0`}
               >
                 <SendHorizontal className="size-4" aria-hidden />
                 <span>{t('assistant.send')}</span>
               </button>
             </div>
             {tooLong && (
-              <p className="mt-1 text-xs font-bold text-rose-ink" role="alert">
+              <p className="text-rose-ink mt-1 text-xs font-bold" role="alert">
                 {t('assistant.tooLong', { max: maxMessage })}
               </p>
             )}
-            <p className="mt-1.5 text-[11px] text-body">{t('assistant.disclaimer')}</p>
+            <p className="text-body mt-1.5 text-[11px]">{t('assistant.disclaimer')}</p>
           </form>
         </aside>
       )}
@@ -421,7 +423,7 @@ function StatusLine({
         <button
           type="button"
           onClick={onRetry}
-          className="inline-flex items-center gap-1 font-bold text-bronze underline-offset-2 hover:underline"
+          className="text-bronze inline-flex items-center gap-1 font-bold underline-offset-2 hover:underline"
         >
           <RefreshCw className="size-3" aria-hidden /> {t('assistant.retryStatus')}
         </button>
@@ -437,7 +439,7 @@ function MessageBubble({ message }: { message: ChatMessage }) {
     return (
       <div
         role="alert"
-        className="flex gap-2 rounded-panel border border-rose-mid/40 bg-wash-rose px-3.5 py-2.5 text-sm text-rose-ink"
+        className="rounded-panel border-rose-mid/40 bg-wash-rose text-rose-ink flex gap-2 border px-3.5 py-2.5 text-sm"
       >
         <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
         <p className="break-words whitespace-pre-wrap">
@@ -453,23 +455,25 @@ function MessageBubble({ message }: { message: ChatMessage }) {
   return (
     <div className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
       <div
-        className={`max-w-[85%] rounded-panel px-3.5 py-2.5 text-sm ${
+        className={`rounded-panel max-w-[85%] px-3.5 py-2.5 text-sm ${
           mine
-            ? 'bg-amber-light text-brown-deep ring-1 ring-amber/40'
-            : 'border border-amber/30 bg-surface text-body'
+            ? 'bg-amber-light text-brown-deep ring-amber/40 ring-1'
+            : 'border-amber/30 bg-surface text-body border'
         }`}
       >
         <p className="sr-only">{mine ? t('assistant.you') : t('assistant.assistantName')}:</p>
         <p className="break-words whitespace-pre-wrap">{message.content}</p>
         {!mine && message.documentUsed && (
           <p className="mt-1.5 flex flex-wrap gap-1.5 text-[11px]">
-            <span className="inline-flex items-center gap-1 rounded-full bg-pastel-sage px-2 py-0.5 text-sage-ink ring-1 ring-sage-mid/40">
+            <span className="bg-pastel-sage text-sage-ink ring-sage-mid/40 inline-flex items-center gap-1 rounded-full px-2 py-0.5 ring-1">
               <FileText className="size-3" aria-hidden /> {t('assistant.documentUsed')}
             </span>
           </p>
         )}
         {!mine && message.documentTruncated && (
-          <p className="mt-1 text-[11px] font-semibold text-butter-ink">{t('assistant.documentTruncated')}</p>
+          <p className="text-butter-ink mt-1 text-[11px] font-semibold">
+            {t('assistant.documentTruncated')}
+          </p>
         )}
       </div>
     </div>
