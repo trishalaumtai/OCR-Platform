@@ -130,6 +130,11 @@ class Settings(BaseSettings):
     # Kept as a plain string: pydantic-settings would otherwise expect JSON for a list.
     cors_origins: str = "http://localhost:5173"
 
+    # Preview/review deployments only: a host-side proxy may rewrite the Host header, so the
+    # browser's Origin cannot be matched. Turning this on disables the cross-site (CSRF) origin
+    # check — never enable it on a real deployment.
+    allow_any_origin: bool = False
+
     # ── AI assistant (LLM). Independent of the OCR settings above.
     # LLM_ENABLED=false hides the assistant. LLM_ENABLED=true calls the model server (Ollama) at
     # LLM_BASE_URL; if it fails the user gets an error, never made-up text.

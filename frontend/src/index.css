@@ -7,7 +7,8 @@
    * icon tiles, 3px rules). Large panels get a faint wash, never a saturated fill.
    * Flat: no gradients. Arial/system only: bold sans is the brand voice.
    */
-  --font-sans: Arial, 'Helvetica Neue', Helvetica, ui-sans-serif, system-ui, sans-serif;
+  --font-sans:
+    ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
   /* Grounds: white cards on a near-white page, not a warm beige wash. */

@@ -18,6 +18,7 @@ from __future__ import annotations
 import ipaddress
 import re
 from datetime import timedelta
+from urllib.parse import urlparse
 
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
@@ -94,11 +95,23 @@ def check_origin(request: Request, settings: Settings) -> None:
     browser cookies by accident, so they are allowed."""
     if request.method in ("GET", "HEAD", "OPTIONS"):
         return
+    if settings.allow_any_origin:
+        # Preview/review deployment behind a proxy that rewrites Host: the browser's Origin can
+        # never be matched here. Explicit opt-in only (ALLOW_ANY_ORIGIN), never in production.
+        return
     origin = request.headers.get("origin")
     if origin is None:
         return
     own = f"{request.url.scheme}://{request.url.netloc}"
-    if origin != own and origin not in settings.cors_origin_list:
+    # The public scheme may differ from what this process sees (a TLS-terminating proxy in front
+    # of nginx forwards plain http), so compare hosts: a request is same-site when the browser's
+    # Origin host matches the Host it addressed. Cross-site POSTs still come from another host.
+    try:
+        origin_host = urlparse(origin).netloc.lower()
+    except ValueError:
+        origin_host = ""
+    same_host = bool(origin_host) and origin_host == request.url.netloc.lower()
+    if origin != own and not same_host and origin not in settings.cors_origin_list:
         raise PlatformError(403, "origin_not_allowed", "This request came from a page that is not allowed to use the platform.")
 
 

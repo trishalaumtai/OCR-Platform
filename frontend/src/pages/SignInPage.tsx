@@ -64,8 +64,7 @@ export function SignInPage() {
               {t('shell.brand.first')} <span className="text-bronze">{t('shell.brand.second')}</span>
             </span>
           </div>
-          <p className="eyebrow relative mt-6">Aras Integrasi · AKAL</p>
-          <h1 className="relative mt-1.5 text-[28px] leading-tight font-extrabold tracking-[-0.02em] text-ink">
+          <h1 className="relative mt-6 text-[28px] leading-tight font-extrabold tracking-[-0.02em] text-ink">
             {t('auth.title')}
           </h1>
           <p className="relative mt-1 text-sm text-body">{t('auth.subtitle')}</p>
