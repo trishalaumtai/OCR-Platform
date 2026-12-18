@@ -76,7 +76,10 @@ export async function setLanguage(language: Language): Promise<void> {
 }
 
 function applyLanguage(language: string) {
-  if (typeof document !== 'undefined') document.documentElement.lang = language
+  if (typeof document === 'undefined') return
+  document.documentElement.lang = language
+  // The browser tab shows the name in the interface language too (finding R2.5).
+  document.title = `${i18n.t('shell.brand.first')} ${i18n.t('shell.brand.second')}`
 }
 
 const savedLanguage = readStoredLanguage()

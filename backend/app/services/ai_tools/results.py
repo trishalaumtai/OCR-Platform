@@ -148,6 +148,19 @@ def to_pages(numbers: list[int], valid: set[int]) -> list[int]:
 # ── summary ─────────────────────────────────────────────────────────────────
 
 
+# "(Page 2)", "[pages 3, 4]", "(p. 5)", "(Halaman 2)", "(muka surat 3 dan 4)": the panel already shows
+# each point's pages as chips, so a page reference repeated in the text is removed (Round 3).
+_PAGE_REF = re.compile(
+    r"\s*[(\[]\s*(?:pages?|pp?\.?|halaman|hlm\.?|muka\s+surat|ms\.)\s*\d+"
+    r"(?:\s*(?:[,&\-\u2013]|and|dan)\s*\d+)*\s*[)\]]",
+    re.IGNORECASE,
+)
+
+
+def without_page_refs(text: str) -> str:
+    return _PAGE_REF.sub("", text).strip()
+
+
 def summary_part(reply: SummaryReply, valid: set[int], *, max_points: int) -> dict:
     overview = clip(reply.overview)
     if not overview:
@@ -155,15 +168,20 @@ def summary_part(reply: SummaryReply, valid: set[int], *, max_points: int) -> di
     return {
         "overview": overview,
         "key_points": [
-            {"text": clip(p.text), "pages": to_pages(p.pages, valid)} for p in reply.key_points if p.text.strip()
+            {"text": clip(without_page_refs(p.text)), "pages": to_pages(p.pages, valid)}
+            for p in reply.key_points
+            if without_page_refs(p.text)
         ][:max_points],
         "important_dates": [
-            {"date": clip(d.date, 200), "description": clip(d.description), "pages": to_pages(d.pages, valid)}
+            {"date": clip(d.date, 200), "description": clip(without_page_refs(d.description)),
+             "pages": to_pages(d.pages, valid)}
             for d in reply.important_dates
             if d.date.strip()
         ][:20],
         "action_items": [
-            {"text": clip(a.text), "pages": to_pages(a.pages, valid)} for a in reply.action_items if a.text.strip()
+            {"text": clip(without_page_refs(a.text)), "pages": to_pages(a.pages, valid)}
+            for a in reply.action_items
+            if without_page_refs(a.text)
         ][:20],
     }
 

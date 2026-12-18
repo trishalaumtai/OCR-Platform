@@ -286,7 +286,7 @@ check(
 await page.keyboard.press('ArrowDown')
 f = await focused()
 check('ArrowDown moves to the next format', f.text.startsWith('Searchable PDF'))
-// The menu ends with the style choice (Professional, Minimal, Original: radio items).
+// The menu ends with the style choice (Professional, Print, Original: radio items).
 await page.keyboard.press('End')
 f = await focused()
 check('End moves to the last item, the "Original" style', f.text.startsWith('Original'), f.text)

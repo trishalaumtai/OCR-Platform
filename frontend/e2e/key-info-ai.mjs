@@ -354,11 +354,21 @@ const rememberDialog = await page
   .waitForSelector('dialog[open]', { timeout: 4000 })
   .catch(() => null)
 check(
-  'remember: the box is off and locked until consent is ticked',
-  await page.$eval('[data-testid=consent-remember]', (b) => !b.checked && b.disabled),
+  'remember: the box is off but available from the start (finding 3.3)',
+  await page.$eval('[data-testid=consent-remember]', (b) => !b.checked && !b.disabled),
+)
+// Ticking it first: the run still needs the main consent box.
+await page.click('[data-testid=consent-remember]')
+check(
+  'remember: "Send and run" stays off until consent is ticked',
+  await page.evaluate(
+    () =>
+      [...document.querySelectorAll('dialog[open] button')].find((b) =>
+        b.textContent.includes('Send and run'),
+      )?.disabled === true,
+  ),
 )
 await page.click('[data-testid=consent-checkbox]')
-await page.click('[data-testid=consent-remember]')
 await clickByText('dialog[open] button', 'Send and run')
 await wait(400)
 check(

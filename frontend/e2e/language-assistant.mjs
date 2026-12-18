@@ -89,6 +89,11 @@ check(
 check('switch needs no page reload', await page.evaluate(() => window.__noReload === true))
 check('<html lang> follows', (await lang()) === 'ms')
 check(
+  'tab title follows (finding R2.5)',
+  (await page.title()) === 'Platform OCR',
+  await page.title(),
+)
+check(
   'header status translated, no OCR-service warning',
   t.includes('Pelayan bersambung') && !t.includes('Perkhidmatan OCR tidak tersedia'),
 )
@@ -106,6 +111,7 @@ await page.focus('button[lang=en]')
 await page.keyboard.press('Enter')
 await waitText('Process document', 5000)
 check('switch works from the keyboard', (await lang()) === 'en')
+check('tab title back in English', (await page.title()) === 'OCR Platform', await page.title())
 await setLanguage('ms')
 await waitText('Proses dokumen', 5000)
 

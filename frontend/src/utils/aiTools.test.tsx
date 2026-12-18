@@ -92,9 +92,10 @@ describe('consent before every AI run', () => {
     expect(consentReducer(CONSENT_CLOSED, { type: 'agree', agreed: true })).toBe(CONSENT_CLOSED)
   })
 
-  it('offers "Don\'t ask me again", unticked, and only once the main box is ticked', () => {
+  it('offers "Don\'t ask me again", unticked and available from the start (finding 3.3)', () => {
     const asking = run({ type: 'ask', draft })
-    expect(dialog(asking)).toMatch(/<input[^>]*disabled=""[^>]*data-testid="consent-remember"/)
+    expect(dialog(asking)).toMatch(/data-testid="consent-remember"/)
+    expect(dialog(asking)).not.toMatch(/<input[^>]*disabled=""[^>]*data-testid="consent-remember"/)
     const agreed = run({ type: 'ask', draft }, { type: 'agree', agreed: true })
     expect(dialog(agreed)).not.toMatch(/<input[^>]*disabled=""[^>]*data-testid="consent-remember"/)
     expect(dialog(agreed)).toContain('Don’t ask me again in this browser')

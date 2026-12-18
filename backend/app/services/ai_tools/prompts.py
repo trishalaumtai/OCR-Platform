@@ -96,7 +96,8 @@ def summary_task(*, length: str, language: str, step: str, part: int = 1, parts:
             f"This is part {part} of {parts} of a longer document. Write notes on this part only: overview = 2-3 "
             "sentences about this part; key_points = up to 8 main points, each with the page numbers it comes from; "
             "important_dates = dates stated in this part and what they are for; action_items = only actions the "
-            f"document explicitly asks the reader to take, otherwise an empty list. Write in {lang}.{keep}"
+            "document explicitly asks the reader to take, otherwise an empty list. Page numbers go only in the "
+            f"pages fields, never in the text. Write in {lang}.{keep}"
         )
     size = (
         "overview = 2-3 sentences; key_points = at most 5" if length == "short"
@@ -107,7 +108,8 @@ def summary_task(*, length: str, language: str, step: str, part: int = 1, parts:
         f"Summarise {source}. {size} main points, each with the page numbers it comes from; important_dates = "
         "dates stated in the document and what they are for, with pages; action_items = only actions the document "
         "explicitly asks the reader to take (deadlines, things to submit or pay), otherwise an empty list. Do not "
-        f"add anything that is not in the text. Write in {lang}.{keep}"
+        f"add anything that is not in the text. Page numbers go only in the pages fields, never in the "
+        f"text. Write in {lang}.{keep}"
     )
 
 

@@ -7,6 +7,8 @@ import { ApiError } from '../../services/api'
 import type { AiTask, AiToolName, ReviewSuggestion } from '../../types/aiTools'
 import type { OcrResult } from '../../types/ocr'
 import { suggestionEdit, type AiRunDraft } from '../../utils/aiTools'
+import { defaultTranslationTarget } from '../../utils/documentLanguage'
+import { documentToPlainText } from '../../utils/resultText'
 import { Alert } from '../common/Alert'
 import { PRIMARY_BUTTON } from '../common/buttonStyles'
 import { Panel } from '../common/Panel'
@@ -57,8 +59,9 @@ export function AiToolsPanel({
   const [tool, setTool] = useState<PanelTool>('summary')
   const [length, setLength] = useState<'short' | 'detailed'>('short')
   const [writeIn, setWriteIn] = useState<'document' | 'en' | 'ms'>('document')
+  // Into the other language from the document's own (finding 3.4); the user can still change it.
   const [target, setTarget] = useState<'en' | 'ms'>(() =>
-    currentLanguage() === 'ms' ? 'en' : 'ms',
+    defaultTranslationTarget(documentToPlainText(reviewed), currentLanguage()),
   )
   const [question, setQuestion] = useState('')
   const [request, setRequest] = useState('')

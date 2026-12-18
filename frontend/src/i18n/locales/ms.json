@@ -571,10 +571,10 @@
     "style": {
       "label": "Gaya untuk Word, Excel dan HTML",
       "professional": "Profesional",
-      "minimal": "Minimal",
+      "minimal": "Cetak (hitam putih)",
       "original": "Asal",
       "professionalHint": "Pengepala biru tua dan baris berlorek",
-      "minimalHint": "Hitam putih, untuk dicetak",
+      "minimalHint": "Tanpa warna, garisan jelas",
       "originalHint": "Ringkas, hampir seperti asal"
     },
     "repeats": {

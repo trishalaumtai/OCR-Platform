@@ -571,10 +571,10 @@
     "style": {
       "label": "Style for Word, Excel and HTML",
       "professional": "Professional",
-      "minimal": "Minimal",
+      "minimal": "Print (black and white)",
       "original": "Original",
       "professionalHint": "Navy headers and shaded rows",
-      "minimalHint": "Black and white, for printing",
+      "minimalHint": "No colour, clear lines",
       "originalHint": "Plain, close to the original"
     },
     "repeats": {

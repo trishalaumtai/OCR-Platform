@@ -114,9 +114,8 @@ export function ConsentDialog({
           id={rememberId}
           type="checkbox"
           checked={flow.remember}
-          disabled={!flow.agreed}
           onChange={(event) => onRemember(event.target.checked)}
-          className="accent-amber mt-0.5 size-4 shrink-0 disabled:opacity-50"
+          className="accent-amber mt-0.5 size-4 shrink-0"
           data-testid="consent-remember"
         />
         <span>{t('aiTools.consent.remember')}</span>
