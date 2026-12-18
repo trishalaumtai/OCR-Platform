@@ -24,6 +24,7 @@ from .common import (
     is_tiny_picture,
     normalise_language,
     number_figures,
+    repair_table_headers,
     reviewed_result,
     safe_base,
     split_table_edges,
@@ -179,12 +180,13 @@ def write_export(source: ExportSource, fmt: str, out: BinaryIO, *, table: int | 
     _check_format(fmt)
     job = source.job
     reviewed = reviewed_result(job)
-    # Repeated headers, footers and logos are written once (unless kept), titles and paragraphs
-    # the OCR read as table rows move out of the table, and the text is tidied. Not for the PDF,
-    # whose text layer sits over the original page.
+    # Repeated headers, footers and logos are written once (unless kept), a two-row table header
+    # the OCR read as one is split again, titles and paragraphs the OCR read as table rows move
+    # out of the table, and the text is tidied. Not for the PDF, whose text layer sits over the
+    # original page.
     numbered = number_figures(reviewed)
     kept = numbered if source.repeats == "keep" else drop_repeated(numbered)
-    result = tidy_for_export(split_table_edges(kept))
+    result = tidy_for_export(split_table_edges(repair_table_headers(kept)))
     name = document_name(job)
     base = safe_base(name)
     crops = source.crops or {}

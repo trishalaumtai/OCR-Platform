@@ -897,6 +897,96 @@ def drop_repeated(result: Mapping[str, Any]) -> dict:
     return out
 
 
+# ── Two header rows the OCR read as one ─────────────────────────────────────
+
+# "INDIVIDUAL 30/09/2026": words, then a date or a year, in one header cell.
+_WORDS_THEN_DATE = re.compile(
+    r"^(?P<label>.*?[^\W\d_].*?)\s+(?P<date>\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|(?:19|20)\d{2})$"
+)
+_FIGURE = re.compile(r"^\(?-?[\d,]+(?:\.\d+)?\)?$")
+
+
+def _escape_cell(text: str) -> str:
+    return re.sub(r"([&%$#_{}])", r"\\\1", text.replace("\\", "\\textbackslash "))
+
+
+def _raw_cell_text(raw: str) -> str:
+    """A cell's text from its source, inside any \\multicolumn / \\multirow."""
+    for name in ("multicolumn", "multirow"):
+        span = _span_command(raw, name, 2)
+        if span:
+            raw = span[1]
+    return _unescape_cell(raw)
+
+
+def _cycle(values: list[str]) -> int | None:
+    """The length of the shortest repeating cycle, when the values repeat: [a, b, a, b] -> 2."""
+    n = len(values)
+    for k in range(2, n):
+        if n % k == 0 and all(values[i] == values[i % k] for i in range(n)):
+            return k
+    return None
+
+
+def _split_header(latex: str) -> str | None:
+    """Finding 1.4: the OCR wrote a two-row header ("INDIVIDUAL QUARTER" over two dates, twice) as
+    one row of "INDIVIDUAL 30/09/2026 | QUARTER 30/09/2025 | CUMULATIVE 30/09/2026 | ...". When
+    every cell of a header row is words and a date, and the dates repeat in a cycle, the row
+    becomes two: the words of each cycle joined in one merged cell, and the dates below. Returns
+    the table with only that row rewritten (every other row keeps its source), or None."""
+    parsed = parse_latex_table(latex)
+    match = _TABLE_PARTS.search(clean_text(latex))
+    if parsed is None or match is None:
+        return None
+    figure_rows = [r for r, row in enumerate(parsed.rows) if any(_FIGURE.match(c.strip()) for c in row if c.strip())]
+    header_end = min(figure_rows[0] if figure_rows else len(parsed.rows), 3)
+    head, body, tail = match.groups()
+    segments = _split_top(_balance_rows(body.replace("\\tabularnewline", "\\\\")), "\\\\")
+    content_segments = [i for i, seg in enumerate(segments)
+                        if re.sub(r"^\s*\[[^\]]*\]", "", _RULES.sub("", seg)).strip()]
+    for r in range(header_end):
+        texts = [c.strip() for c in parsed.rows[r] if c.strip()]
+        parts = [_WORDS_THEN_DATE.match(t) for t in texts]
+        if len(texts) < 4 or not all(parts):
+            continue
+        dates = [m.group("date") for m in parts]
+        k = _cycle(dates)
+        if k is None:
+            continue
+        # The cells before the first labelled one (a blank corner) keep their source.
+        segment = segments[content_segments[r]]
+        rules = "".join(m.group(0) + " " for m in _RULES.finditer(segment))
+        raw = _split_top(_RULES.sub("", segment), "&")
+        lead = 0
+        while lead < len(raw) and not _raw_cell_text(raw[lead]):
+            lead += 1
+        others = [row for i, row in enumerate(parsed.rows) if i != r]
+        width = max((max((c for c, cell in enumerate(row) if cell.strip()), default=-1) + 1 for row in others), default=0)
+        if lead + len(texts) != width:
+            return None  # the cells do not line up with the table's columns: leave it alone
+        labels = [" ".join(_escape_cell(m.group("label")) for m in parts[g:g + k]) for g in range(0, len(parts), k)]
+        top = raw[:lead] + [f"\\multicolumn{{{k}}}{{c}}{{{label}}}" for label in labels]
+        below = [" "] * lead + [_escape_cell(d) for d in dates]
+        segments[content_segments[r]:content_segments[r] + 1] = [
+            rules + " & ".join(top), "\n" + " & ".join(below)]
+        return head + "\\\\".join(segments) + (tail or "\\end{tabular}")
+    return None
+
+
+def repair_table_headers(result: Mapping[str, Any]) -> dict:
+    """``_split_header`` on every table of the result (for the written exports); a new result."""
+    out = dict(result)
+    pages = []
+    for page in result.get("pages") or []:
+        elements = []
+        for element in page.get("elements") or []:
+            fixed = _split_header(element_text(element)) if element.get("type") == "Table" else None
+            elements.append({**element, "text": fixed} if fixed else element)
+        pages.append({**page, "elements": elements})
+    out["pages"] = pages
+    return out
+
+
 @dataclass
 class FoundTable:
     number: int  # 1-based, document order
