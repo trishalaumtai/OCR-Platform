@@ -396,4 +396,17 @@ check(
 )
 await page.setViewport(viewport)
 
+// Finding R2.1: a tab left open across a deployment cannot load the new files. Vite reports it
+// with vite:preloadError (simulated here); a banner asks to reload, and its button is reachable.
+await page.evaluate(() => window.dispatchEvent(new Event('vite:preloadError')))
+const banner = await page
+  .waitForSelector('[data-testid=new-version][role=alert]', { timeout: 2000 })
+  .catch(() => null)
+check(
+  'new-version banner shown when a file of this build cannot be loaded',
+  Boolean(banner) && (await s.text()).includes('The platform has been updated.'),
+)
+await page.reload({ waitUntil: 'networkidle0' })
+check('the banner is gone after reloading', !(await page.$('[data-testid=new-version]')))
+
 await s.finish()

@@ -40,6 +40,37 @@ export function insecureApiUrl(url: string | undefined): boolean {
   return !/^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/i.test(url)
 }
 
+/**
+ * `vite preview` answers every unknown address with the home page, so a tab still running an older
+ * build that asks for one of its files after a deployment gets HTML instead of an error (finding
+ * R2.1). Missing files under /assets/ get a plain 404, which the app reports as a new version.
+ */
+export function missingAssetsNotFound(): Plugin {
+  return {
+    name: 'missing-assets-404',
+    configurePreviewServer(server) {
+      const outDir = path.resolve(server.config.root, server.config.build.outDir)
+      const prefix = `${server.config.base.replace(/\/$/, '')}/assets/`
+      server.middlewares.use((req, res, next) => {
+        const pathname = (req.url ?? '').split('?')[0]
+        if (!pathname.startsWith(prefix)) return next()
+        let relative: string
+        try {
+          relative = decodeURIComponent(pathname.slice(prefix.length))
+        } catch {
+          relative = ''
+        }
+        const file = path.resolve(outDir, 'assets', relative)
+        const inside = file.startsWith(path.join(outDir, 'assets') + path.sep)
+        if (relative && inside && fs.existsSync(file)) return next()
+        res.statusCode = 404
+        res.setHeader('Content-Type', 'text/plain; charset=utf-8')
+        res.end('Not found')
+      })
+    },
+  }
+}
+
 // https://vite.dev/config/
 export default defineConfig(({ command, mode }) => {
   const apiUrl = loadEnv(mode, process.cwd(), 'VITE_').VITE_API_BASE_URL
@@ -49,7 +80,7 @@ export default defineConfig(({ command, mode }) => {
     )
   }
   return {
-    plugins: [react(), tailwindcss(), pdfjsAssets()],
+    plugins: [react(), tailwindcss(), pdfjsAssets(), missingAssetsNotFound()],
     test: {
       // Loads all dictionaries before the tests (Bahasa Melayu is lazy-loaded in the app).
       setupFiles: ['./src/test/setup.ts'],

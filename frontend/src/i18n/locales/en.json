@@ -1209,5 +1209,10 @@
     },
     "onlyInFirst": "Only in the first document",
     "onlyInSecond": "Only in the second document"
+  },
+  "newVersion": {
+    "title": "The platform has been updated.",
+    "body": "Part of this page could not be loaded. Reload to continue; your saved work is kept.",
+    "reload": "Reload"
   }
 }

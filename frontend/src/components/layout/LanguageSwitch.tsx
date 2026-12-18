@@ -25,7 +25,9 @@ export function LanguageSwitch() {
             key={language}
             type="button"
             lang={language}
-            onClick={() => void setLanguage(language)}
+            // If the dictionary cannot be downloaded (the site was updated), the new-version banner says
+            // so; the interface stays as it is.
+            onClick={() => void setLanguage(language).catch(() => undefined)}
             aria-pressed={selected}
             title={t(`language.${language}`)}
             className={`focus-visible:outline-bronze-strong rounded-full px-2.5 py-1 transition focus-visible:outline-2 focus-visible:outline-offset-1 ${

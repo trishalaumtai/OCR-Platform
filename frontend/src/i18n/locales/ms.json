@@ -1305,5 +1305,10 @@
     },
     "onlyInFirst": "Hanya dalam dokumen pertama",
     "onlyInSecond": "Hanya dalam dokumen kedua"
+  },
+  "newVersion": {
+    "title": "Platform telah dikemas kini.",
+    "body": "Sebahagian halaman ini tidak dapat dimuatkan. Muat semula untuk meneruskan; kerja yang telah disimpan tidak hilang.",
+    "reload": "Muat semula"
   }
 }

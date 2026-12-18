@@ -305,9 +305,9 @@ export function BatchPage() {
                   <p className="text-ink truncate text-sm font-bold">{item.filename}</p>
                   <p className="text-body text-xs">
                     {formatBytes(item.size_bytes)}
-                    {item.pages ? ` Â· ${t('batch.pages', { count: item.pages })}` : ''}
+                    {item.pages ? ` · ${t('batch.pages', { count: item.pages })}` : ''}
                     {item.status === 'failed' && item.error_code
-                      ? ` Â· ${errorText(t, i18n.language, { code: item.error_code, message: t('batchPage.failedGeneric') })}`
+                      ? ` · ${errorText(t, i18n.language, { code: item.error_code, message: t('batchPage.failedGeneric') })}`
                       : ''}
                   </p>
                 </div>
@@ -399,7 +399,7 @@ function UploadRow({ item, batchId }: { item: UploadItem; batchId: string }) {
         <p className="text-ink truncate text-sm font-bold">{item.name}</p>
         <p className="text-body text-xs">
           {formatBytes(item.size)}
-          {item.error ? ` Â· ${errorText(t, i18n.language, item.error)}` : ''}
+          {item.error ? ` · ${errorText(t, i18n.language, item.error)}` : ''}
         </p>
       </div>
       <span

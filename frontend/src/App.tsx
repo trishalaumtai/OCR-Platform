@@ -1,6 +1,7 @@
 import { LoaderCircle } from 'lucide-react'
 import { createBrowserRouter, Navigate, RouterProvider } from 'react-router'
 import { AppShell } from './components/layout/AppShell'
+import { NewVersionBanner } from './components/common/NewVersionBanner'
 import { useAuth } from './context/authContext'
 import { AuthProvider } from './context/AuthProvider'
 import { OcrSessionProvider } from './context/OcrSessionProvider'
@@ -37,6 +38,7 @@ export default function App() {
   return (
     <AuthProvider>
       <SignedInOnly />
+      <NewVersionBanner />
     </AuthProvider>
   )
 }
