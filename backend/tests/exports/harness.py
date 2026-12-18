@@ -18,10 +18,11 @@ from .fixtures import Fixture
 
 
 def export(fixture: Fixture, fmt: str, *, style="professional", language="en", original: Path | None = None,
-           table: int | None = None):
+           table: int | None = None, repeats: str = "leave_out"):
     """(bytes, ExportInfo) for one fixture and format."""
     out = io.BytesIO()
-    source = ExportSource(job=fixture.job, original_path=original, crops=fixture.crops, language=language, style=style)
+    source = ExportSource(job=fixture.job, original_path=original, crops=fixture.crops, language=language, style=style,
+                          repeats=repeats)
     info = write_export(source, fmt, out, table=table)
     return out.getvalue(), info
 

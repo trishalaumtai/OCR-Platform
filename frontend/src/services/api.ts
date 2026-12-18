@@ -6,6 +6,7 @@
  * the backend knows which stored documents belong to this browser. The page never reads it.
  */
 import { currentLanguage } from '../i18n/i18n'
+import { getExportRepeats } from '../utils/exportRepeats'
 import { getExportStyle, STYLED_FORMATS } from '../utils/exportStyle'
 import { withPlainText } from '../utils/inlineMarkup'
 import { isPdfFile } from '../utils/pdfPassword'
@@ -665,6 +666,8 @@ function singleExportPath(jobId: string, format: ExportFormat, table?: number): 
   const query = new URLSearchParams({ format, language: currentLanguage() })
   // The presentation preset (Professional, Minimal, Original) for Word, Excel and HTML.
   if (STYLED_FORMATS.includes(format)) query.set('style', getExportStyle())
+  // Repeated headers, footers and logos are left out unless the user chose to keep them.
+  if (getExportRepeats() === 'keep') query.set('repeats', 'keep')
   if (table !== undefined) query.set('table', String(table))
   return `${jobPath(jobId)}/export?${query}`
 }
@@ -698,7 +701,12 @@ export function createExport(
   return request<ExportJob>(exportsPath, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ...body, language: currentLanguage(), style: getExportStyle() }),
+    body: JSON.stringify({
+      ...body,
+      language: currentLanguage(),
+      style: getExportStyle(),
+      repeats: getExportRepeats(),
+    }),
   })
 }
 

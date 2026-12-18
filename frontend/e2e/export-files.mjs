@@ -138,6 +138,46 @@ check(
 await page.click('[role=group] button[lang=en]')
 await wait(300)
 
+// ── Repeated headers, footers and logos (finding 2.1) ──────────────────────
+// One page: nothing can repeat, so no option. Several pages: on by default, and unticking it
+// asks the server to keep them.
+const repeatsOption = () =>
+  page.evaluate(async () => {
+    document.querySelector('button[aria-haspopup=menu]').click()
+    await new Promise((r) => setTimeout(r, 150))
+    const item = document.querySelector('[data-testid=export-repeats]')
+    const state = item ? item.getAttribute('aria-checked') : null
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    return state
+  })
+await processScenario('standard')
+check('repeats: no option for a one-page document', (await repeatsOption()) === null)
+await wait(200)
+await processScenario('multi_page')
+check('repeats: left out by default on a multi-page document', (await repeatsOption()) === 'true')
+await wait(200)
+await page.evaluate(async () => {
+  document.querySelector('button[aria-haspopup=menu]').click()
+  await new Promise((r) => setTimeout(r, 150))
+  document.querySelector('[data-testid=export-repeats]').click()
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+})
+await wait(200)
+const exportUrls = []
+const onRequest = (r) => {
+  if (r.url().includes('/export?')) exportUrls.push(r.url())
+}
+page.on('request', onRequest)
+await exportAs('Plain text')
+page.off('request', onRequest)
+check(
+  'repeats: unticked, the download asks to keep them (and the choice is remembered)',
+  exportUrls.some((u) => u.includes('repeats=keep')) &&
+    (await page.evaluate(() => localStorage.getItem('ocr.exportRepeats'))) === 'keep',
+  exportUrls.join(' '),
+)
+await page.evaluate(() => localStorage.removeItem('ocr.exportRepeats'))
+
 // ── TIFF: searchable PDF made on the server from the image ──────────────────
 const tiff = s.file('scan.tiff')
 // A real one-page TIFF: the server counts its pages and reads its image size.

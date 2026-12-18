@@ -172,7 +172,7 @@ class ExportWorker:
             for job_id in export["job_ids"]:
                 item = await self._add_document(
                     archive, job_id, export["owner"], fmt, names, export.get("language") or "en",
-                    export.get("style") or "professional",
+                    export.get("style") or "professional", export.get("repeats") or "leave_out",
                 )
                 items.append(item)
                 counts[{"exported": "completed", "failed": "failed", "skipped": "skipped"}[item["status"]]] += 1
@@ -198,7 +198,7 @@ class ExportWorker:
 
     async def _add_document(
         self, archive: zipfile.ZipFile, job_id: str, owner: str, fmt: str, names: UniqueNames, language: str = "en",
-        style: str = "professional",
+        style: str = "professional", repeats: str = "leave_out",
     ) -> dict:
         def outcome(status: str, reason: str | None = None, file: str | None = None) -> dict:
             return {"job_id": job_id, "file": file, "status": status, "reason": reason}
@@ -217,7 +217,9 @@ class ExportWorker:
                 if fmt == "csv" and not exports.table_count(job) and not exports.key_information_csv(job):
                     return outcome("skipped", "export_unavailable:no_tables")
             crops = await prefetch_crops(self.client, job, fmt, self.store)
-            source = exports.ExportSource(job=job, original_path=original, crops=crops, language=language, style=style)
+            source = exports.ExportSource(
+                job=job, original_path=original, crops=crops, language=language, style=style, repeats=repeats
+            )
             stem = names.take(document_stem(job))
             file = await asyncio.to_thread(self._write_entries, archive, source, fmt, stem)
             return outcome("exported", file=file)

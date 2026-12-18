@@ -154,6 +154,7 @@ def picture_refs(result: Mapping[str, Any]) -> list[PictureRef]:
             if not isinstance(element, Mapping) or element.get("type") != "Picture":
                 continue
             figure += 1
+            figure = element.get("_figure") or figure  # numbered before icons/logos were left out
             stem = base = figure_stem(page_label(page), figure)
             n = 1
             while stem in taken:  # two pages with the same number: never overwrite a file

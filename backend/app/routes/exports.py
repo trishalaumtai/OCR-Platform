@@ -86,6 +86,9 @@ async def export_job(
     style: Literal["professional", "minimal", "original"] = Query(
         "professional", description="docx, xlsx and html only: presentation preset (never changes the values)"
     ),
+    repeats: Literal["leave_out", "keep"] = Query(
+        "leave_out", description="Running headers, footers and logos repeated on later pages: written once, or kept"
+    ),
     settings: Settings = Depends(get_settings),
     ocr_client: OcrClient = Depends(get_ocr_client),
     store: DocumentStore = Depends(get_store),
@@ -113,7 +116,9 @@ async def export_job(
     if table is not None and table > exports.table_count(job):
         raise _unavailable(format, "table_not_found")
     crops = await prefetch_crops(ocr_client, job, format, store)
-    source = exports.ExportSource(job=job, original_path=original, crops=crops, language=language, style=style)
+    source = exports.ExportSource(
+        job=job, original_path=original, crops=crops, language=language, style=style, repeats=repeats
+    )
     scratch = export_files.new_temp_path()
     try:
         async with _generation_slots(request, settings.export_single_concurrency):
@@ -229,6 +234,7 @@ async def create_export(
         batch_id=batch_id,
         language=body.language,
         style=body.style,
+        repeats=body.repeats,
         # Never kept longer than the documents it contains.
         expires_at=min(row["expires_at"] for row in found.values()),
     )

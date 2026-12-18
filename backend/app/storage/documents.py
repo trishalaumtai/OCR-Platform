@@ -486,7 +486,7 @@ class DocumentStore:
 
     def new_export(
         self, export_id: str, *, owner: str, user_id: str, fmt: str, job_ids: list[str], batch_id: str | None,
-        expires_at: str, language: str = "en", style: str = "professional",
+        expires_at: str, language: str = "en", style: str = "professional", repeats: str = "leave_out",
     ) -> dict:
         now = self._stamp()
         return {
@@ -498,6 +498,7 @@ class DocumentStore:
             "format": fmt,
             "language": language,
             "style": style,
+            "repeats": repeats,
             "batch_id": batch_id,
             "job_ids": job_ids,
             "total": len(job_ids),

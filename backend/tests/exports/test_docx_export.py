@@ -114,7 +114,11 @@ def test_ocr_pages_are_not_forced_onto_new_pages():
     assert doc.element.body.xml.count('w:type="page"') == 0
     assert len(doc.sections) == 1
     footers = [p.text for p in doc.paragraphs if p.style.name == "Page note"]
-    assert footers == [f"Page footer: Annual Survey Report 2025 · page {n}" for n in range(1, 5)]
+    # The running footer is written once by default (finding 2.1), on every page when kept.
+    assert footers == ["Page footer: Annual Survey Report 2025 · page 1"]
+    data, _ = export(fixture("T02"), "docx", repeats="keep")
+    kept = [p.text for p in docx.Document(io.BytesIO(data)).paragraphs if p.style.name == "Page note"]
+    assert kept == [f"Page footer: Annual Survey Report 2025 · page {n}" for n in range(1, 5)]
 
 
 def test_repeated_running_header_is_shown_once_and_nothing_else_is_dropped():

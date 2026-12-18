@@ -424,6 +424,8 @@ class ExportCreateRequest(BaseModel):
     language: Literal["en", "ms"] = "en"
     # Presentation preset for docx, xlsx and html files (services/exports/style.py).
     style: Literal["professional", "minimal", "original"] = "professional"
+    # Running headers, footers and logos repeated on later pages: written once, or kept.
+    repeats: Literal["leave_out", "keep"] = "leave_out"
 
 
 class ExportJob(BaseModel):

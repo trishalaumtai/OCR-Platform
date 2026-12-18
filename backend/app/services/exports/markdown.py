@@ -371,6 +371,7 @@ def render_markdown(result: Mapping[str, Any], language: str = "en", fields: Map
             image = None
             if element.get("type") == "Picture":
                 figure += 1
+                figure = element.get("_figure") or figure  # numbered before icons/logos were left out
                 crop = load_crop(crops or {}, element.get("image_url")) if crops else None
                 if crop:
                     path = f"images/{figure_stem(page_label(page), figure)}.png"  # as in the other exports

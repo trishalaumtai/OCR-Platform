@@ -20,6 +20,7 @@ import {
   setExportStyle,
   type ExportStyle,
 } from '../../utils/exportStyle'
+import { getExportRepeats, setExportRepeats, type ExportRepeats } from '../../utils/exportRepeats'
 import { PRIMARY_BUTTON, SECONDARY_BUTTON } from '../common/buttonStyles'
 
 interface ExportMenuProps {
@@ -65,6 +66,14 @@ export function ExportMenu({
     setStyle(next)
     setExportStyle(next)
   }
+  const [repeats, setRepeats] = useState<ExportRepeats>(getExportRepeats)
+  function toggleRepeats() {
+    const next = repeats === 'keep' ? 'leave_out' : 'keep'
+    setRepeats(next)
+    setExportRepeats(next)
+  }
+  // Only a document of two or more pages can repeat anything from page to page.
+  const multiPage = response.result.pages.length > 1
 
   const options = useMemo(
     () => exportOptions(response.exports, goalFormats),
@@ -107,7 +116,7 @@ export function ExportMenu({
   function menuItems() {
     return [
       ...(menuRef.current?.querySelectorAll<HTMLButtonElement>(
-        '[role=menuitem], [role=menuitemradio]',
+        '[role=menuitem], [role=menuitemradio], [role=menuitemcheckbox]',
       ) ?? []),
     ]
   }
@@ -275,6 +284,32 @@ export function ExportMenu({
               ))}
             </div>
           </div>
+          {multiPage && (
+            <button
+              type="button"
+              role="menuitemcheckbox"
+              aria-checked={repeats === 'leave_out'}
+              tabIndex={-1}
+              onClick={toggleRepeats}
+              data-testid="export-repeats"
+              className="focus-visible:outline-bronze-strong hover:bg-pastel-butter/40 flex w-full items-start gap-2 px-4 pt-1 pb-2.5 text-left text-xs outline-none focus-visible:outline-2"
+            >
+              <span
+                aria-hidden
+                className={`mt-px flex size-4 shrink-0 items-center justify-center rounded border ${
+                  repeats === 'leave_out'
+                    ? 'border-sky-ink bg-sky-ink text-white'
+                    : 'border-sand-mid bg-surface'
+                }`}
+              >
+                {repeats === 'leave_out' && <Check className="size-3" strokeWidth={3} />}
+              </span>
+              <span>
+                <span className="text-ink block font-bold">{t('export.repeats.label')}</span>
+                <span className="text-body block">{t('export.repeats.hint')}</span>
+              </span>
+            </button>
+          )}
         </div>
       )}
     </div>

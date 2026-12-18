@@ -576,6 +576,10 @@
       "professionalHint": "Pengepala biru tua dan baris berlorek",
       "minimalHint": "Hitam putih, untuk dicetak",
       "originalHint": "Ringkas, hampir seperti asal"
+    },
+    "repeats": {
+      "label": "Abaikan pengepala, pengaki dan logo yang berulang",
+      "hint": "Disimpan pada kali pertama ia muncul. Bukan untuk PDF atau JSON."
     }
   },
   "assistant": {

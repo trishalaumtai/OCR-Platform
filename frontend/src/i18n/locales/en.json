@@ -576,6 +576,10 @@
       "professionalHint": "Navy headers and shaded rows",
       "minimalHint": "Black and white, for printing",
       "originalHint": "Plain, close to the original"
+    },
+    "repeats": {
+      "label": "Leave out repeated headers, footers and logos",
+      "hint": "Kept the first time they appear. Not for PDF or JSON."
     }
   },
   "assistant": {

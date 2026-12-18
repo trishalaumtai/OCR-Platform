@@ -19,9 +19,11 @@ from .common import (
     Labels,
     collect_tables,
     document_name,
+    drop_repeated,
     has_content,
     is_tiny_picture,
     normalise_language,
+    number_figures,
     reviewed_result,
     safe_base,
     split_table_edges,
@@ -72,6 +74,10 @@ class ExportSource:
     # Presentation preset for Word, Excel and HTML (services/exports/style.py): "professional"
     # (default), "minimal" or "original". Never changes extracted values; other formats ignore it.
     style: str = "professional"
+    # "leave_out" (default): page furniture repeated from an earlier page (running headers and
+    # footers, page-number lines, the same logo) is written once (common.repeated_elements);
+    # "keep": every page as the OCR read it. The JSON and PDF exports always keep everything.
+    repeats: str = "leave_out"
 
 
 @dataclass(frozen=True)
@@ -173,9 +179,12 @@ def write_export(source: ExportSource, fmt: str, out: BinaryIO, *, table: int | 
     _check_format(fmt)
     job = source.job
     reviewed = reviewed_result(job)
-    # Titles and paragraphs the OCR read as table rows move out of the table, and the text is
-    # tidied (common.tidy_for_export). Not for the PDF, whose text layer sits over the original.
-    result = tidy_for_export(split_table_edges(reviewed))
+    # Repeated headers, footers and logos are written once (unless kept), titles and paragraphs
+    # the OCR read as table rows move out of the table, and the text is tidied. Not for the PDF,
+    # whose text layer sits over the original page.
+    numbered = number_figures(reviewed)
+    kept = numbered if source.repeats == "keep" else drop_repeated(numbered)
+    result = tidy_for_export(split_table_edges(kept))
     name = document_name(job)
     base = safe_base(name)
     crops = source.crops or {}

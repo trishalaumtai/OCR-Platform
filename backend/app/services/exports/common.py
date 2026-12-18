@@ -794,6 +794,109 @@ def tidy_for_export(result: Mapping[str, Any]) -> dict:
     return out
 
 
+# ── Repeated page furniture ─────────────────────────────────────────────────
+
+EDGE_ZONE = 0.12  # the top and bottom share of a page where running headers and footers sit
+_FURNITURE_TYPES = ("Title", "Section-header", "Text", "Caption", "Picture")
+_BOX_GRID = 0.02  # pictures in the same place: boxes equal to this precision
+LOGO_MAX_AREA = 0.05  # a larger picture is never treated as a repeated logo
+
+
+def _furniture_key(element: Mapping[str, Any]) -> tuple | None:
+    """What makes two elements "the same" on different pages, or None when it cannot repeat.
+    Text: lower case; in a page header or footer, or plain text at the foot of the page, every
+    run of digits the same ("109 KPM" ~ "110 KPM"), never in headings ("Part 1" is not "Part 2").
+    Pictures: a small one's box on a 2% grid (a logo is drawn in the same place at the same size)."""
+    kind = element.get("type")
+    if kind not in _FURNITURE_TYPES:
+        return None
+    if kind == "Picture":
+        box = usable_bbox(element.get("bbox"))
+        # Only a small picture is a logo: a photo placed the same way on every page is content.
+        if box is None or (box[2] - box[0]) * (box[3] - box[1]) > LOGO_MAX_AREA:
+            return None
+        return ("picture", *(round(v / _BOX_GRID) for v in box))
+    text = " ".join(element_text(element).lower().split())
+    box = usable_bbox(element.get("bbox"))
+    footer_like = raw_type(element) in ("page-header", "page-footer") or (
+        kind in ("Text", "Caption") and box is not None and (box[1] + box[3]) / 2 > 1 - EDGE_ZONE
+    )
+    if footer_like:  # page numbers: "109 KPM" ~ "110 KPM"; never for headings ("Part 1", "Part 2")
+        text = re.sub(r"\d+", "#", text)
+    return ("text", text) if text.strip("# ") else None
+
+
+def _at_edge(element: Mapping[str, Any]) -> bool:
+    if raw_type(element) in ("page-header", "page-footer"):
+        return True
+    box = usable_bbox(element.get("bbox"))
+    if box is None:
+        return False
+    middle = (box[1] + box[3]) / 2
+    return middle < EDGE_ZONE or middle > 1 - EDGE_ZONE
+
+
+def repeated_elements(result: Mapping[str, Any]) -> set[tuple[int, int]]:
+    """(page position, element index) of page furniture repeated from an earlier page (finding
+    2.1): a running header or footer, page-number line or logo. It is something at the top or
+    bottom of the page (or marked page header/footer) that recurs on two or more pages (a picture
+    only when it is small, in the same place), or a Title with the same text on three or more
+    pages. The first occurrence is never in the set, so nothing that appears only once is lost."""
+    pages = list(result.get("pages") or [])
+    if len(pages) < 2:
+        return set()
+    seen: dict[tuple, list[tuple[int, int, bool]]] = {}
+    for p, page in enumerate(pages):
+        keys_here: set[tuple] = set()
+        for i, element in enumerate(page.get("elements") or []):
+            key = _furniture_key(element)
+            if key is None or key in keys_here:
+                continue
+            keys_here.add(key)
+            seen.setdefault(key, []).append((p, i, _at_edge(element)))
+    out: set[tuple[int, int]] = set()
+    for key, places in seen.items():
+        edge = [(p, i) for p, i, at_edge in places if at_edge]
+        kind = pages[places[0][0]]["elements"][places[0][1]].get("type")
+        if len(edge) >= 2:
+            out.update(edge[1:])
+        elif len(places) >= 3 and kind == "Title":
+            out.update((p, i) for p, i, _ in places[1:])
+    return out
+
+
+def number_figures(result: Mapping[str, Any]) -> dict:
+    """Each Picture's number on its page ("_figure", one-based), counted before anything is left
+    out of an export, so a picture keeps its file name (page_001_figure_002) whether the logo or
+    icon before it is written or not, and the JSON export's names still match. A new result."""
+    out = dict(result)
+    pages = []
+    for page in result.get("pages") or []:
+        figure = 0
+        elements = []
+        for element in page.get("elements") or []:
+            if element.get("type") == "Picture":
+                figure += 1
+                element = {**element, "_figure": figure}
+            elements.append(element)
+        pages.append({**page, "elements": elements})
+    out["pages"] = pages
+    return out
+
+
+def drop_repeated(result: Mapping[str, Any]) -> dict:
+    """The result without the repeats ``repeated_elements`` finds; a new result."""
+    repeats = repeated_elements(result)
+    if not repeats:
+        return dict(result)
+    out = dict(result)
+    out["pages"] = [
+        {**page, "elements": [e for i, e in enumerate(page.get("elements") or []) if (p, i) not in repeats]}
+        for p, page in enumerate(result.get("pages") or [])
+    ]
+    return out
+
+
 @dataclass
 class FoundTable:
     number: int  # 1-based, document order

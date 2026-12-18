@@ -113,12 +113,14 @@ describe('ZIP exports', () => {
       job_ids: ['a', 'b'],
       language: 'en',
       style: 'professional',
+      repeats: 'leave_out',
     })
     expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body))).toEqual({
       format: 'images',
       batch_id: 'b1',
       language: 'en',
       style: 'professional',
+      repeats: 'leave_out',
     })
   })
 
