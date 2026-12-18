@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { PDFPageProxy } from '../../lib/pdf'
 
@@ -28,11 +28,12 @@ export function PdfPageCanvas({
   })
 
   const { width, height } = page.getViewport({ scale })
+  const density = useDevicePixelRatio()
 
   useEffect(() => {
     const canvas = canvasRef.current
     if (!canvas) return
-    let pixelRatio = window.devicePixelRatio || 1
+    let pixelRatio = density
     if (width * height * pixelRatio ** 2 > MAX_CANVAS_PIXELS) {
       pixelRatio = Math.sqrt(MAX_CANVAS_PIXELS / (width * height))
     }
@@ -60,7 +61,7 @@ export function PdfPageCanvas({
       cancelled = true
       task.cancel()
     }
-  }, [page, scale, width, height])
+  }, [page, scale, width, height, density])
 
   return (
     <canvas
@@ -71,4 +72,28 @@ export function PdfPageCanvas({
       role="img"
     />
   )
+}
+
+/**
+ * The screen's pixel density, updated when it changes while the page is open (browser zoom,
+ * a display-scaling change, or the window moved to another screen), so the page is redrawn sharp
+ * even when its size in CSS pixels stays the same.
+ */
+function useDevicePixelRatio(): number {
+  const [ratio, setRatio] = useState(() => window.devicePixelRatio || 1)
+  useEffect(() => {
+    const update = () => setRatio(window.devicePixelRatio || 1)
+    // Browser zoom also fires a resize; moving to another screen only changes the media query.
+    window.addEventListener('resize', update)
+    const query =
+      typeof window.matchMedia === 'function'
+        ? window.matchMedia(`(resolution: ${ratio}dppx)`)
+        : null
+    query?.addEventListener('change', update)
+    return () => {
+      window.removeEventListener('resize', update)
+      query?.removeEventListener('change', update)
+    }
+  }, [ratio])
+  return ratio
 }

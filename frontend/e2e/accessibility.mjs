@@ -244,6 +244,18 @@ check(
   'no "show on page" icon button any more',
   (await page.$$('button[title="Show on the page"]')).length === 0,
 )
+// Finding 3.1: keyboard users see the pencil while its block is focused and selected, before the
+// next Tab lands on it.
+await wait(400)
+const pencilOnFocusedBlock = await page.evaluate(() => {
+  const button = document.activeElement.querySelector('button[aria-label^="Correct this"]')
+  return button ? getComputedStyle(button).opacity : 'none'
+})
+check(
+  'pencil shown while its block is focused and selected',
+  pencilOnFocusedBlock === '1',
+  `opacity=${pencilOnFocusedBlock}`,
+)
 const pencil = await tabUntil((x) => x.text.startsWith('Correct this'))
 await wait(400) // the button fades in
 const pencilOpacity = await page.evaluate(() => getComputedStyle(document.activeElement).opacity)
@@ -356,5 +368,32 @@ check(
     [...document.querySelectorAll('input')].every((i) => i.labels?.length > 0),
   ),
 )
+
+// Finding 3.2: when the screen's pixel density changes while the page is open (browser zoom,
+// display scaling, another monitor) the preview is redrawn at the new density, not stretched.
+const sharpness = () =>
+  page.evaluate(() => {
+    const canvas = document.querySelector('canvas[role=img]')
+    if (!canvas) return 0
+    return canvas.width / (canvas.getBoundingClientRect().width * window.devicePixelRatio)
+  })
+await s.processScenario('statement')
+await page.waitForSelector('canvas[role=img]', { timeout: 8000 }).catch(() => null)
+await wait(800)
+const viewport = page.viewport()
+await page.setViewport({ ...viewport, deviceScaleFactor: 2 })
+// Headless Chrome changes the density without the events a real browser zoom fires.
+await page.evaluate(() => window.dispatchEvent(new Event('resize')))
+let sharp = 0
+for (let i = 0; i < 20 && sharp < 0.97; i++) {
+  await wait(150)
+  sharp = await sharpness()
+}
+check(
+  'preview redrawn sharp when the screen density changes',
+  sharp >= 0.97,
+  `ratio=${sharp.toFixed(2)}`,
+)
+await page.setViewport(viewport)
 
 await s.finish()

@@ -55,9 +55,12 @@ export function ElementBlock({
   const hintId = useId()
   const canLocate = Boolean(onSelect) && usableBBox(element.bbox) !== null && !editing
   const edited = originalText !== undefined
-  // Hidden until hover on a mouse; always visible on touch screens, which cannot hover.
-  const hoverReveal =
-    'opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100'
+  // Hidden until hover on a mouse; always visible on touch screens, which cannot hover. Keyboard
+  // users see it as soon as the block (or anything in it) has focus, and while the block is
+  // selected, so they know the next Tab reaches it.
+  const hoverReveal = selected
+    ? 'opacity-100'
+    : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100'
 
   return (
     // The block itself selects the element (click, or Tab then Enter/Space), which highlights its
