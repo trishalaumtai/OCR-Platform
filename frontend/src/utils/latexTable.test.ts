@@ -137,3 +137,58 @@ Ruler &  \\
     ])
   })
 })
+
+// Finding 1.1: synthetic tables shaped like the live OCR output (same cases as the backend's
+// tests/test_table_cell_markup.py).
+describe('parseLatexTable: markup left in cells', () => {
+  it('reads \\linebreak{} and \\newline inside cells as a space', () => {
+    const latex = String.raw`\begin{tabular}{lll}
+\thead{Item \linebreak{}name} & \thead{Unit\linebreak price} & Qty\newline{}ordered \\
+Pen & 2.00 & 3 \\
+\end{tabular}`
+    expect(parseLatexTable(latex)).toEqual([
+      ['Item name', 'Unit price', 'Qty ordered'],
+      ['Pen', '2.00', '3'],
+    ])
+  })
+
+  it('does not let an unclosed header cell swallow the rest of the table', () => {
+    const latex = String.raw`\begin{tabular}{lllll}
+\thead{} & \thead{Year \linebreak{}one} & \thead{Year \linebreak{}two} & \thead{Year \linebreak{}three} & \thead{Year \linebreak{}\\
+A & 1 & 2 & 3 & 4 \\
+B & 5 & 6 & 7 & 8 \\
+\end{tabular}`
+    expect(parseLatexTable(latex)).toEqual([
+      ['', 'Year one', 'Year two', 'Year three', 'Year'],
+      ['A', '1', '2', '3', '4'],
+      ['B', '5', '6', '7', '8'],
+    ])
+  })
+
+  it('drops a stray closing brace', () => {
+    expect(
+      parseLatexTable('\\begin{tabular}{ll}\nA} & 1 \\\\\nB & 2 \\\\\n\\end{tabular}'),
+    ).toEqual([
+      ['A', '1'],
+      ['B', '2'],
+    ])
+  })
+
+  it('removes layout switches left in cells', () => {
+    const latex = String.raw`\begin{tabular}{ll}
+\centering Name & \raggedright\arraybackslash Total \\
+A & 1 \\
+\end{tabular}`
+    expect(parseLatexTable(latex)).toEqual([
+      ['Name', 'Total'],
+      ['A', '1'],
+    ])
+  })
+
+  it('keeps a double backslash before the word newline as a row break', () => {
+    expect(parseLatexTable('\\begin{tabular}{l}\nA \\\\newline \\\\\n\\end{tabular}')).toEqual([
+      ['A'],
+      ['newline'],
+    ])
+  })
+})

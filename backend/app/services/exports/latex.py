@@ -270,7 +270,7 @@ _MATH = (
 _TABLE = (
     "hline cline multicolumn multirow textbf textit emph underline textrm textsf texttt textnormal "
     "textsuperscript textsubscript thead makecell centering raggedright raggedleft arraybackslash newline "
-    "tabularnewline vline bfseries itshape normalfont small footnotesize begin end"
+    "tabularnewline linebreak vline bfseries itshape normalfont small footnotesize begin end"
 )
 # \degree is not a LaTeX command: keep the list to real ones.
 MATH_COMMANDS = frozenset((_GREEK + " " + _MATH).split()) - {"degree"}

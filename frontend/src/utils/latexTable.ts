@@ -34,7 +34,7 @@ export function parseLatexTableGrid(latex: string): ParsedTable | null {
   if (!match) return null
   let body = match[1]
   if (NESTED.test(body) || body.includes('\\begin{tabular}')) return null
-  body = body.replace(RULES, '').replaceAll('\\tabularnewline', '\\\\')
+  body = balanceRows(body.replace(RULES, '').replaceAll('\\tabularnewline', '\\\\'))
 
   const rawRows: string[][] = []
   for (let row of splitTop(body, '\\\\')) {
@@ -154,6 +154,56 @@ function splitTop(text: string, sep: '&' | '\\\\'): string[] {
   return parts
 }
 
+/** Unescaped "{" and "}" in `text`. */
+function braceCounts(text: string): [number, number] {
+  let opens = 0
+  let closes = 0
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === '\\') i++
+    else if (text[i] === '{') opens++
+    else if (text[i] === '}') closes++
+  }
+  return [opens, closes]
+}
+
+const ROW_END = /^[ \t]*(?:\[[^\]\n]*\])?[ \t]*(?:\n|$)/
+
+/**
+ * Repairs a table whose braces do not balance, e.g. a header cell `\thead{Total \\` the OCR never
+ * closed: without this every row after it lands inside that one cell. A row break at the end of a
+ * line closes any group still open there; a stray "}" is dropped. Same rule as the backend.
+ */
+function balanceRows(body: string): string {
+  const [opens, closes] = braceCounts(body)
+  if (opens === closes) return body
+  let out = ''
+  let depth = 0
+  let i = 0
+  while (i < body.length) {
+    const ch = body[i]
+    if (ch === '\\') {
+      if (body.startsWith('\\\\', i) && depth > 0 && ROW_END.test(body.slice(i + 2))) {
+        out += '}'.repeat(depth)
+        depth = 0
+      }
+      out += body.slice(i, i + 2)
+      i += 2
+      continue
+    }
+    if (ch === '{') depth++
+    else if (ch === '}') {
+      if (depth === 0) {
+        i++
+        continue
+      }
+      depth--
+    }
+    out += ch
+    i++
+  }
+  return out + '}'.repeat(depth)
+}
+
 /** A {...} group starting at `pos`: [inner text, position after it], or null. */
 function readGroup(text: string, pos: number): [string, number] | null {
   if (text[pos] !== '{') return null
@@ -209,13 +259,32 @@ export function padRows(rows: string[][]): string[][] {
 
 // Formatting commands the OCR service wraps cell text in (e.g. \thead{Qty} for header cells): the
 // text is kept, the command dropped. Same list as the backend (services/exports/common.py).
-const TEXT_COMMANDS =
-  /\\(?:textbf|textit|emph|underline|textrm|textsf|texttt|mbox|makecell|thead|makebox|shortstack|text|textsuperscript|textsubscript|textnormal|textup|textsc)\s*(?:\[[^\]]*\])?\{((?:[^{}]|\{[^{}]*\})*)\}/g
+const TEXT_COMMAND_NAMES =
+  'textbf|textit|emph|underline|textrm|textsf|texttt|mbox|makecell|thead|makebox|shortstack|text|textsuperscript|textsubscript|textnormal|textup|textsc'
+const TEXT_COMMANDS = new RegExp(
+  String.raw`\\(?:${TEXT_COMMAND_NAMES})\s*(?:\[[^\]]*\])?\{((?:[^{}]|\{[^{}]*\})*)\}`,
+  'g',
+)
+const OPEN_TEXT_COMMAND = new RegExp(
+  String.raw`\\(?:${TEXT_COMMAND_NAMES})\s*(?:\[[^\]]*\])?\{`,
+  'g',
+)
+/** A line break inside a cell (\linebreak{}, \newline): read as a space. */
+const CELL_BREAK = /(?<!\\)\\(?:linebreak|newline)(?![A-Za-z])\s*(?:\[[^\]]*\])?(?:\s*\{\s*\})?/g
+/** Layout switches with no text of their own, left in a cell by some OCR output. */
+const CELL_SWITCHES =
+  /\\(?:centering|raggedright|raggedleft|arraybackslash|bfseries|itshape|normalfont|small|footnotesize|hfill|par|noindent|null)(?![A-Za-z])\s*(?:\{\s*\})?/g
 
 function unescapeCell(cell: string): string {
-  let text = stripInlineMarkup(cell.trim())
+  let text = stripInlineMarkup(cell.trim()).replace(CELL_BREAK, ' ').replace(CELL_SWITCHES, ' ')
   for (let i = 0; i < 3; i++)
     text = text.replace(TEXT_COMMANDS, (_m, inner: string) => inner.replace(/\\\\/g, ' '))
+  if (text.search(OPEN_TEXT_COMMAND) >= 0) {
+    // a formatting command left open: keep its text
+    text = text.replace(OPEN_TEXT_COMMAND, '')
+    const [opens, closes] = braceCounts(text)
+    if (opens !== closes) text = text.replace(/(?<!\\)[{}]/g, '')
+  }
   return text
     .replace(/\\([&%$#_{}])/g, '$1')
     .replaceAll('\\textbackslash', '\\')

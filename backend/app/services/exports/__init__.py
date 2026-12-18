@@ -23,6 +23,7 @@ from .common import (
     normalise_language,
     reviewed_result,
     safe_base,
+    split_table_edges,
 )
 
 FORMATS = ("docx", "pdf", "xlsx", "txt", "md", "csv", "json", "html", "tex", "images")
@@ -168,7 +169,10 @@ def write_export(source: ExportSource, fmt: str, out: BinaryIO, *, table: int | 
     ``table`` that cannot be read as a grid). CPU-bound."""
     _check_format(fmt)
     job = source.job
-    result = reviewed_result(job)
+    reviewed = reviewed_result(job)
+    # Titles and paragraphs the OCR read as table rows move out of the table (not for the PDF,
+    # whose text layer sits over the original page).
+    result = split_table_edges(reviewed)
     name = document_name(job)
     base = safe_base(name)
     crops = source.crops or {}
@@ -249,11 +253,11 @@ def write_export(source: ExportSource, fmt: str, out: BinaryIO, *, table: int | 
     elif fmt == "pdf":
         from .pdf import pdf_reason, write_pdf
 
-        reason = pdf_reason(job, result, source.original_path is not None and Path(source.original_path).is_file())
+        reason = pdf_reason(job, reviewed, source.original_path is not None and Path(source.original_path).is_file())
         if reason:
             raise ExportUnavailable(reason)
         file = job.get("file") if isinstance(job.get("file"), Mapping) else {}
-        write_pdf(str(file.get("detected_format") or "").lower(), source.original_path, result, out)
+        write_pdf(str(file.get("detected_format") or "").lower(), source.original_path, reviewed, out)
     elif fmt == "tex":
         from .latex import write_tex
 

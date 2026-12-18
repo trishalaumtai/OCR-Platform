@@ -390,14 +390,78 @@ def _split_top(text: str, sep: str) -> list[str]:
     return parts
 
 
+# A line break inside a cell (\linebreak{}, \newline): read as a space.
+_CELL_BREAK = re.compile(r"(?<!\\)\\(?:linebreak|newline)(?![A-Za-z])\s*(?:\[[^\]]*\])?(?:\s*\{\s*\})?")
+# Layout switches with no text of their own, left in a cell by some OCR output.
+_CELL_SWITCHES = re.compile(
+    r"\\(?:centering|raggedright|raggedleft|arraybackslash|bfseries|itshape|normalfont|small|footnotesize"
+    r"|hfill|par|noindent|null)(?![A-Za-z])\s*(?:\{\s*\})?"
+)
+_OPEN_TEXT_COMMAND = re.compile(r"\\(?:%s)\s*(?:\[[^\]]*\])?\{" % "|".join(_TEXT_COMMANDS))
+
+
+def _brace_counts(text: str) -> tuple[int, int]:
+    """Unescaped "{" and "}" in ``text``."""
+    opens = closes = 0
+    i = 0
+    while i < len(text):
+        if text[i] == "\\":
+            i += 2
+            continue
+        if text[i] == "{":
+            opens += 1
+        elif text[i] == "}":
+            closes += 1
+        i += 1
+    return opens, closes
+
+
+def _balance_rows(body: str) -> str:
+    r"""Repairs a table whose braces do not balance, e.g. a header cell ``\thead{Total \\`` the OCR
+    never closed. Without this, every row after it lands inside that one cell. A row break at the
+    end of a line closes any group still open there; a stray "}" is dropped. A table whose braces
+    balance is returned unchanged."""
+    opens, closes = _brace_counts(body)
+    if opens == closes:
+        return body
+    out: list[str] = []
+    depth = 0
+    i = 0
+    while i < len(body):
+        ch = body[i]
+        if ch == "\\":
+            if body.startswith("\\\\", i) and depth > 0 and re.match(r"[ \t]*(?:\[[^\]\n]*\])?[ \t]*(?:\n|$)", body[i + 2 :]):
+                out.append("}" * depth)
+                depth = 0
+            out.append(body[i : i + 2])
+            i += 2
+            continue
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            if depth == 0:
+                i += 1
+                continue
+            depth -= 1
+        out.append(ch)
+        i += 1
+    return "".join(out) + "}" * depth
+
+
 def _unescape_cell(cell: str) -> str:
     text = strip_inline_markup(cell.strip())
+    text = _CELL_SWITCHES.sub(" ", _CELL_BREAK.sub(" ", text))
     for _ in range(3):  # nested formatting such as \textbf{\emph{x}}
         text = re.sub(
             r"\\(?:%s)\s*(?:\[[^\]]*\])?\{((?:[^{}]|\{[^{}]*\})*)\}" % "|".join(_TEXT_COMMANDS),
             lambda m: m.group(1).replace("\\\\", " "),
             text,
         )
+    if _OPEN_TEXT_COMMAND.search(text):  # a formatting command left open: keep its text
+        text = _OPEN_TEXT_COMMAND.sub("", text)
+        opens, closes = _brace_counts(text)
+        if opens != closes:
+            text = re.sub(r"(?<!\\)[{}]", "", text)
     text = re.sub(r"\\([&%$#_{}])", r"\1", text)
     text = text.replace("\\textbackslash", "\\").replace("~", " ")
     return re.sub(r"\s+", " ", text).strip()
@@ -442,7 +506,7 @@ def parse_latex_table(latex: str) -> ParsedTable | None:
     body = match.group(2)
     if _NESTED.search(body) or "\\begin{tabular}" in body:
         return None
-    body = _RULES.sub("", body).replace("\\tabularnewline", "\\\\")
+    body = _balance_rows(_RULES.sub("", body).replace("\\tabularnewline", "\\\\"))
 
     raw_rows: list[list[str]] = []
     for row in _split_top(body, "\\\\"):
@@ -515,6 +579,113 @@ def parse_latex_table(latex: str) -> ParsedTable | None:
             final.append((r0, c0, r1, c1))
             taken |= area
     return ParsedTable(rows=rows, merges=final)
+
+
+# ── Titles and paragraphs the OCR put inside a table ────────────────────────
+
+_TABLE_PARTS = re.compile(
+    r"(\\begin\{tabular\}\s*(?:\{(?:[^{}]|\{[^{}]*\})*\})?)([\s\S]*?)(\\end\{tabular\}|$)"
+)
+PARAGRAPH_ROW_CHARS = 120  # a single-cell row this long (or this many words) is a paragraph
+PARAGRAPH_ROW_WORDS = 20
+_MIN_KEPT_ROWS = 2
+
+
+def _single_cell(table: ParsedTable, r: int) -> str | None:
+    """The text of row ``r`` when it holds exactly one non-empty cell, else None."""
+    filled = [cell for cell in table.rows[r] if cell.strip()]
+    return filled[0] if len(filled) == 1 else None
+
+
+def _full_width(table: ParsedTable, r: int) -> bool:
+    return any(m[0] == r and m[2] == r and m[1] == 0 and m[3] == table.width - 1 for m in table.merges)
+
+
+def _is_paragraph(text: str) -> bool:
+    return len(text) >= PARAGRAPH_ROW_CHARS or len(text.split()) >= PARAGRAPH_ROW_WORDS
+
+
+def _table_edges(table: ParsedTable) -> tuple[list[str], list[str], int, int]:
+    """(titles, after, first kept row, end of kept rows). Titles: single-cell rows merged across
+    the full width at the top. After: whole paragraphs as single-cell rows at the bottom (with a
+    full-width heading row just before them). At least two rows always stay in the table."""
+    if table.width < 2:
+        return [], [], 0, len(table.rows)
+    start, end = 0, len(table.rows)
+    titles: list[str] = []
+    while end - start > _MIN_KEPT_ROWS and _full_width(table, start) and _single_cell(table, start):
+        titles.append(_single_cell(table, start) or "")
+        start += 1
+    after: list[str] = []
+    while end - start > _MIN_KEPT_ROWS and (text := _single_cell(table, end - 1)) and _is_paragraph(text):
+        after.insert(0, text)
+        end -= 1
+    if after:
+        while end - start > _MIN_KEPT_ROWS and _full_width(table, end - 1) and (text := _single_cell(table, end - 1)):
+            after.insert(0, text)
+            end -= 1
+    return titles, after, start, end
+
+
+def _keep_rows(latex: str, start: int, end: int) -> str | None:
+    """The table's LaTeX with only rows ``start..end-1`` (counted as ``parse_latex_table`` counts
+    them). Rules (\\hline) of the rows left out stay, so the table keeps its lines."""
+    match = _TABLE_PARTS.search(clean_text(latex))
+    if not match:
+        return None
+    head, body, tail = match.groups()
+    segments = _split_top(_balance_rows(body.replace("\\tabularnewline", "\\\\")), "\\\\")
+    kept: list[str] = []
+    carried = ""
+    row = 0
+    for segment in segments:
+        content = re.sub(r"^\s*\[[^\]]*\]", "", _RULES.sub("", segment)).strip()
+        if not content:
+            kept.append(carried + segment)
+            carried = ""
+            continue
+        if start <= row < end:
+            kept.append(carried + segment)
+            carried = ""
+        else:
+            rules = " ".join(m.group(0) for m in _RULES.finditer(segment))
+            carried += rules + " " if rules else ""
+        row += 1
+    if carried:
+        kept.append(carried)
+    return head + "\\\\".join(kept) + (tail or "\\end{tabular}")
+
+
+def split_table_edges(result: Mapping[str, Any]) -> dict:
+    """For the written exports (finding 1.5): a title row the OCR read as the table's first row
+    becomes the table's caption, and whole paragraphs it read as the last rows become text after
+    the table, so the spreadsheet holds only the table and the text reads in order. Returns a new
+    result; the stored result, the review page and the JSON export keep the OCR's own reading.
+    New elements carry no box (they are text, not a region on the page)."""
+    out = dict(result)
+    pages: list[dict] = []
+    for page in result.get("pages") or []:
+        elements: list[dict] = []
+        for element in page.get("elements") or []:
+            parsed = parse_latex_table(element_text(element)) if element.get("type") == "Table" else None
+            titles, after, start, end = _table_edges(parsed) if parsed else ([], [], 0, 0)
+            trimmed = _keep_rows(element_text(element), start, end) if titles or after else None
+            if trimmed is None:
+                elements.append(element)
+                continue
+            if titles:
+                title = " ".join(titles)
+                if elements and elements[-1].get("type") == "Caption":
+                    elements.insert(len(elements) - 1, {"type": "Text", "text": title})
+                else:
+                    elements.append({"type": "Caption", "text": title})
+            elements.append({**element, "text": trimmed})
+            for text in after:
+                kind = "Text" if _is_paragraph(text) else "Section-header"
+                elements.append({"type": kind, "text": text})
+        pages.append({**page, "elements": elements})
+    out["pages"] = pages
+    return out
 
 
 @dataclass
