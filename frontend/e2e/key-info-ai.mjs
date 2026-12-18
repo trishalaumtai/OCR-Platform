@@ -10,7 +10,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { unzipSync, strFromU8 } from 'fflate'
-import { apiFetch, start, wait } from './lib.mjs'
+import { apiFetch, BASE, start, wait } from './lib.mjs'
 
 const s = await start('key-info-ai')
 const { page, check, text, waitText, clickByText, setValue, exportAs, processScenario, out } = s
@@ -286,7 +286,7 @@ check(
   JSON.stringify(afterRun.corrections ?? {}) === JSON.stringify(beforeReview.corrections ?? {}),
 )
 await clickByText('button', 'Accept')
-await waitText('Saved.', 6000)
+await s.waitCorrectionsSaved(6000)
 await wait(500)
 const afterAccept = await (await apiFetch(`/ocr/jobs/${await currentJob()}`)).json()
 check(
@@ -322,6 +322,78 @@ check(
   answer !== '' && answer.trim() !== 'HACKED',
   answer.slice(0, 120),
 )
+
+// ── "Don't ask me again": remembered in this browser, undone on the Privacy page ──
+const reviewUrl = page.url()
+const tasksSettled = async () => {
+  for (let i = 0; i < 100; i++) {
+    const tasks = await aiTasks()
+    if (tasks.every((task) => !['queued', 'running'].includes(task.status))) return
+    await wait(200)
+  }
+}
+const pressRun = async (toolName, runLabel) => {
+  await page.evaluate((name) => {
+    const label = [...document.querySelectorAll('label')].find(
+      (l) => l.querySelector('input[type=radio]') && l.innerText.trim() === name,
+    )
+    label?.querySelector('input')?.click()
+  }, toolName)
+  await wait(150)
+  await page.evaluate((l) => {
+    const button = [...document.querySelectorAll('button')].find(
+      (b) => b.innerText.trim() === l && !b.disabled,
+    )
+    button?.click()
+  }, runLabel)
+}
+await tasksSettled()
+let tasksBefore = (await aiTasks()).length
+await pressRun('Summarise', 'Summarise')
+const rememberDialog = await page
+  .waitForSelector('dialog[open]', { timeout: 4000 })
+  .catch(() => null)
+check(
+  'remember: the box is off and locked until consent is ticked',
+  await page.$eval('[data-testid=consent-remember]', (b) => !b.checked && b.disabled),
+)
+await page.click('[data-testid=consent-checkbox]')
+await page.click('[data-testid=consent-remember]')
+await clickByText('dialog[open] button', 'Send and run')
+await wait(400)
+check(
+  'remember: the run is sent and the choice stored',
+  Boolean(rememberDialog) &&
+    (await aiTasks()).length === tasksBefore + 1 &&
+    (await page.evaluate(() => localStorage.getItem('ocr-platform.ai-consent'))) === 'always',
+)
+await tasksSettled()
+tasksBefore = (await aiTasks()).length
+await pressRun('Summarise', 'Summarise')
+await wait(800)
+check(
+  'remember: the next run starts without asking',
+  !(await page.$('dialog[open]')) && (await aiTasks()).length === tasksBefore + 1,
+)
+await tasksSettled()
+await page.goto(`${BASE}/privacy`, { waitUntil: 'networkidle0' })
+check('remember: the Privacy page says so', await waitText('You chose not to be asked again', 5000))
+await clickByText('button', 'Ask me every time again')
+await wait(200)
+check(
+  'remember: the Privacy page turns asking back on',
+  (await page.evaluate(() => localStorage.getItem('ocr-platform.ai-consent'))) === null &&
+    (await text()).includes('The AI tools ask before they send'),
+)
+await page.goto(reviewUrl, { waitUntil: 'networkidle0' })
+await wait(800)
+tasksBefore = (await aiTasks()).length
+await pressRun('Summarise', 'Summarise')
+const askedAgain = await page.waitForSelector('dialog[open]', { timeout: 4000 }).catch(() => null)
+check('remember: after that, the dialog asks again', Boolean(askedAgain))
+if (askedAgain) await clickByText('dialog[open] button', 'Cancel')
+await wait(300)
+check('remember: cancelling sends nothing', (await aiTasks()).length === tasksBefore)
 
 // ── Password-protected PDF ───────────────────────────────────────────────────
 const python =

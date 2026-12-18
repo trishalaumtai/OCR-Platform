@@ -82,22 +82,40 @@ class RunContext:
         await self.report({"done": self.done, "total": self.total})
 
     async def ask(self, messages: list[LlmMessage], schema: dict, parse: Callable[[str], T]) -> T:
-        """One model request with a validated reply (one retry if the reply is invalid)."""
-        for attempt in (1, 2):
+        """One model request with a validated reply.
+
+        Retried once if the reply is invalid, and once if the model server takes too long (a busy
+        shared server can be slow for a moment; the task runs in the background, so waiting again is
+        better than failing). The two retries are separate: a timeout does not use up the other.
+        """
+        invalid_replies = 0
+        timeout_retried = False
+        while True:
             try:
                 value = parse(await self.llm.chat(messages, json_schema=schema))
                 break
             except InvalidReply:
                 pass
             except LlmError as error:
+                if error.code == TIMEOUT_CODE and not timeout_retried:
+                    timeout_retried = True
+                    log.info("ai request timed out, retrying", extra={"task_id": self.task["id"], "tool": self.tool})
+                    continue
                 if error.code != INVALID.code:
                     raise
-            log.info("ai reply invalid", extra={"task_id": self.task["id"], "tool": self.tool, "attempt": attempt})
-        else:
-            raise INVALID
+            invalid_replies += 1
+            log.info(
+                "ai reply invalid", extra={"task_id": self.task["id"], "tool": self.tool, "attempt": invalid_replies}
+            )
+            if invalid_replies >= 2:
+                raise INVALID
         self.done += 1
         await self.report({"done": self.done, "total": self.total})
         return value
+
+
+# The model server's "took too long" error (see llm/ollama_llm.py); AI tasks retry it once.
+TIMEOUT_CODE = "assistant_timeout"
 
 
 def chunk_limit(tool: str, settings: Settings) -> int:

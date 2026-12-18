@@ -412,6 +412,24 @@ export async function start(suite) {
       await wait(700)
       return ok
     },
+    /**
+     * Waits until the corrections banner is shown and no longer says "Saving…" (nor that saving
+     * failed): the corrections are then on the server. The banner shows no "Saved." text.
+     */
+    async waitCorrectionsSaved(timeout = 4000) {
+      return page
+        .waitForFunction(
+          () => {
+            const t = document.body.innerText
+            return (
+              t.includes('You have made') && !t.includes('Saving…') && !t.includes('Not saved yet')
+            )
+          },
+          { timeout },
+        )
+        .then(() => true)
+        .catch(() => false)
+    },
     /** Downloads one export format through the Export menu; returns { name, content }. */
     async exportAs(label) {
       // New files, or files overwritten in place (Chrome reuses the name of an earlier export).

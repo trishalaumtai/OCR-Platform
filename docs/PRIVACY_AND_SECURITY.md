@@ -205,6 +205,14 @@ categories, file *formats* and sizes, durations and counts. They never contain:
   another server set up by the administrator, from `model_location`), that nothing is sent to
   outside AI providers, that nothing in the document changes unless a suggestion is accepted, and
   that results can be wrong. Its checkbox is never ticked in advance.
+- **"Don't ask me again in this browser" (18 Dec 2026, at the product owner's request).** The dialog
+  has a second box, also never ticked in advance and usable only once the consent box is ticked.
+  If it is ticked when the run is sent, the browser stores `ocr-platform.ai-consent = always` in
+  localStorage (nothing else: no document, text or user data), and later AI tool runs in that
+  browser start without the dialog, sending the same `consent: true` the server still requires.
+  The Privacy page shows the choice and turns asking back on ("Ask me every time again"). It is per
+  browser: another browser or a cleared browser asks again. The chat assistant's own
+  "use extracted document text" box is unchanged (per result, off by default).
 - **Comparison explanation: consent covers two documents.** "Explain the differences with AI" on the
   compare page uses the same dialog; it says that the recognised text of **both** documents and the
   list of differences between them are sent. The backend checks that the other document

@@ -236,6 +236,7 @@ export function AiToolsPanel({
         pageCount={pageCount}
         sending={consent.sending}
         onAgree={consent.agree}
+        onRemember={consent.remember}
         onCancel={consent.cancel}
         onConfirm={() => void consent.confirm()}
       />

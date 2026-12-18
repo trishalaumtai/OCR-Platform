@@ -18,6 +18,7 @@ import {
   type AiRunDraft,
   type ConsentAction,
   type ConsentFlow,
+  rememberedRequest,
 } from './aiTools'
 import { applyEdits } from './edits'
 
@@ -46,6 +47,7 @@ const dialog = (flow: ConsentFlow) =>
       pageCount={3}
       sending={false}
       onAgree={noop}
+      onRemember={noop}
       onCancel={noop}
       onConfirm={noop}
     />,
@@ -56,7 +58,7 @@ describe('consent before every AI run', () => {
     expect(consentedRequest(CONSENT_CLOSED, 'en')).toBeNull()
     // Dialog open, box not ticked: nothing may be sent.
     const asking = run({ type: 'ask', draft })
-    expect(asking).toEqual({ phase: 'asking', draft, agreed: false })
+    expect(asking).toEqual({ phase: 'asking', draft, agreed: false, remember: false })
     expect(consentedRequest(asking, 'en')).toBeNull()
     // Ticked, then unticked again: still nothing.
     expect(
@@ -88,6 +90,25 @@ describe('consent before every AI run', () => {
     )
     // Ticking with no dialog open does nothing.
     expect(consentReducer(CONSENT_CLOSED, { type: 'agree', agreed: true })).toBe(CONSENT_CLOSED)
+  })
+
+  it('offers "Don\'t ask me again", unticked, and only once the main box is ticked', () => {
+    const asking = run({ type: 'ask', draft })
+    expect(dialog(asking)).toMatch(/<input[^>]*disabled=""[^>]*data-testid="consent-remember"/)
+    const agreed = run({ type: 'ask', draft }, { type: 'agree', agreed: true })
+    expect(dialog(agreed)).not.toMatch(/<input[^>]*disabled=""[^>]*data-testid="consent-remember"/)
+    expect(dialog(agreed)).toContain('Don’t ask me again in this browser')
+    // Ticking it alone sends nothing; each new dialog starts with it unticked.
+    const remembering = run({ type: 'ask', draft }, { type: 'remember', remember: true })
+    expect(consentedRequest(remembering, 'en')).toBeNull()
+    expect(consentReducer(CONSENT_CLOSED, { type: 'ask', draft })).toMatchObject({
+      remember: false,
+    })
+  })
+
+  it('a remembered consent sends the same request as a ticked box', () => {
+    const agreed = run({ type: 'ask', draft }, { type: 'agree', agreed: true })
+    expect(rememberedRequest(draft, 'ms')).toEqual(consentedRequest(agreed, 'ms'))
   })
 
   it('renders a labelled dialog with the box unticked and "Send and run" disabled', () => {

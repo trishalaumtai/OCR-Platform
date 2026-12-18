@@ -12,6 +12,7 @@ interface ConsentDialogProps {
   pageCount: number
   sending: boolean
   onAgree: (agreed: boolean) => void
+  onRemember: (remember: boolean) => void
   onCancel: () => void
   onConfirm: () => void
 }
@@ -19,7 +20,8 @@ interface ConsentDialogProps {
 /**
  * "Send this document's text to the AI?" What is sent (all pages, some pages, or only the most
  * relevant ones), where it goes, and that nothing changes unless a suggestion is accepted. The
- * box is never ticked in advance, and "Send and run" stays disabled until it is.
+ * box is never ticked in advance, and "Send and run" stays disabled until it is. A second box,
+ * also unticked, stops the dialog from asking again in this browser (Privacy turns it back on).
  */
 export function ConsentDialog({
   flow,
@@ -27,11 +29,13 @@ export function ConsentDialog({
   pageCount,
   sending,
   onAgree,
+  onRemember,
   onCancel,
   onConfirm,
 }: ConsentDialogProps) {
   const { t } = useTranslation()
   const checkboxId = useId()
+  const rememberId = useId()
   const checkboxRef = useRef<HTMLInputElement>(null)
   if (flow.phase !== 'asking') return null
 
@@ -104,6 +108,18 @@ export function ConsentDialog({
           data-testid="consent-checkbox"
         />
         <span className="font-semibold">{t('aiTools.consent.agree')}</span>
+      </label>
+      <label htmlFor={rememberId} className="text-body flex items-start gap-2 px-3.5 text-sm">
+        <input
+          id={rememberId}
+          type="checkbox"
+          checked={flow.remember}
+          disabled={!flow.agreed}
+          onChange={(event) => onRemember(event.target.checked)}
+          className="accent-amber mt-0.5 size-4 shrink-0 disabled:opacity-50"
+          data-testid="consent-remember"
+        />
+        <span>{t('aiTools.consent.remember')}</span>
       </label>
     </Dialog>
   )

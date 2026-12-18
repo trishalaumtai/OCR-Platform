@@ -718,7 +718,7 @@ GET  job / exports ─▶ reviewed_fields(job) = rule output with the correction
 Full API: [API_INTEGRATION.md](API_INTEGRATION.md) §2 "AI document tools".
 
 ```
-ConsentDialog (every run) ─▶ POST /api/ocr/jobs/{id}/ai {tool, consent: true, language, params}
+ConsentDialog (every run, unless "Don't ask me again" was chosen in this browser) ─▶ POST /api/ocr/jobs/{id}/ai {tool, consent: true, language, params}
    ─▶ checks (consent, model configured, params, rate limit, owner, done, length, active cap)
    ─▶ ai_tasks row (queued; expires with the job) ─▶ AiWorker.notify()
 AiWorker (≤ AI_CONCURRENCY): claim ─▶ reviewed text per page ─▶ tools.RUNNERS[tool]
@@ -995,7 +995,7 @@ panel on open and back to the launcher on close.
 | Key information by deterministic rules, not a model | Values must come from the document with page and evidence, and must never be invented; rules are fast, testable and need no consent. A model only *suggests* missing values, behind consent, and the user decides |
 | Key information, field corrections and AI results stored beside the OCR result, never inside it | The original OCR output stays intact; each layer can be reset or deleted on its own |
 | AI tools as background tasks with validated JSON and page-checked citations | Long documents need several model requests; schemas plus one retry make bad replies fail clearly (`assistant_invalid_response`) instead of showing invented structure; "verified" tells the user which quotes are really on the page |
-| Explicit consent per AI run, checked by the server | The browser cannot send document text to the model by default or by accident; the checkbox is never pre-ticked |
+| Explicit consent per AI run, checked by the server | The browser cannot send document text to the model by default or by accident; the checkbox is never pre-ticked. Since 18 Dec 2026 the user may choose "Don't ask me again in this browser" (stored as one localStorage flag, undone on the Privacy page); the server check is unchanged |
 | Unlock password-protected PDFs on the platform and keep the unlocked copy | The OCR service has no password option; keeping the unlocked copy means the password is needed once and never stored |
 | Picture options as plain upload fields that can only turn options on (Priority 2) | Clients can ask for picture images or descriptions without Advanced settings; turning options off stays an expert override, so a client can never make a goal produce less than it promises |
 | Checkboxes read from glyphs in the text, with the limit stated everywhere (Priority 2) | The OCR contract has no checkbox element; the live model writes most boxes as glyphs, but not all (one tick came back as a picture), so the UI and every export say a tick may be missing, and users can correct ticks |

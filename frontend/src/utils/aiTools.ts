@@ -24,23 +24,36 @@ export type AiRunDraft = { [T in AiToolName]: { tool: T; params: AiToolParams[T]
 // ── Consent ──────────────────────────────────────────────────────────────
 
 export type ConsentFlow =
-  { phase: 'closed' } | { phase: 'asking'; draft: AiRunDraft; agreed: boolean }
+  | { phase: 'closed' }
+  | {
+      phase: 'asking'
+      draft: AiRunDraft
+      agreed: boolean
+      /** "Don't ask me again in this browser", saved only when the run is sent. */
+      remember: boolean
+    }
 
 export type ConsentAction =
   | { type: 'ask'; draft: AiRunDraft }
   | { type: 'agree'; agreed: boolean }
+  | { type: 'remember'; remember: boolean }
   | { type: 'cancel' }
   | { type: 'sent' }
 
 export const CONSENT_CLOSED: ConsentFlow = { phase: 'closed' }
 
-/** Every run asks again: the box always starts unticked. */
+/**
+ * Each time the dialog opens, both boxes start unticked. (Once the user has chosen "Don't ask me
+ * again in this browser", the dialog is not opened at all: see hooks/useConsentRun.)
+ */
 export function consentReducer(flow: ConsentFlow, action: ConsentAction): ConsentFlow {
   switch (action.type) {
     case 'ask':
-      return { phase: 'asking', draft: action.draft, agreed: false }
+      return { phase: 'asking', draft: action.draft, agreed: false, remember: false }
     case 'agree':
       return flow.phase === 'asking' ? { ...flow, agreed: action.agreed } : flow
+    case 'remember':
+      return flow.phase === 'asking' ? { ...flow, remember: action.remember } : flow
     case 'cancel':
     case 'sent':
       return CONSENT_CLOSED
@@ -54,6 +67,11 @@ export function consentReducer(flow: ConsentFlow, action: ConsentAction): Consen
 export function consentedRequest(flow: ConsentFlow, language: Language): AiTaskRequest | null {
   if (flow.phase !== 'asking' || !flow.agreed) return null
   return { ...flow.draft, consent: true, language } as AiTaskRequest
+}
+
+/** The request sent without the dialog, once the user chose not to be asked again. */
+export function rememberedRequest(draft: AiRunDraft, language: Language): AiTaskRequest {
+  return { ...draft, consent: true, language } as AiTaskRequest
 }
 
 /**

@@ -169,7 +169,7 @@ check(
 
 // ── Corrections are saved with the document, so processing again loses nothing ──
 await editFirst('KEEP ME')
-check('save: corrections saved to the server', await waitText('Saved.', 4000))
+check('save: corrections saved to the server', await s.waitCorrectionsSaved(4000))
 const dialogCount = dialogs.length
 await clickByText('button', 'Back to upload')
 await page

@@ -352,10 +352,16 @@ function ReviewResult() {
               count={editCount}
               values={{ count: editCount }}
               components={{ strong: <strong /> }}
-            />{' '}
-            <span className={correctionsSync === 'failed' ? 'text-rose-ink font-bold' : ''}>
-              {t(`review.sync.${correctionsSync}`)}
-            </span>
+            />
+            {/* Saved is the normal state and says nothing; only saving and a failure are shown. */}
+            {correctionsSync !== 'saved' && (
+              <>
+                {' '}
+                <span className={correctionsSync === 'failed' ? 'text-rose-ink font-bold' : ''}>
+                  {t(`review.sync.${correctionsSync}`)}
+                </span>
+              </>
+            )}
           </span>
           <button
             type="button"

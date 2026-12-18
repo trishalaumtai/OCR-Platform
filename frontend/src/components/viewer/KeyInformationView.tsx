@@ -958,6 +958,7 @@ function AiFill({
         pageCount={pageCount}
         sending={consent.sending}
         onAgree={consent.agree}
+        onRemember={consent.remember}
         onCancel={consent.cancel}
         onConfirm={() => void consent.confirm()}
       />

@@ -48,7 +48,7 @@
     "panel": {
       "title": "Jadikan dokumen teks yang boleh digunakan",
       "read": "Teks dan jadual daripada PDF, imbasan dan foto",
-      "review": "Semak dan betulkan setiap halaman",
+      "review": "Betulkan dengan mudah jika ada yang tidak kena",
       "export": "Eksport ke Word, PDF, Excel dan lain-lain",
       "privacy": "Dipadam secara automatik selepas 24 jam"
     }
@@ -314,7 +314,6 @@
     "loadFailed": "Dokumen tidak dapat dibuka",
     "loadFailedBody": "Berlaku masalah semasa memuatkan. Sila cuba lagi.",
     "sync": {
-      "saved": "Disimpan.",
       "saving": "Menyimpan…",
       "failed": "Belum disimpan: semak sambungan anda; perubahan seterusnya akan mencuba lagi."
     },
@@ -754,7 +753,13 @@
       "body": "Di internet, platform ini mesti digunakan melalui sambungan selamat (https, ikon mangga di bar alamat). Jangan muat naik dokumen peribadi sebenar ke salinan tanpanya."
     },
     "contact": "Soalan atau permintaan: sila hubungi pentadbir anda.",
-    "back": "Kembali ke muat naik"
+    "back": "Kembali ke muat naik",
+    "aiConsent": {
+      "title": "Alat AI: bertanya sebelum menghantar",
+      "asking": "Alat AI bertanya dahulu sebelum menghantar teks dokumen. Dalam dialog itu anda boleh memilih untuk tidak ditanya lagi dalam pelayar ini.",
+      "remembered": "Anda memilih untuk tidak ditanya lagi dalam pelayar ini: alat AI terus menghantar teks yang dikenal pasti daripada dokumen yang anda gunakan. Fail asal tidak pernah dihantar.",
+      "askAgain": "Tanya saya setiap kali semula"
+    }
   },
   "batch": {
     "listLabel": "Dokumen dalam kelompok ini",
@@ -1151,7 +1156,8 @@
       "mayBeWrong": "Hasil AI mungkin salah. Semak dengan dokumen.",
       "agree": "Saya bersetuju untuk menghantar teks ini bagi larian ini",
       "confirm": "Hantar dan jalankan",
-      "sendCompare": "teks yang dikenal pasti bagi kedua-dua dokumen dan senarai perbezaan antara keduanya."
+      "sendCompare": "teks yang dikenal pasti bagi kedua-dua dokumen dan senarai perbezaan antara keduanya.",
+      "remember": "Jangan tanya lagi dalam pelayar ini (boleh dimatikan di halaman Privasi)"
     },
     "unavailable": {
       "title": "Alat AI tidak tersedia",

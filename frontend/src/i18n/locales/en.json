@@ -48,7 +48,7 @@
     "panel": {
       "title": "Turn documents into text you can use",
       "read": "Text and tables from PDFs, scans and photos",
-      "review": "Check and correct every page",
+      "review": "Quick fixes if anything looks off",
       "export": "Export to Word, PDF, Excel and more",
       "privacy": "Deleted automatically after 24 hours"
     }
@@ -314,7 +314,6 @@
     "loadFailed": "The document could not be opened",
     "loadFailedBody": "Something went wrong while loading. Please try again.",
     "sync": {
-      "saved": "Saved.",
       "saving": "Saving…",
       "failed": "Not saved yet: check your connection; the next change will try again."
     },
@@ -650,7 +649,13 @@
       "body": "On the internet this platform must be used over a secure connection (https, the padlock in the address bar). Do not upload real personal documents to a copy without it."
     },
     "contact": "Questions or requests: please contact your administrator.",
-    "back": "Back to upload"
+    "back": "Back to upload",
+    "aiConsent": {
+      "title": "AI tools: asking before sending",
+      "asking": "The AI tools ask before they send a document’s text. In that dialog you can choose not to be asked again in this browser.",
+      "remembered": "You chose not to be asked again in this browser: the AI tools send the recognised text of the document you run them on straight away. The original file is never sent.",
+      "askAgain": "Ask me every time again"
+    }
   },
   "batch": {
     "listLabel": "Documents in this batch",
@@ -1054,7 +1059,8 @@
       "mayBeWrong": "AI results can be wrong. Check them against the document.",
       "agree": "I agree to send this text for this run",
       "confirm": "Send and run",
-      "sendCompare": "the recognised text of both documents and the list of differences between them."
+      "sendCompare": "the recognised text of both documents and the list of differences between them.",
+      "remember": "Don’t ask me again in this browser (you can turn this off on the Privacy page)"
     },
     "unavailable": {
       "title": "AI tools are not available",

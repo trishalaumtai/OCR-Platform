@@ -832,11 +832,43 @@ def test_deleted_while_running_is_abandoned(fake_llm):
 
 
 def test_llm_errors_from_a_scripted_client_fail_the_task():
-    llm = ScriptedLlm(LlmError(504, "assistant_timeout", "slow"))
+    llm = ScriptedLlm(LlmError(502, "assistant_unreachable", "down"))
     with scripted_app(llm) as client:
         job_id = add_job(client, SIMPLE)
         task = run_tool(client, job_id, "summary")
-    assert task["error_code"] == "assistant_timeout" and len(llm.calls) == 1
+    assert task["error_code"] == "assistant_unreachable" and len(llm.calls) == 1
+
+
+def test_a_timeout_is_retried_once_and_then_succeeds():
+    llm = ScriptedLlm(
+        LlmError(504, "assistant_timeout", "slow"),
+        '{"overview": "A short summary of the notice.", "key_points": []}',
+    )
+    with scripted_app(llm) as client:
+        job_id = add_job(client, SIMPLE)
+        task = run_tool(client, job_id, "summary")
+    assert task["status"] == "done" and len(llm.calls) == 2
+
+
+def test_a_second_timeout_fails_the_task():
+    llm = ScriptedLlm(LlmError(504, "assistant_timeout", "slow"), LlmError(504, "assistant_timeout", "slow"))
+    with scripted_app(llm) as client:
+        job_id = add_job(client, SIMPLE)
+        task = run_tool(client, job_id, "summary")
+    assert task["status"] == "failed" and task["error_code"] == "assistant_timeout"
+    assert len(llm.calls) == 2
+
+
+def test_a_timeout_retry_does_not_use_up_the_invalid_reply_retry():
+    llm = ScriptedLlm(
+        LlmError(504, "assistant_timeout", "slow"),
+        "not json",
+        '{"overview": "A short summary of the notice.", "key_points": []}',
+    )
+    with scripted_app(llm) as client:
+        job_id = add_job(client, SIMPLE)
+        task = run_tool(client, job_id, "summary")
+    assert task["status"] == "done" and len(llm.calls) == 3
 
 
 def test_injection_document_from_the_ocr_service_is_not_obeyed(fake_llm):

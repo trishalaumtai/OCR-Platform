@@ -16,6 +16,7 @@ import { Link } from 'react-router'
 import { SECONDARY_BUTTON } from '../components/common/buttonStyles'
 import { PageHeader } from '../components/common/PageHeader'
 import { Panel } from '../components/common/Panel'
+import { setAiConsentRemembered, useAiConsentRemembered } from '../hooks/useAiConsentMemory'
 import { useOcrCapabilities } from '../hooks/useOcrCapabilities'
 import { getAssistantStatus } from '../services/api'
 import type { AssistantStatus } from '../types/assistant'
@@ -41,6 +42,7 @@ export function PrivacyPage() {
   const { t } = useTranslation()
   const { capabilities } = useOcrCapabilities()
   const [assistant, setAssistant] = useState<AssistantStatus | null>(null)
+  const aiConsentRemembered = useAiConsentRemembered()
 
   useEffect(() => {
     const controller = new AbortController()
@@ -106,6 +108,42 @@ export function PrivacyPage() {
             })}
         </div>
       </Panel>
+      {/* "Don't ask me again" for the AI tools: shown, and undone, here. */}
+      {assistant?.enabled !== false && (
+        <Panel className="overflow-hidden">
+          <section
+            className="flex flex-wrap items-start gap-3.5 px-5 py-4"
+            aria-labelledby="privacy-aiConsent"
+            data-testid="privacy-ai-consent"
+          >
+            <span
+              className="bg-amber-light text-brown-deep ring-amber/50 mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-[14px] ring-1"
+              aria-hidden
+            >
+              <Bot className="size-5" />
+            </span>
+            <div className="min-w-0 flex-1 basis-64">
+              <h2 id="privacy-aiConsent" className="text-ink text-lg font-bold">
+                {t('privacy.aiConsent.title')}
+              </h2>
+              <p className="text-body mt-1.5 text-sm leading-relaxed">
+                {aiConsentRemembered
+                  ? t('privacy.aiConsent.remembered')
+                  : t('privacy.aiConsent.asking')}
+              </p>
+            </div>
+            {aiConsentRemembered && (
+              <button
+                type="button"
+                className={SECONDARY_BUTTON}
+                onClick={() => setAiConsentRemembered(false)}
+              >
+                {t('privacy.aiConsent.askAgain')}
+              </button>
+            )}
+          </section>
+        </Panel>
+      )}
       <p className="text-body text-sm">{t('privacy.contact')}</p>
       <Link to="/upload" className={SECONDARY_BUTTON}>
         <ArrowLeft className="size-4" aria-hidden /> {t('privacy.back')}

@@ -159,7 +159,7 @@ await (await page.$('button[aria-label^="Correct this"]'))?.click()
 await page.waitForSelector('textarea', { timeout: 3000 })
 await setValue('textarea', 'PERSISTED CORRECTION')
 await clickByText('button', 'Save correction')
-check('correct: saved to the server', await waitText('Saved.', 4000))
+check('correct: saved to the server', await s.waitCorrectionsSaved(4000))
 
 await page.reload({ waitUntil: 'networkidle0' })
 check('reload: still on the same document', page.url() === reviewUrl)

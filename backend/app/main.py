@@ -34,6 +34,7 @@ from fastapi.responses import JSONResponse
 from . import __version__
 from .config import Settings
 from .errors import PlatformError, register_error_handlers
+from .logging_setup import configure_logging
 from .routes import ai_tools, assistant, auth, exports, fields, health, ocr
 from .services.identity import check_origin
 from .services.limits import UploadGate
@@ -64,6 +65,7 @@ def create_app(
 ) -> FastAPI:
     """Build the app. Tests pass their own ``settings``/``ocr_client``; production uses the environment."""
     settings = settings or Settings()
+    configure_logging()
 
     file_store = FileStore(settings.data_dir)
     file_store.prepare()
