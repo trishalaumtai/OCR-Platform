@@ -76,14 +76,27 @@ def language_name(language: str) -> str:
 # ── tasks ───────────────────────────────────────────────────────────────────
 
 
-def summary_task(*, length: str, language: str, step: str, part: int = 1, parts: int = 1) -> str:
+def _original_wording(language: str, source: str) -> str:
+    """Writing about a document in another language: keep its own words beside the translation,
+    so a mistranslated term can be spotted (finding 3.4). Nothing when the languages match."""
+    if source not in LANGUAGE_NAMES or source == language:
+        return ""
+    return (
+        f" The document is in {language_name(source)}. When you translate one of its terms, names of things or "
+        f"short phrases into {language_name(language)}, put the document's own wording in brackets after it the "
+        "first time, for example: receipt (resit). Translate carefully and never guess a meaning."
+    )
+
+
+def summary_task(*, length: str, language: str, step: str, part: int = 1, parts: int = 1, source: str = "") -> str:
     lang = language_name(language)
+    keep = _original_wording(language, source)
     if step == "part":
         return (
             f"This is part {part} of {parts} of a longer document. Write notes on this part only: overview = 2-3 "
             "sentences about this part; key_points = up to 8 main points, each with the page numbers it comes from; "
             "important_dates = dates stated in this part and what they are for; action_items = only actions the "
-            f"document explicitly asks the reader to take, otherwise an empty list. Write in {lang}."
+            f"document explicitly asks the reader to take, otherwise an empty list. Write in {lang}.{keep}"
         )
     size = (
         "overview = 2-3 sentences; key_points = at most 5" if length == "short"
@@ -94,7 +107,7 @@ def summary_task(*, length: str, language: str, step: str, part: int = 1, parts:
         f"Summarise {source}. {size} main points, each with the page numbers it comes from; important_dates = "
         "dates stated in the document and what they are for, with pages; action_items = only actions the document "
         "explicitly asks the reader to take (deadlines, things to submit or pay), otherwise an empty list. Do not "
-        f"add anything that is not in the text. Write in {lang}."
+        f"add anything that is not in the text. Write in {lang}.{keep}"
     )
 
 

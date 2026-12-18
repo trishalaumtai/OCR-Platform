@@ -39,6 +39,13 @@ export function SummaryView({ result, onLocate }: { result: SummaryResult; onLoc
   ]
   return (
     <div className="space-y-3">
+      {result.language && (
+        <p className="text-body text-xs" data-testid="summary-language">
+          {t('aiTools.summary.writtenIn', {
+            language: t(`aiTools.languages.${result.language}`),
+          })}
+        </p>
+      )}
       <p className={AI_TEXT}>{result.overview}</p>
       {lists[0][1].length > 0 && (
         <PointList title={lists[0][0]} items={lists[0][1]} onLocate={onLocate} />

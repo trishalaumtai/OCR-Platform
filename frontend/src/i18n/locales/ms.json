@@ -1097,7 +1097,10 @@
       "detailed": "Terperinci",
       "keyPoints": "Perkara utama",
       "dates": "Tarikh penting",
-      "actionItems": "Tindakan susulan"
+      "actionItems": "Tindakan susulan",
+      "writeInLabel": "Tulis dalam",
+      "writeInDocument": "Bahasa dokumen",
+      "writtenIn": "Ditulis dalam {{language}}"
     },
     "translation": {
       "targetLabel": "Terjemah ke dalam",

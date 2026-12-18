@@ -141,19 +141,32 @@ def source_language(params: dict, pages: list[PageText]) -> str:
 # ── summary ─────────────────────────────────────────────────────────────────
 
 
+def summary_languages(ctx: RunContext) -> tuple[str, str]:
+    """(language to write in, the document's own language or "other"). By default a summary is in
+    the document's language (finding 3.4: a Malay page summarised in English lost the meaning of
+    its terms); the user can ask for English or Malay instead. A document the detector cannot place
+    is summarised in the reply language."""
+    source = detect_language("\n".join(p.text for p in ctx.pages))
+    wanted = ctx.params.get("write_in") or "document"
+    if wanted in ("en", "ms"):
+        return wanted, source
+    return (source if source in ("en", "ms") else ctx.language), source
+
+
 async def run_summary(ctx: RunContext) -> tuple[dict, list[int]]:
     limit = chunk_limit("summary", ctx.settings)
     length = ctx.params.get("length", "short")
     max_points = 5 if length == "short" else 12
     valid = {p.index for p in ctx.pages}
     chunks = chunk_pages(ctx.pages, limit)
+    lang, source = summary_languages(ctx)
 
     def final_parser(text: str) -> dict:
         return results.summary_part(parse_reply(text, results.SummaryReply), valid, max_points=max_points)
 
     if len(chunks) == 1:
         await ctx.plan(1)
-        task = prompts.summary_task(length=length, language=ctx.language, step="final")
+        task = prompts.summary_task(length=length, language=lang, source=source, step="final")
         summary = await ctx.ask(
             prompts.build_messages("summary", render_segments(chunks[0].segments), task), prompts.SUMMARY_SCHEMA,
             final_parser,
@@ -163,7 +176,7 @@ async def run_summary(ctx: RunContext) -> tuple[dict, list[int]]:
         await ctx.plan(len(chunks) + 1)
         notes: list[tuple[list[int], dict]] = []
         for number, chunk in enumerate(chunks, 1):
-            task = prompts.summary_task(length=length, language=ctx.language, step="part", part=number, parts=len(chunks))
+            task = prompts.summary_task(length=length, language=lang, source=source, step="part", part=number, parts=len(chunks))
 
             def part_parser(text: str) -> dict:
                 return results.summary_part(parse_reply(text, results.SummaryReply), valid, max_points=8)
@@ -175,11 +188,13 @@ async def run_summary(ctx: RunContext) -> tuple[dict, list[int]]:
             notes.append((chunk.pages, note))
         summary = await _combine(ctx, notes, limit, length, final_parser)
     summary["pages_covered"] = sorted(valid)
+    summary["language"] = lang  # what it was written in (the panel says so)
     return summary, sorted(valid)
 
 
 async def _combine(ctx: RunContext, notes: list[tuple[list[int], dict]], limit: int, length: str, final_parser) -> dict:  # noqa: ANN001
     description = "notes written earlier from the OCR text of the user's document, by part"
+    lang, source = summary_languages(ctx)
     while True:
         groups: list[list[tuple[list[int], dict]]] = [[]]
         for note in notes:
@@ -187,7 +202,7 @@ async def _combine(ctx: RunContext, notes: list[tuple[list[int], dict]], limit: 
                 groups.append([])
             groups[-1].append(note)
         if len(groups) == 1:
-            task = prompts.summary_task(length=length, language=ctx.language, step="combine")
+            task = prompts.summary_task(length=length, language=lang, source=source, step="combine")
             return await ctx.ask(
                 prompts.build_messages("summary", results.notes_text(groups[0]), task, description=description),
                 prompts.SUMMARY_SCHEMA, final_parser,
@@ -195,7 +210,7 @@ async def _combine(ctx: RunContext, notes: list[tuple[list[int], dict]], limit: 
         await ctx.plan(len(groups))
         merged = []
         for number, group in enumerate(groups, 1):
-            task = prompts.summary_task(length=length, language=ctx.language, step="part", part=number, parts=len(groups))
+            task = prompts.summary_task(length=length, language=lang, source=source, step="part", part=number, parts=len(groups))
             valid = {p.index for p in ctx.pages}
 
             def part_parser(text: str) -> dict:

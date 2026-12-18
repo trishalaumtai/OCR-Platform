@@ -56,6 +56,7 @@ export function AiToolsPanel({
   const groupId = useId()
   const [tool, setTool] = useState<PanelTool>('summary')
   const [length, setLength] = useState<'short' | 'detailed'>('short')
+  const [writeIn, setWriteIn] = useState<'document' | 'en' | 'ms'>('document')
   const [target, setTarget] = useState<'en' | 'ms'>(() =>
     currentLanguage() === 'ms' ? 'en' : 'ms',
   )
@@ -70,7 +71,7 @@ export function AiToolsPanel({
   const draft = ((): AiRunDraft | null => {
     switch (tool) {
       case 'summary':
-        return { tool, params: { length } }
+        return { tool, params: { length, write_in: writeIn } }
       case 'translation':
         return { tool, params: { target, source: 'auto' } }
       case 'question': {
@@ -171,6 +172,8 @@ export function AiToolsPanel({
             tool={tool}
             groupId={groupId}
             length={length}
+            writeIn={writeIn}
+            setWriteIn={setWriteIn}
             setLength={setLength}
             target={target}
             setTarget={setTarget}
@@ -319,6 +322,8 @@ function ToolOptions(props: {
   groupId: string
   length: 'short' | 'detailed'
   setLength: (v: 'short' | 'detailed') => void
+  writeIn: 'document' | 'en' | 'ms'
+  setWriteIn: (v: 'document' | 'en' | 'ms') => void
   target: 'en' | 'ms'
   setTarget: (v: 'en' | 'ms') => void
   question: string
@@ -334,16 +339,29 @@ function ToolOptions(props: {
   switch (props.tool) {
     case 'summary':
       return (
-        <RadioRow
-          legend={t('aiTools.summary.lengthLabel')}
-          name={`${id}-length`}
-          value={props.length}
-          options={[
-            ['short', t('aiTools.summary.short')],
-            ['detailed', t('aiTools.summary.detailed')],
-          ]}
-          onChange={props.setLength}
-        />
+        <div className="space-y-2">
+          <RadioRow
+            legend={t('aiTools.summary.lengthLabel')}
+            name={`${id}-length`}
+            value={props.length}
+            options={[
+              ['short', t('aiTools.summary.short')],
+              ['detailed', t('aiTools.summary.detailed')],
+            ]}
+            onChange={props.setLength}
+          />
+          <RadioRow
+            legend={t('aiTools.summary.writeInLabel')}
+            name={`${id}-write-in`}
+            value={props.writeIn}
+            options={[
+              ['document', t('aiTools.summary.writeInDocument')],
+              ['en', t('aiTools.languages.en')],
+              ['ms', t('aiTools.languages.ms')],
+            ]}
+            onChange={props.setWriteIn}
+          />
+        </div>
       )
     case 'translation':
       return (

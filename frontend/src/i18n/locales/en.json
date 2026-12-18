@@ -996,7 +996,10 @@
       "detailed": "Detailed",
       "keyPoints": "Key points",
       "dates": "Important dates",
-      "actionItems": "Action items"
+      "actionItems": "Action items",
+      "writeInLabel": "Write in",
+      "writeInDocument": "The document's language",
+      "writtenIn": "Written in {{language}}"
     },
     "translation": {
       "targetLabel": "Translate into",

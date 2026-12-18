@@ -10,6 +10,8 @@ export type AiTaskStatus = 'queued' | 'running' | 'done' | 'failed'
 
 export interface SummaryParams {
   length: 'short' | 'detailed'
+  /** The document's own language (the default), or always English / Malay (finding 3.4). */
+  write_in?: 'document' | Language
 }
 export interface TranslationParams {
   target: Language
@@ -59,6 +61,8 @@ export interface SummaryResult {
   important_dates: { date: string; description: string; pages: number[] }[]
   action_items: PagedText[]
   pages_covered: number[]
+  /** The language it was written in (absent on summaries made before this was recorded). */
+  language?: Language
 }
 
 export interface TranslationResult {

@@ -31,6 +31,9 @@ class AiTaskRequest(_Strict):
 
 class SummaryParams(_Strict):
     length: Literal["short", "detailed"] = "short"
+    # "document": in the document's own language (English or Malay, detected), else the reply
+    # language; or always English / Bahasa Melayu (finding 3.4).
+    write_in: Literal["document", "en", "ms"] = "document"
 
 
 class TranslationParams(_Strict):

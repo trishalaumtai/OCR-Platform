@@ -285,12 +285,45 @@ def test_summary_result_and_request(fake_llm):
     assert payload["messages"][0]["content"].startswith("TOOL: summary")
 
 
-def test_summary_in_malay(fake_llm):
+def test_summary_in_malay_when_asked(fake_llm):
     with ai_app() as client:
         job_id = add_job(client, SIMPLE)
-        task = run_tool(client, job_id, "summary", language="ms")
+        task = run_tool(client, job_id, "summary", {"write_in": "ms"}, language="ms")
     assert task["result"]["overview"].startswith("Ringkasan palsu")
-    assert user_text_of(fake_llm.chats[0]).endswith("Write in Bahasa Melayu.")
+    assert task["result"]["language"] == "ms"
+    prompt = user_text_of(fake_llm.chats[0])
+    assert "Write in Bahasa Melayu." in prompt
+    # An English document summarised in Malay: its own wording is kept beside translated terms.
+    assert "The document is in English" in prompt and "in brackets" in prompt
+
+
+def test_summary_is_in_the_documents_language_by_default(fake_llm):
+    # Finding 3.4: a Malay page summarised from an English interface came back in English.
+    with ai_app() as client:
+        job_id = add_job(client, MALAY)
+        task = run_tool(client, job_id, "summary", language="en")
+        english_doc = add_job(client, SIMPLE)
+        english = run_tool(client, english_doc, "summary", language="ms")
+    assert task["result"]["language"] == "ms"
+    prompt = user_text_of(fake_llm.chats[0])
+    assert prompt.endswith("Write in Bahasa Melayu.")  # same language: no translation note
+    assert english["result"]["language"] == "en"
+    assert user_text_of(fake_llm.chats[1]).endswith("Write in English.")
+
+
+def test_summary_of_a_document_in_another_language_uses_the_reply_language(fake_llm):
+    with ai_app() as client:
+        job_id = add_job(client, [[("Text", "12345 67890 ABC-1 XYZ-2 99.50")]])
+        task = run_tool(client, job_id, "summary", language="ms")
+    assert task["result"]["language"] == "ms"
+    assert "The document is in" not in user_text_of(fake_llm.chats[0])
+
+
+def test_summary_rejects_an_unknown_write_in(fake_llm):
+    with ai_app() as client:
+        job_id = add_job(client, SIMPLE)
+        response = start(client, job_id, "summary", {"write_in": "fr"})
+    assert response.status_code == 422
 
 
 def test_invalid_json_is_retried_once(fake_llm):
