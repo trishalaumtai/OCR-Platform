@@ -20,10 +20,12 @@ from .common import (
     collect_tables,
     document_name,
     has_content,
+    is_tiny_picture,
     normalise_language,
     reviewed_result,
     safe_base,
     split_table_edges,
+    tidy_for_export,
 )
 
 FORMATS = ("docx", "pdf", "xlsx", "txt", "md", "csv", "json", "html", "tex", "images")
@@ -97,7 +99,8 @@ def needed_crops(job: dict, fmt: str) -> list[str]:
     for page in reviewed_result(job).get("pages") or []:
         for element in page.get("elements") or []:
             url = element.get("image_url")
-            if element.get("type") == "Picture" and isinstance(url, str) and url and url not in urls:
+            if (element.get("type") == "Picture" and isinstance(url, str) and url and url not in urls
+                    and not is_tiny_picture(element)):
                 urls.append(url)
     return urls
 
@@ -113,8 +116,8 @@ def availability(job: dict, *, original_available: bool) -> dict[str, str | None
     tables = collect_tables(result)
     fields = fields_of(job)
     content = has_content(result) or fields is not None
-    pictures = any(
-        e.get("type") == "Picture" and e.get("image_url")
+    pictures = any(  # icons are left out of the exports (tidy_for_export)
+        e.get("type") == "Picture" and e.get("image_url") and not is_tiny_picture(e)
         for p in result.get("pages") or []
         for e in p.get("elements") or []
     )
@@ -170,9 +173,9 @@ def write_export(source: ExportSource, fmt: str, out: BinaryIO, *, table: int | 
     _check_format(fmt)
     job = source.job
     reviewed = reviewed_result(job)
-    # Titles and paragraphs the OCR read as table rows move out of the table (not for the PDF,
-    # whose text layer sits over the original page).
-    result = split_table_edges(reviewed)
+    # Titles and paragraphs the OCR read as table rows move out of the table, and the text is
+    # tidied (common.tidy_for_export). Not for the PDF, whose text layer sits over the original.
+    result = tidy_for_export(split_table_edges(reviewed))
     name = document_name(job)
     base = safe_base(name)
     crops = source.crops or {}

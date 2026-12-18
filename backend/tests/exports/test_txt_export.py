@@ -64,15 +64,15 @@ def test_large_document_keeps_every_table_and_is_fast():
     print(f"\n[measure] txt, T22 (50 pages): {elapsed * 1000:.1f} ms, {len(data) / 1024:.1f} KiB")
     text = data.decode("utf-8")
     assert sum(1 for line in text.split("\n") if line.startswith("Visitors\t")) == 10
-    assert text.count("--- Page ") == 49
+    assert text.count("--- Page ") == 50  # every page, the first included (finding 2.5)
     assert elapsed < 2
 
 
-def test_page_separators_between_pages_only():
+def test_page_markers_on_every_page():
     text = txt(FIXTURES["T02"])
-    assert "Page 1 of 4" not in text
+    assert text.startswith("--- Page 1 of 4 ---\n\n")  # page 1 too (finding 2.5)
     assert [m for m in re.findall(r"^--- (.*) ---$", text, re.MULTILINE)] == [
-        "Page 2 of 4", "Page 3 of 4", "Page 4 of 4"]
+        "Page 1 of 4", "Page 2 of 4", "Page 3 of 4", "Page 4 of 4"]
     assert "\n\n--- Page 2 of 4 ---\n\n2. Section Method\n" in text
     assert "--- Halaman 2 daripada 4 ---" in txt(FIXTURES["T02"], language="ms")
     assert "---" not in txt(FIXTURES["T01"])  # one page: no separator
@@ -80,10 +80,11 @@ def test_page_separators_between_pages_only():
     assert "\n\nAnnual Survey Report 2025 · page 1\n\n--- Page 2 of 4 ---" in text
 
 
-def test_empty_pages_get_no_separator():
+def test_empty_pages_get_no_marker():
     job = job_of([page(0, [el("Text", "First page.")]), page(1, []), page(2, [el("Text", "Third page.")])],
                  name="gaps.pdf")
-    assert txt(Fixture("G", "gaps", job)) == "First page.\n\n--- Page 3 of 3 ---\n\nThird page.\n"
+    assert txt(Fixture("G", "gaps", job)) == (
+        "--- Page 1 of 3 ---\n\nFirst page.\n\n--- Page 3 of 3 ---\n\nThird page.\n")
     job = job_of([page(0, []), page(1, [el("Text", "Only the second page.")])], name="late.pdf")
     assert txt(Fixture("L", "late", job)).startswith("--- Page 2 of 2 ---\n\nOnly the second page.")
 

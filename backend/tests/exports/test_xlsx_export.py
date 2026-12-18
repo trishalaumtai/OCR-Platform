@@ -54,14 +54,14 @@ def no_formulas(wb, data: bytes) -> None:
 
 def test_t06_one_sheet_per_table_named_from_captions_with_contents():
     wb, _ = book("T06")
-    assert wb.sheetnames == ["Contents", "Staff directory", "Asset register", "Budget versus actual"]
+    assert wb.sheetnames == ["Contents", "T1 p1 Staff directory", "T2 p1 Asset register", "T3 p1 Budget versus actual"]
     contents = wb["Contents"]
     rows = [[c.value for c in r] for r in contents.iter_rows()]
     index = [r for r in rows if r[0] in wb.sheetnames[1:]]
-    assert [r[:5] for r in index] == [["Staff directory", 1, 1, 3, 3], ["Asset register", 2, 1, 3, 3],
-                                     ["Budget versus actual", 3, 1, 3, 3]]
-    link = next(c for c in contents["A"] if c.value == "Asset register")
-    assert link.hyperlink.location == "'Asset register'!A1"
+    assert [r[:5] for r in index] == [["T1 p1 Staff directory", 1, 1, 3, 3], ["T2 p1 Asset register", 2, 1, 3, 3],
+                                     ["T3 p1 Budget versus actual", 3, 1, 3, 3]]
+    link = next(c for c in contents["A"] if c.value == "T2 p1 Asset register")
+    assert link.hyperlink.location == "'T2 p1 Asset register'!A1"
     # Same column count, same page: never combined.
     for name, expected in zip(wb.sheetnames[1:], fixture("T06").tables):
         ws = wb[name]
@@ -81,20 +81,20 @@ def test_sheets_named_after_the_heading_or_the_short_paragraph_introducing_the_t
     wb, _ = book("T06", job=job)
     # Bold/italic markers dropped; ":" is not allowed in a sheet name. A long paragraph, a label line
     # (an invoice's "Bill To: ...", a name) and a one-word "Notes:" never name a table.
-    assert wb.sheetnames == ["Contents", "5. Related party transactions", "The movement in advances is as",
-                             "Table 3", "Table 4", "Table 5", "Table 6"]
-    assert wb["Table 3"]["A1"].value == "Table 3"
+    assert wb.sheetnames == ["Contents", "T1 p1 5. Related party", "T2 p1 The movement in advances",
+                             "T3 p1", "T4 p1", "T5 p1", "T6 p1"]
+    assert wb["T3 p1"]["A1"].value == "Table 3"
 
 
 def test_single_table_has_no_contents_sheet():
     wb, _ = book("T03")
-    assert wb.sheetnames == ["Statement of profit or loss"]
-    assert wb["Statement of profit or loss"]["A1"].value == "Table 1: Statement of profit or loss"
+    assert wb.sheetnames == ["T1 p1 Statement of profit or"]  # cut at a word within 31 characters
+    assert wb["T1 p1 Statement of profit or"]["A1"].value == "Table 1: Statement of profit or loss"
 
 
 def test_t04_page_parts_combine_into_one_sheet():
     wb, _ = book("T04")
-    assert wb.sheetnames == ["Purchases Register 2025"]
+    assert wb.sheetnames == ["T1–3 p1–3 Purchases Register"]  # three parts on pages 1 to 3
     ws = wb.active
     rows = grid(ws)
     assert len(rows) == 301  # 1 header + 300 data rows
@@ -141,18 +141,26 @@ def test_sheet_names_are_cleaned_unique_and_short():
     names = sheet_names(tables, reserved=("Contents",), titles=[long, long, "contents", "History"])
     assert all(len(n) <= 31 and not set(n) & set("[]:*?/\\") for n in names)
     assert len({n.lower() for n in names}) == 4 and "contents" not in [n.lower() for n in names]
-    assert names[0] == "Quarterly revenue costs draft"
-    assert names[1] == "Quarterly revenue costs dra (2)"
-    assert names[3] != "History"
+    # The table number keeps names apart however alike the titles are.
+    assert names[0] == "T1 p1 Quarterly revenue costs"
+    assert names[1] == "T2 p1 Quarterly revenue costs"
+    assert names[2] == "T3 p1 contents" and names[3] == "T4 p1 History"
+
+
+def test_sheet_names_put_all_caps_titles_in_sentence_case():
+    parsed = ParsedTable(rows=[["a"]])
+    tables = [FoundTable(4, 5, None, parsed, "x"), FoundTable(5, 6, None, parsed, "x")]
+    names = sheet_names(tables, titles=["CONDENSED STATEMENTS OF CASH FLOWS", "Changes in Equity"])
+    assert names == ["T4 p5 Condensed statements of", "T5 p6 Changes in Equity"]
 
 
 def test_key_information_sheets_still_present():
     wb, data = book("T13")
-    assert wb.sheetnames == ["Contents", "Key information", "Line items", "Table 1"]
+    assert wb.sheetnames == ["Contents", "Key information", "Line items", "T1 p1"]
     contents = [[c.value for c in r] for r in wb["Contents"].iter_rows()]
     assert ["Document type", "Invoice"] in [r[:2] for r in contents]
     assert wb["Key information"]["A1"].value == "Field" and wb["Key information"].freeze_panes == "A2"
-    assert grid(wb["Table 1"])[1][0] == "A4 Paper (ream)"
+    assert grid(wb["T1 p1"])[1][0] == "A4 Paper (ream)"
     no_formulas(wb, data)
 
 
@@ -258,7 +266,7 @@ def test_total_rows_are_bold_with_a_rule():
     assert total[0].value == "Total" and all(c.font.b for c in total)
     assert all(c.border.top.style == "thin" and c.border.top.color.rgb[-6:] == NAVY for c in total)
     assert not ws["A4"].font.b
-    ws = book("T14")[0]["Table 1"]
+    ws = book("T14")[0]["T1 p1"]
     last = ws.max_row
     assert ws.cell(last, 1).value == "TOTAL" and ws.cell(last, 1).font.b and ws.cell(last, 3).font.b
     assert ws.cell(last, 3).value == 17.9 and ws.cell(last, 3).number_format == "0.00"
@@ -286,7 +294,7 @@ def test_presets_change_presentation_only(style):
 
 
 def test_autofilter_freeze_and_widths_on_flat_tables():
-    ws = book("T06")[0]["Staff directory"]
+    ws = book("T06")[0]["T1 p1 Staff directory"]
     assert ws.auto_filter.ref == "A2:C4" and ws.freeze_panes == "A3"
     widths = [ws.column_dimensions[c].width for c in "ABC"]
     assert all(6 <= w <= 50 for w in widths) and widths[0] > widths[2]
@@ -317,7 +325,7 @@ def test_malay_labels():
     f = copy.deepcopy(fixture("T19"))
     data, _ = export(f, "xlsx", language="ms")
     ws = load_workbook(io.BytesIO(data)).active
-    assert ws.title == "Jadual 1" and ws["A1"].value == "Jadual 1"
+    assert ws.title == "T1 p1" and ws["A1"].value == "Jadual 1"
 
 
 # ── Size and speed ──────────────────────────────────────────────────────────

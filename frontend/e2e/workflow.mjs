@@ -243,6 +243,22 @@ check(
   ),
 )
 check('sums: note under the table', (await text()).includes('This total does not add up.'))
+// Finding 3.6: copying a page header gives its text, not "PAGE HEADERLAPORAN ...".
+const copied = await page.evaluate(() => {
+  const block = [...document.querySelectorAll('p')].find((p) =>
+    p.textContent?.includes('LAPORAN SUKU TAHUN 8'),
+  )
+  if (!block) return null
+  getSelection()?.selectAllChildren(block)
+  const text = getSelection()?.toString() ?? ''
+  getSelection()?.removeAllRanges()
+  return text
+})
+check(
+  'copy: page header label left out of copied text',
+  copied?.trim() === 'LAPORAN SUKU TAHUN 8',
+  copied,
+)
 await (await page.$('button[aria-label="Correct this table"]'))?.click()
 await page
   .waitForSelector('input[aria-label="Row 5, column 5"]', { timeout: 3000 })

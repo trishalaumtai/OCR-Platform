@@ -277,8 +277,8 @@ def test_pictures_go_in_a_zip_with_relative_links():
     f = FIXTURES["T23"]
     text, files, info = md_of(f)
     assert info.filename == "site-visit-photos-ocr-md.zip"
-    assert sorted(files) == [f"images/page-001-figure-{n:02d}.png" for n in range(1, 5)] + [
-        f"images/page-002-figure-{n:02d}.png" for n in range(1, 5)]
+    assert sorted(files) == [f"images/page_001_figure_{n:03d}.png" for n in range(1, 5)] + [
+        f"images/page_002_figure_{n:03d}.png" for n in range(1, 5)]
     assert set(files.values()) == set(f.crops.values())  # the crops as they are
     links = re.findall(r"!\[([^\]]*)\]\(([^)]*)\)", text)
     assert [path for _alt, path in links] == sorted(files)
@@ -290,9 +290,9 @@ def test_pictures_go_in_a_zip_with_relative_links():
 
 def test_picture_alt_falls_back_to_the_description():
     text, files, _ = md_of(FIXTURES["T11"])  # no caption next to the flowchart
-    assert "![A flowchart: submit, supervisor review, HR approval, done.](images/page-001-figure-01.png)" in text
+    assert "![A flowchart: submit, supervisor review, HR approval, done.](images/page_001_figure_001.png)" in text
     assert "> **Image description (generated):** A flowchart" in text
-    assert list(files) == ["images/page-001-figure-01.png"]
+    assert list(files) == ["images/page_001_figure_001.png"]
 
 
 def test_without_crops_a_plain_markdown_file():
@@ -309,7 +309,7 @@ def test_missing_crop_keeps_the_description_only():
                               description="Unavailable picture."),
                            *f.job["result"]["pages"][0]["elements"]])], name="m.pdf")
     text, files, _ = md_of(Fixture("M", "m", job, crops=f.crops))
-    assert list(files) == ["images/page-001-figure-02.png"]  # numbered by position on the page
+    assert list(files) == ["images/page_001_figure_002.png"]  # numbered by position on the page
     assert "> **Image description (generated):** Unavailable picture." in text
 
 

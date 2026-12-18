@@ -688,6 +688,112 @@ def split_table_edges(result: Mapping[str, Any]) -> dict:
     return out
 
 
+# ── Tidy text for the written exports ───────────────────────────────────────
+
+# Chinese, Japanese and Korean script: a document with any keeps its fullwidth punctuation.
+_CJK = re.compile(r"[぀-ヿ㐀-䶿一-鿿가-힯豈-﫿]")
+# Fullwidth / CJK punctuation as an ordinary character (U+FF01..FF5E map by NFKC).
+_FULLWIDTH = {"【": "[", "】": "]", "〔": "(", "〕": ")", "「": '"', "」": '"', "『": '"', "』": '"',
+              "〈": "<", "〉": ">", "《": '"', "》": '"', "、": ",", "。": ".", "　": " "}
+_FULLWIDTH_RE = re.compile("[%s！-～]" % "".join(_FULLWIDTH))
+# "ke- 18" / "kanak- kanak": a hyphen at a line join, with the space the OCR put in its place.
+# The hyphen is kept (Malay "ke-18" needs it); "pre- and post-war" keeps its open hyphen.
+_HYPHEN_SPACE = re.compile(r"(?<=[^\W\d_])- (?=[^\W_])(?!(?:and|or|to|dan|atau|hingga|sehingga)\b)")
+# A URL, up to its last "/" before a line join: "http://x.blogspot.com/2012/04/".
+_URL = re.compile(r"(?:https?://|www\.)\S+|\b[\w-]+(?:\.[\w-]+)*\.(?:com|net|org|edu|gov|my|io|co|info)\b\S*")
+# The next piece of a split URL: "telepuk.html" (it must hold a "." or "/" to count).
+_URL_PART = re.compile(r" ([\w.~%-]+(?:/[\w.~%/-]*)?)(?=[\s,;)]|$)")
+
+
+def _fullwidth(text: str) -> str:
+    """"【No.：12】，ok" -> "[No.: 12], ok": the ordinary character, and after a comma, colon,
+    semicolon, "!" or "?" a space before the next word (the fullwidth form carried its own)."""
+
+    def plain(match: re.Match) -> str:
+        char = _FULLWIDTH.get(match.group(0)) or unicodedata.normalize("NFKC", match.group(0))
+        following = text[match.end():match.end() + 1]
+        if char in ",:;!?" and following and not following.isspace() and not following.isdigit():
+            char += " "
+        return char
+
+    return _FULLWIDTH_RE.sub(plain, text)
+
+
+def _rejoin(text: str) -> str:
+    """"abad ke- 18" -> "abad ke-18"; "x.com/2012/04/ telepuk.html" -> "x.com/2012/04/telepuk.html"."""
+    text = _HYPHEN_SPACE.sub("-", text)
+    out: list[str] = []
+    pos = 0
+    for match in _URL.finditer(text):
+        if match.start() < pos:
+            continue
+        out.append(text[pos:match.end()])
+        pos = match.end()
+        while text[pos - 1] == "/":
+            part = _URL_PART.match(text, pos)
+            if not part or not re.search(r"[./]", part.group(1)):
+                break
+            out.append(part.group(1))
+            pos = part.end()
+    out.append(text[pos:])
+    return "".join(out)
+
+
+# A picture region this small is an icon or a bullet on a screenshot, not a figure (finding 3.5):
+# both sides under this share of the page, and an area under TINY_PICTURE_AREA. A logo stays.
+TINY_PICTURE_SIDE = 0.08
+TINY_PICTURE_AREA = 0.0025
+
+
+def is_tiny_picture(element: Mapping[str, Any]) -> bool:
+    if element.get("type") != "Picture":
+        return False
+    box = usable_bbox(element.get("bbox"))
+    if box is None:
+        return False
+    width, height = box[2] - box[0], box[3] - box[1]
+    return width < TINY_PICTURE_SIDE and height < TINY_PICTURE_SIDE and width * height < TINY_PICTURE_AREA
+
+
+def has_words(text: str) -> bool:
+    """Any letter or digit: "?" or "•" alone read inside an icon is not text worth showing."""
+    return any(ch.isalnum() for ch in text)
+
+
+def tidy_for_export(result: Mapping[str, Any]) -> dict:
+    """Small clean-ups for the written exports. A hyphen at a line join loses the space after it
+    and a URL split across lines is joined again (finding 2.3); in a document without Chinese,
+    Japanese or Korean script, fullwidth punctuation (【】，：) becomes ordinary punctuation (2.6);
+    tiny picture regions (icons) are left out, and text read inside a picture that is only
+    symbols is dropped (3.5). Formulas are left alone; tables only get the punctuation change.
+    Returns a new result."""
+    latin = not any(
+        _CJK.search(element_text(e)) for p in result.get("pages") or [] for e in p.get("elements") or []
+    )
+    out = dict(result)
+    pages = []
+    for page in result.get("pages") or []:
+        elements = []
+        for element in page.get("elements") or []:
+            kind = element.get("type")
+            text = element_text(element)
+            if is_tiny_picture(element):
+                continue
+            if kind == "Picture" and text and not has_words(text):
+                elements.append({**element, "text": ""})
+                continue
+            if kind == "Formula" or not text:
+                elements.append(element)
+                continue
+            tidy = _fullwidth(text) if latin else text
+            if kind != "Table":
+                tidy = _rejoin(tidy)
+            elements.append(element if tidy == text else {**element, "text": tidy})
+        pages.append({**page, "elements": elements})
+    out["pages"] = pages
+    return out
+
+
 @dataclass
 class FoundTable:
     number: int  # 1-based, document order

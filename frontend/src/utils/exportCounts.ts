@@ -5,6 +5,7 @@
  */
 import type { OcrResult } from '../types/ocr'
 import { parseLatexTable } from './latexTable'
+import { isTinyPicture } from './pictures'
 
 export interface ExportCounts {
   tables: number
@@ -20,7 +21,8 @@ export function exportCounts(result: OcrResult | null | undefined): ExportCounts
       if (element.type === 'Table') {
         counts.tables++
         if (parseLatexTable(element.text)) counts.gridTables++
-      } else if (element.type === 'Picture' && element.image_url) counts.pictures++
+      } else if (element.type === 'Picture' && element.image_url && !isTinyPicture(element))
+        counts.pictures++ // icons are left out of the exports
       else if (element.type === 'Formula' && element.text.trim()) counts.formulas++
     }
   }

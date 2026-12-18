@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { OcrElement } from '../../types/ocr'
 import { bboxToPercentStyle, usableBBox } from '../../utils/bbox'
+import { isTinyPicture } from '../../utils/pictures'
 import { ELEMENT_STYLES, elementLabelKey } from './elementStyles'
 
 interface BoundingBoxOverlayProps {
@@ -43,7 +44,7 @@ export function BoundingBoxOverlay({
     <>
       {elements.map((element, index) => {
         const box = usableBBox(element.bbox)
-        if (!box) return null
+        if (!box || isTinyPicture(element)) return null // icons are not listed (finding 3.5)
         const style = ELEMENT_STYLES[element.type] ?? ELEMENT_STYLES.Text
         const selected = index === selectedIndex
         const highlighted = selected || index === hoveredIndex

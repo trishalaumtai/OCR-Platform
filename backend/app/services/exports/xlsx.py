@@ -1,12 +1,14 @@
 """Excel (.xlsx) with openpyxl.
 
 Workbook
-- One worksheet per table, in document order, named after the table: its caption without the
-  "Table 1:" label ("Staff directory"), else the Title / Section-header directly before it, else a
-  short paragraph directly before it that introduces it (three or more words ending with ":",
-  "The movement in advances is as follows:"; never a label line such as "Bill To: ..."), else
-  "Table N" (the review page's number). Names are cleaned for Excel (at most 31 characters, none
-  of ``[]:*?/\\``, unique ignoring case).
+- One worksheet per table, in document order, named "T3 p4 Short title": the table's number (as
+  on the review page) and its page first, so sheets with similar headings are told apart, then as
+  much of its title as fits. The title is its caption without the "Table 1:" label ("Staff
+  directory"), else the Title / Section-header directly before it, else a short paragraph
+  directly before it that introduces it (three or more words ending with ":", "The movement in
+  advances is as follows:"; never a label line such as "Bill To: ..."); an ALL-CAPS title is put
+  in sentence case. Without a title: "T3 p4". A table split across pages: "T3–4 p4–5". Names are
+  cleaned for Excel (at most 31 characters, none of ``[]:*?/\\``, unique ignoring case).
 - A table the OCR service split across pages becomes one sheet only when the continuation is
   reliable: the parts are on consecutive pages, the earlier part is the last thing on its page and
   the next the first thing on the next page (page headers/footers/footnotes ignored), both have the
@@ -294,17 +296,37 @@ def _unique(base: str, used: set[str]) -> str:
     return name
 
 
+def _readable_title(title: str) -> str:
+    """An ALL-CAPS heading in sentence case, so more of it fits: "STATEMENTS OF CASH FLOWS" ->
+    "Statements of cash flows". Mixed case is kept as written."""
+    letters = [ch for ch in title if ch.isalpha()]
+    if len(letters) >= 4 and all(ch.isupper() for ch in letters):
+        lower = title.lower()
+        return lower[:1].upper() + lower[1:]
+    return title
+
+
+def sheet_prefix(numbers: list[int], pages: list[int]) -> str:
+    """"T3 p4" (table 3 on page 4); a table split across pages: "T3–4 p4–5"."""
+
+    def span(values: list[int]) -> str:
+        return str(values[0]) if values[0] == values[-1] else f"{values[0]}–{values[-1]}"
+
+    return f"T{span(numbers)} p{span(pages)}"
+
+
 def sheet_names(tables: list[FoundTable], t: Labels | None = None, reserved: tuple[str, ...] = (),
-                titles: list[str | None] | None = None) -> list[str]:
-    """Unique sheet names (Excel ignores case) of at most 31 characters: the given title when there
-    is one, else "Table N"."""
-    t = t or Labels()
+                titles: list[str | None] | None = None, prefixes: list[str] | None = None) -> list[str]:
+    """Unique sheet names (Excel ignores case) of at most 31 characters: "T3 p4 Short title" (the
+    table's number and page, then as much of its title as fits), or "T3 p4" without a title. The
+    number and page come first, so sheets with similar headings are still told apart."""
     used = {r.lower() for r in reserved}
     names = []
     for index, table in enumerate(tables):
         title = titles[index] if titles and index < len(titles) else None
-        base = _clean_sheet_name(title) if title else ""
-        names.append(_unique(base or _clean_sheet_name(t("table_n", n=table.number)) or "Table", used))
+        prefix = prefixes[index] if prefixes and index < len(prefixes) else sheet_prefix([table.number], [table.page])
+        base = _clean_sheet_name(f"{prefix} {_readable_title(title)}") if title else ""
+        names.append(_unique(base or _clean_sheet_name(prefix), used))
     return names
 
 
@@ -686,7 +708,8 @@ def write_xlsx(
     if fields is not None:
         field_sheets = _write_fields(wb, fields, t, st)
         reserved += field_sheets
-    names = sheet_names([s.first for s in sheets], t, reserved, [s.name for s in sheets])
+    prefixes = [sheet_prefix([p.number for p in s.parts], [p.page for p in s.parts]) for s in sheets]
+    names = sheet_names([s.first for s in sheets], t, reserved, [s.name for s in sheets], prefixes)
     for sheet, sheet_name in zip(sheets, names):
         ws = wb.create_sheet(sheet_name)
         if sheet.parsed:

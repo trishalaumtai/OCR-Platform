@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { translate } from '../../i18n/i18n'
 import { ElementBlock } from './ElementBlock'
 import { attentionReasons, pageQuality } from '../../utils/pageChecks'
+import { isTinyPicture } from '../../utils/pictures'
 import { QualityBadge } from './QualityBadge'
 
 interface PageResultProps {
@@ -113,6 +114,7 @@ export function PageResult({
       ) : (
         <div ref={listRef} className="divide-line-soft divide-y">
           {page.elements.map((element, index) => {
+            if (isTinyPicture(element)) return null // an icon, not a figure (finding 3.5)
             const key = elementKey(page.page_number, index)
             return (
               // Keyed by page too, so an open editor never carries over to another page's element.

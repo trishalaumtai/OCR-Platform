@@ -276,7 +276,7 @@ def test_plain_text():
     assert info.media_type.startswith("text/plain")
     text = data.decode("utf-8")
     assert not text.startswith("﻿")
-    assert text.startswith("Laporan Jualan Tahunan\n\nRingkasan Prestasi\n\nJualan meningkat di Kuala Terengganu.\n\n")
+    assert text.startswith("--- Page 1 of 2 ---\n\nLaporan Jualan Tahunan\n\nRingkasan Prestasi\n\nJualan meningkat di Kuala Terengganu.\n\n")
     assert "Kafé «Seri» naïve — façade <span>not bold</span> & more" in text
     assert "Utara\t1,234.50\t-3" in text
     assert "Kawasan\tJualan\t" in text
@@ -303,7 +303,7 @@ def test_markdown():
     # many Markdown viewers)
     assert "| Kawasan | Jualan 2023 | Jualan 2024 |\n| --- | --- | --- |\n| Utara |" in text
     assert "<table" not in text
-    assert "![Rajah 1: Jualan bulanan](images/page-001-figure-01.png)" in text
+    assert "![Rajah 1: Jualan bulanan](images/page_001_figure_001.png)" in text
     assert "| ID | Formula | Note |\n| --- | --- | --- |\n| 00123 | =SUM(A1) | @cmd |" in text
     assert "> **Image description (generated):** Carta bar jualan bulanan" in text
     assert "> **Text in the image:** Paksi X" in text
@@ -463,9 +463,9 @@ def test_xlsx():
     assert info.filename == "Laporan Jualan-ocr.xlsx"
     wb = load_workbook(io.BytesIO(data))
     # Sheets are named after the caption / the heading before the table; two tables: no Contents sheet.
-    assert wb.sheetnames == ["Jualan mengikut kawasan", "Lampiran"]
+    assert wb.sheetnames == ["T1 p1 Jualan mengikut kawasan", "T2 p2 Lampiran"]
 
-    merged = wb["Jualan mengikut kawasan"]
+    merged = wb["T1 p1 Jualan mengikut kawasan"]
     assert merged["A1"].value == "Jadual 1: Jualan mengikut kawasan"  # title row
     assert {str(r) for r in merged.merged_cells.ranges} == {"A2:A3", "B2:C2"}
     assert merged.freeze_panes == "A4"
@@ -476,7 +476,7 @@ def test_xlsx():
     assert merged["B5"].value == 0.45 and merged["B5"].number_format == "0%"
     assert merged["C5"].is_date and merged["C5"].value.date().isoformat() == "2024-03-15"
 
-    injection = wb["Lampiran"]
+    injection = wb["T2 p2 Lampiran"]
     assert injection.freeze_panes == "A3"
     assert injection["A3"].value == "00123" and injection["A3"].data_type == "s"
     assert injection["A4"].value == "0123456789" and injection["A4"].data_type == "s"
@@ -498,8 +498,8 @@ def test_xlsx_unparseable_table_gets_its_own_sheet():
 
     job = job_of([page(0, [el("Table", r"\begin{tabular}{l}\begin{minipage}x\end{minipage}\end{tabular}")])])
     wb = load_workbook(io.BytesIO(export(job, "xlsx")[0]))
-    assert wb.sheetnames == ["Table 1"]
-    assert "minipage" in wb["Table 1"]["A2"].value
+    assert wb.sheetnames == ["T1 p1"]
+    assert "minipage" in wb["T1 p1"]["A2"].value
 
 
 # ── docx ────────────────────────────────────────────────────────────────────
@@ -591,7 +591,7 @@ def test_table_numbering_counts_every_table_and_skips_non_grids_in_csv():
 
     wb = load_workbook(io.BytesIO(export(job, "xlsx")[0]))
     # Three table sheets (never combined: table 1 is not the last thing on its page), so Contents first.
-    assert wb.sheetnames == ["Contents", "Table 1", "Table 2", "Table 3"]
+    assert wb.sheetnames == ["Contents", "T1 p1", "T2 p1", "T3 p2"]
     # Only a non-grid table: CSV unavailable, xlsx still shows its source.
     only_broken = job_of([page(0, [el("Table", broken)])])
     reasons = availability(only_broken, original_available=False)

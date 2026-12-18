@@ -125,8 +125,8 @@ def test_xlsx_labels():
 
     # Sheets are named after the tables' captions / headings (the document's own words).
     wb = load_workbook(io.BytesIO(export("xlsx")))
-    assert wb.sheetnames == ["Jualan mengikut kawasan", "Lampiran"]
-    assert wb["Jualan mengikut kawasan"]["A2"].value == "Kawasan"  # below the title row
+    assert wb.sheetnames == ["T1 p1 Jualan mengikut kawasan", "T2 p2 Lampiran"]
+    assert wb["T1 p1 Jualan mengikut kawasan"]["A2"].value == "Kawasan"  # below the title row
 
     # Without a caption or heading: "Table N" / "Jadual N"; three tables or more: a Contents sheet.
     simple = r"\begin{tabular}{ll} a & b \\ c & d \end{tabular}"
@@ -134,13 +134,13 @@ def test_xlsx_labels():
     out = io.BytesIO()
     write_export(ExportSource(job=job, language="ms"), "xlsx", out)
     wb = load_workbook(io.BytesIO(out.getvalue()))
-    assert wb.sheetnames == ["Kandungan", "Jadual 1", "Jadual 2", "Jadual 3"]
+    assert wb.sheetnames == ["Kandungan", "T1 p1", "T2 p1", "T3 p1"]
     rows = [[c.value for c in row] for row in wb["Kandungan"].iter_rows()]
     assert rows[0][0] == "Laporan Jualan.pdf"
     assert [r[0] for r in rows[1:3]] == ["Halaman", "Jadual"]
     assert rows[1][1] == 1 and rows[2][1] == 3  # page and table counts stay numbers
     assert ["Helaian", "Jadual", "Halaman", "Baris", "Lajur", "Kapsyen"] in [r[:6] for r in rows]
-    assert ["Jadual 2", 2, 1, 2, 2, None] in [r[:6] for r in rows]
+    assert ["T2 p1", 2, 1, 2, 2, None] in [r[:6] for r in rows]
 
 
 def test_xlsx_not_grid_note_and_long_unique_sheet_names():
@@ -155,7 +155,7 @@ def test_xlsx_not_grid_note_and_long_unique_sheet_names():
     out = io.BytesIO()
     write_export(ExportSource(job=job, language="ms"), "xlsx", out)
     wb = load_workbook(io.BytesIO(out.getvalue()))
-    assert wb["Jadual 1"]["A1"].value == "Jadual ini tidak dapat dibaca sebagai grid. Teks sumbernya ada di bawah."
+    assert wb["T1 p1"]["A1"].value == "Jadual ini tidak dapat dibaca sebagai grid. Teks sumbernya ada di bawah."
     big = [FoundTable(number=10**25, page=10**6, caption=None, parsed=None, latex="x") for _ in range(3)]
     names = sheet_names(big, Labels("ms"))
     assert all(len(n) <= 31 for n in names) and len({n.lower() for n in names}) == 3
@@ -169,6 +169,6 @@ def test_unknown_language_falls_back_to_english(language):
         assert "Image description (generated)" in archive.read("descriptions.txt").decode()
     from openpyxl import load_workbook
 
-    assert load_workbook(io.BytesIO(export("xlsx", language))).sheetnames == ["Jualan mengikut kawasan", "Lampiran"]
+    assert load_workbook(io.BytesIO(export("xlsx", language))).sheetnames == ["T1 p1 Jualan mengikut kawasan", "T2 p2 Lampiran"]
     texts, alts, _ = _docx_texts(export("docx", language))
     assert "Text in the image: Paksi X" in texts and alts == ["Image 1"]

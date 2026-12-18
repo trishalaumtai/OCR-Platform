@@ -202,7 +202,7 @@ def test_xlsx_key_information_sheets():
     from openpyxl import load_workbook
 
     wb = load_workbook(io.BytesIO(export(fields_job(), "xlsx")[0]))
-    assert wb.sheetnames == ["Contents", "Key information", "Line items", "Table 1"]
+    assert wb.sheetnames == ["Contents", "Key information", "Line items", "T1 p1"]
     summary = [[c.value for c in r] for r in wb["Contents"].iter_rows()]
     assert ["Document type", "Invoice"] in [r[:2] for r in summary]
     ws = wb["Key information"]
@@ -231,7 +231,7 @@ def test_xlsx_fields_only_and_malay():
     assert "Tidak ditemui" in [c.value for c in ws["D"]]
     _no_formulas(wb)
     wb = load_workbook(io.BytesIO(export(fields_job(), "xlsx", "ms")[0]))
-    assert wb.sheetnames == ["Kandungan", "Maklumat penting", "Butiran item", "Jadual 1"]
+    assert wb.sheetnames == ["Kandungan", "Maklumat penting", "Butiran item", "T1 p1"]
 
 
 # ── md ──────────────────────────────────────────────────────────────────────

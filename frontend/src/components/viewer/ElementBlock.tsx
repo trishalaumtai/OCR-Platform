@@ -6,6 +6,7 @@ import { usableBBox } from '../../utils/bbox'
 import { formulaToReadable } from '../../utils/formula'
 import { parseLatexTableGrid } from '../../utils/latexTable'
 import { isLowConfidence } from '../../utils/pageChecks'
+import { pictureText } from '../../utils/pictures'
 import { checkTableSums } from '../../utils/tableChecks'
 import { mediaUrl } from '../../utils/media'
 import { DataTable } from './DataTable'
@@ -246,9 +247,12 @@ function TextContent({ element }: { element: OcrElement }) {
     )
     return (
       <p className="text-body pr-6 text-xs">
-        <span className="bg-pastel-sky text-sky-ink mr-1.5 rounded-full px-2 py-0.5 text-[10px] font-bold tracking-wide uppercase">
+        {/* Left out of copied text, so a copy gives "TEMA 8", not "PAGE HEADERTEMA 8"; screen
+            readers still hear "Page header: TEMA 8". */}
+        <span className="bg-pastel-sky text-sky-ink mr-1.5 rounded-full px-2 py-0.5 text-[10px] font-bold tracking-wide uppercase select-none">
           {label}
         </span>
+        <span className="sr-only select-none">: </span>
         {element.text}
       </p>
     )
@@ -369,10 +373,10 @@ function PictureContent({ element, described }: { element: OcrElement; described
             // Descriptions not asked for: say nothing (only a requested one that failed is noted).
             described && <p className="text-body mt-0.5">{t('elements.noDescription')}</p>
           )}
-          {element.text && (
+          {pictureText(element) && (
             <p className="text-body mt-1 text-xs whitespace-pre-wrap">
               <span className="text-muted">{t('elements.textInImage')}</span>
-              {element.text}
+              {pictureText(element)}
             </p>
           )}
           {element.image_url && (!src || failed) && (

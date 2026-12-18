@@ -15,8 +15,8 @@
 - Pictures: only text recognised inside the picture (it is on the page); generated descriptions
   are not document text and are left out. Captions are ordinary blocks.
 - Page headers, footers and footnotes are kept where the OCR found them, as ordinary blocks.
-- Several pages: a separator line "--- Page 2 of 5 ---" (English or Malay) before every page
-  but the first, so the text stays easy to cite; empty pages are skipped. One page: none.
+- Several pages: a marker line "--- Page 2 of 5 ---" (English or Malay) before every page,
+  the first included, so the text stays easy to cite; empty pages are skipped. One page: none.
 """
 
 from __future__ import annotations
@@ -90,7 +90,7 @@ def to_plain_text(result: Mapping[str, Any], language: str = "en") -> str:
         blocks = page_blocks(page)
         if not blocks:
             continue
-        if len(pages) > 1 and (parts or page_label(page) != 1):
+        if len(pages) > 1:
             parts.append(f"--- {t('page_of', n=page_label(page), total=len(pages))} ---")
         parts.append("\n\n".join(blocks))
     return "\n\n".join(parts) + "\n" if parts else ""

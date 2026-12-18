@@ -22,8 +22,8 @@ embedded).
   display formula (``\\[ \\]``). ``<`` / ``>`` become ``\\lt`` / ``\\gt`` and ``$`` is escaped, so a
   formula can never turn into HTML or end its maths early in a viewer without maths support. A
   formula outside the LaTeX export's allow-list (latex.is_safe_formula) is a ``latex`` code block.
-- Pictures: with crops, the export is a ZIP holding ``<name>-ocr.md`` and ``images/page-001-
-  figure-01.png`` ...; the picture is ``![alt](images/...)`` (alt = the document's caption, else
+- Pictures: with crops, the export is a ZIP holding ``<name>-ocr.md`` and ``images/page_001_
+  figure_001.png`` ... (the same names as the LaTeX and Images exports); the picture is ``![alt](images/...)`` (alt = the document's caption, else
   the generated description, else "Image N from page P"), followed by a blockquote labelled
   "Image description (generated)" and the text read inside the image. Without crops it is a plain
   .md and the picture is only that blockquote. Paths are always relative; no stored or service
@@ -43,6 +43,7 @@ import re
 import zipfile
 from typing import Any, Mapping
 
+from .images import figure_stem
 from .latex import is_safe_formula
 from .common import (
     Labels,
@@ -372,7 +373,7 @@ def render_markdown(result: Mapping[str, Any], language: str = "en", fields: Map
                 figure += 1
                 crop = load_crop(crops or {}, element.get("image_url")) if crops else None
                 if crop:
-                    path = f"images/page-{page_label(page):03d}-figure-{figure:02d}.png"
+                    path = f"images/{figure_stem(page_label(page), figure)}.png"  # as in the other exports
                     images.append((path, crop.png))
                     description = " ".join(clean_text(element.get("description")).split())
                     alt = (_caption_for(elements, index) or description
