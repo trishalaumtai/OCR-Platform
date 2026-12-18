@@ -5,13 +5,12 @@ import type { OcrElement } from '../../types/ocr'
 import { usableBBox } from '../../utils/bbox'
 import { formulaToReadable } from '../../utils/formula'
 import { parseLatexTableGrid } from '../../utils/latexTable'
+import { isLowConfidence } from '../../utils/pageChecks'
+import { checkTableSums } from '../../utils/tableChecks'
 import { mediaUrl } from '../../utils/media'
 import { DataTable } from './DataTable'
 import { ElementEditor } from './ElementEditor'
 import { ELEMENT_STYLES, elementLabelKey } from './elementStyles'
-
-/** Below this confidence (only the backup engine reports one) the block asks the reader to check it. */
-const LOW_CONFIDENCE = 0.7
 
 interface ElementBlockProps {
   element: OcrElement
@@ -285,7 +284,7 @@ function FormulaContent({ latex }: { latex: string }) {
 
 /** The table as a grid when it can be read safely, otherwise its original text. */
 function TableContent({ latex }: { latex: string }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const grid = parseLatexTableGrid(latex)
   if (!grid) {
     return (
@@ -297,9 +296,26 @@ function TableContent({ latex }: { latex: string }) {
       </div>
     )
   }
+  const issues = checkTableSums(grid)
+  const format = (value: number) => value.toLocaleString(i18n.language)
+  const flagged = new Map(
+    issues.map((issue) => [
+      `${issue.row},${issue.col}`,
+      t('elements.sumCell', { found: format(issue.found), expected: format(issue.expected) }),
+    ]),
+  )
   return (
     <div className="pr-6">
-      <DataTable rows={grid.rows} merges={grid.merges} />
+      <DataTable rows={grid.rows} merges={grid.merges} flagged={flagged} />
+      {issues.length > 0 && (
+        <p
+          className="bg-pastel-butter text-butter-ink ring-butter-mid/60 mt-1.5 flex items-start gap-1.5 rounded-[12px] px-3 py-2 text-xs ring-1"
+          data-testid="sum-check"
+        >
+          <CircleAlert className="mt-px size-3.5 shrink-0" aria-hidden />
+          <span>{t('elements.sumCheck', { count: issues.length })}</span>
+        </p>
+      )}
       <details className="mt-1">
         <summary className="text-body hover:text-ink cursor-pointer text-xs select-none">
           {t('elements.showTableData')}
@@ -371,7 +387,7 @@ function PictureContent({ element, described }: { element: OcrElement; described
 /** Gentle, non-technical notes when this element may need a second look. */
 function ElementFlags({ element }: { element: OcrElement }) {
   const { t } = useTranslation()
-  const lowConfidence = element.confidence !== null && element.confidence < LOW_CONFIDENCE
+  const lowConfidence = isLowConfidence(element)
   if (!element.truncated && !lowConfidence) return null
   return (
     <div className="mt-1.5 flex flex-wrap gap-1.5">

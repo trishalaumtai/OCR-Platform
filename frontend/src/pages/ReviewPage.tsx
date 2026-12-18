@@ -39,6 +39,7 @@ import type { ResultView } from '../types/ocr'
 import { applyEdits } from '../utils/edits'
 import { resultViews, viewOrDefault } from '../utils/fields'
 import { formatDateTime } from '../utils/format'
+import { pageQuality } from '../utils/pageChecks'
 import { pageAt, pagesNeedingAttention, sortWarnings, totalPages } from '../utils/resultPages'
 
 /** The selected view is always the AKAL amber, whichever tab it is (as for pages and AI tools). */
@@ -219,9 +220,13 @@ function ReviewResult() {
   const pageCount = totalPages(result)
   const page = pageAt(reviewed, pageIndex)
   const originalPage = pageAt(result, pageIndex)
-  const attention = pagesNeedingAttention(result, warnings)
+  // The reviewed pages, so a corrected figure clears its page's "Please check".
+  const attention = pagesNeedingAttention(reviewed, warnings)
   const attentionSet = new Set(attention)
-  const statusOf = (index: number): PageStatus => pageAt(result, index)?.quality ?? 'missing'
+  const statusOf = (index: number): PageStatus => {
+    const at = pageAt(reviewed, index)
+    return at ? pageQuality(at) : 'missing'
+  }
 
   // The document is already stored (My documents has it), so going back starts afresh: an empty
   // upload page, not this file waiting to be replaced. Pending corrections are saved first; if

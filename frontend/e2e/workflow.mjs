@@ -227,6 +227,51 @@ check(
 )
 await shot('03-table.png')
 
+// ── A statement whose total does not add up (finding 1.2 / 1.3) ─────────────
+// The made-up "Total comprehensive income" row repeats the Net profit figure in Total equity.
+check('sums: processed', await processScenario('statement', { file: 'photo.png' }))
+await page.waitForSelector('[data-testid=sum-check]', { timeout: 5000 }).catch(() => null)
+t = await text()
+const badge = () =>
+  page.$eval('[data-testid=quality-badge]', (b) => b.textContent?.trim()).catch(() => '')
+check('sums: page asks for a check', (await badge()) === 'Please check', await badge())
+check('sums: the reason is given', t.includes('A total in a table does not add up.'))
+check(
+  'sums: the wrong total is highlighted',
+  (await page.$$eval('td[data-flagged]', (cells) => cells.map((c) => c.textContent))).some((c) =>
+    c.includes('60,250'),
+  ),
+)
+check('sums: note under the table', (await text()).includes('This total does not add up.'))
+await (await page.$('button[aria-label="Correct this table"]'))?.click()
+await page
+  .waitForSelector('input[aria-label="Row 5, column 5"]', { timeout: 3000 })
+  .catch(() => null)
+await setValue('input[aria-label="Row 5, column 5"]', '59,050')
+await clickByText('button', 'Save correction')
+// Flags left on the current table (the OCR's original, under "Show original", keeps its own).
+const currentFlags = () =>
+  page.$$eval(
+    'td[data-flagged], [data-testid=sum-check]',
+    (nodes) => nodes.filter((n) => !n.closest('details')).length,
+  )
+await page
+  .waitForFunction(
+    () =>
+      [...document.querySelectorAll('[data-testid=sum-check]')].every((n) => n.closest('details')),
+    { timeout: 3000 },
+  )
+  .catch(() => null)
+check(
+  'sums: corrected total clears the check',
+  (await badge()) === 'Looks good' && (await currentFlags()) === 0,
+  `${await badge()}, ${await currentFlags()} flags`,
+)
+check(
+  'sums: the original under "Show original" still shows the wrong total',
+  (await page.$$eval('details td[data-flagged]', (cells) => cells.length)) > 0,
+)
+
 // ── OCR service failure, Try again, then another file ───────────────────────
 // "fail-small.png" makes the fake OCR service answer HTTP 502, every time.
 const processPosts = []

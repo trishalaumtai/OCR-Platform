@@ -208,6 +208,7 @@ export const SCENARIO_KEYWORDS = {
   application_form: 'application_form',
   checkbox_form: 'checkbox_form',
   injection: 'injection',
+  statement: 'statement',
 }
 
 /** "table" + "photo.png" → "table-photo.png": the name that asks the fake for that scenario. */

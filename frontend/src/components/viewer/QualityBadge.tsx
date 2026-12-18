@@ -20,6 +20,7 @@ export function QualityBadge({ quality }: { quality: PageQuality }) {
     <span
       className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-bold ${className}`}
       title={hint}
+      data-testid="quality-badge"
     >
       <Icon className="size-3.5" aria-hidden />
       {label}

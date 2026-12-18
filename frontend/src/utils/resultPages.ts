@@ -7,6 +7,7 @@
  */
 import type { Message } from '../i18n/i18n'
 import type { OcrPage, OcrResult } from '../types/ocr'
+import { pageQuality } from './pageChecks'
 import { describeWarning, type PlainWarning } from './plainLanguage'
 
 /** How many pages the review workspace can step through (the larger of the two counts). */
@@ -42,11 +43,14 @@ export function sortWarnings(warnings: string[]): SortedWarnings {
   return sorted
 }
 
-/** Zero-based indexes of pages that are not "ok" or have warnings, in page order. */
+/**
+ * Zero-based indexes of pages that need a second look (pageChecks.ts) or have warnings, in page
+ * order. Pass the reviewed result, so a corrected figure no longer counts.
+ */
 export function pagesNeedingAttention(result: OcrResult, warnings: SortedWarnings): number[] {
   const indexes = new Set<number>(warnings.byPage.keys())
   for (const page of result.pages) {
-    if (page.quality !== 'ok') indexes.add(page.page_number)
+    if (pageQuality(page) !== 'ok') indexes.add(page.page_number)
   }
   return [...indexes].sort((a, b) => a - b)
 }

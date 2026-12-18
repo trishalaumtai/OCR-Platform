@@ -396,6 +396,13 @@
     "empty": {
       "label": "Tiada teks ditemui",
       "hint": "Tiada teks ditemui pada halaman ini."
+    },
+    "reasons": {
+      "service": "Sesuatu pada halaman ini mungkin tertinggal atau salah.",
+      "sums": "Satu jumlah dalam jadual tidak sepadan.",
+      "lowConfidence": "Sebahagian teks dibaca dengan keyakinan rendah.",
+      "cutOff": "Sebahagian teks mungkin terpotong.",
+      "compare": "Bandingkan dengan dokumen asal."
     }
   },
   "ocrWarnings": {
@@ -440,7 +447,10 @@
     "boxLabelEmpty": "{{type}}. Tunjukkan dalam hasil.",
     "boxTitle": "{{type}}: klik untuk mencarinya dalam hasil",
     "imageAlt": "Imej daripada dokumen",
-    "imageUnavailable": "Imej itu sendiri tidak dapat dimuatkan."
+    "imageUnavailable": "Imej itu sendiri tidak dapat dimuatkan.",
+    "sumCell": "tidak sepadan: angka lain menjadikannya {{expected}}",
+    "sumCheck_one": "Jumlah ini tidak sepadan. Semak angka yang diserlahkan dan angka yang dijumlahkannya dengan dokumen asal.",
+    "sumCheck_other": "{{count}} jumlah tidak sepadan. Semak angka yang diserlahkan dan angka yang dijumlahkannya dengan dokumen asal."
   },
   "correction": {
     "badge": "Dibetulkan oleh anda",

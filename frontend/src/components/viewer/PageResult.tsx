@@ -6,6 +6,7 @@ import type { PlainWarning } from '../../utils/plainLanguage'
 import { useTranslation } from 'react-i18next'
 import { translate } from '../../i18n/i18n'
 import { ElementBlock } from './ElementBlock'
+import { attentionReasons, pageQuality } from '../../utils/pageChecks'
 import { QualityBadge } from './QualityBadge'
 
 interface PageResultProps {
@@ -49,6 +50,7 @@ export function PageResult({
 }: PageResultProps) {
   const { t } = useTranslation()
   const canEdit = Boolean(onEdit) && Boolean(page?.elements.some(isEditable))
+  const reasons = page ? attentionReasons(page) : []
   const listRef = useRef<HTMLDivElement>(null)
 
   // A box clicked on the preview: scroll its text block into view.
@@ -68,9 +70,17 @@ export function PageResult({
         <h3 className="text-ink text-[17px] font-bold tracking-tight">
           {t('common.page', { page: pageIndex + 1 })}
         </h3>
-        {page && <QualityBadge quality={page.quality} />}
-        {page && page.quality !== 'ok' && (
-          <span className="text-body text-xs">{t(`quality.${page.quality}.hint`)}</span>
+        {page && <QualityBadge quality={pageQuality(page)} />}
+        {page && page.quality === 'empty' && (
+          <span className="text-body text-xs">{t('quality.empty.hint')}</span>
+        )}
+        {page && page.quality !== 'empty' && reasons.length > 0 && (
+          <span className="text-body text-xs">
+            {[
+              ...reasons.map((reason) => t(`quality.reasons.${reason}`)),
+              t('quality.reasons.compare'),
+            ].join(' ')}
+          </span>
         )}
       </header>
 

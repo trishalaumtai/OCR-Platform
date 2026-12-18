@@ -1,11 +1,21 @@
+import { CircleAlert } from 'lucide-react'
 import { padRows, type Merge } from '../../utils/latexTable'
 
 /**
  * A simple HTML table; the first row is treated as the header. Rows with missing cells are padded
  * so columns stay aligned, and a table with only a header row still renders. Merged cells
- * (`merges`, from parseLatexTableGrid) span their columns and rows.
+ * (`merges`, from parseLatexTableGrid) span their columns and rows. `flagged` cells ("row,col" ->
+ * a short note for screen readers and the tooltip) are highlighted: a total that does not add up.
  */
-export function DataTable({ rows, merges = [] }: { rows: string[][]; merges?: Merge[] }) {
+export function DataTable({
+  rows,
+  merges = [],
+  flagged,
+}: {
+  rows: string[][]
+  merges?: Merge[]
+  flagged?: ReadonlyMap<string, string>
+}) {
   if (rows.length === 0) return null
   const padded = padRows(rows)
   // Each merged area: its top-left cell gets the spans, the other cells are not drawn.
@@ -41,9 +51,17 @@ export function DataTable({ rows, merges = [] }: { rows: string[][]; merges?: Me
         <td
           key={c}
           {...spanProps}
-          className={`border-line-soft text-body border-t px-3 py-1.5 ${span ? 'border-x-line-soft border-x text-center align-middle' : ''}`}
+          title={flagged?.get(`${r},${c}`)}
+          data-flagged={flagged?.has(`${r},${c}`) || undefined}
+          className={`border-line-soft text-body border-t px-3 py-1.5 ${span ? 'border-x-line-soft border-x text-center align-middle' : ''} ${flagged?.has(`${r},${c}`) ? 'bg-pastel-butter text-butter-ink ring-butter-mid font-bold ring-2 ring-inset' : ''}`}
         >
+          {flagged?.has(`${r},${c}`) && (
+            <CircleAlert className="mr-1 inline size-3.5 align-[-2px]" aria-hidden />
+          )}
           {cell}
+          {flagged?.has(`${r},${c}`) && (
+            <span className="sr-only"> ({flagged.get(`${r},${c}`)})</span>
+          )}
         </td>
       )
     })

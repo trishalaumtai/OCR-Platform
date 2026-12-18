@@ -54,6 +54,8 @@ SCENARIOS: dict[str, str] = {
     # Checkbox glyphs as the live OCR model returns them (one ticked box came back as a Picture).
     "checkbox_form": "checkbox_form.json",
     "injection": "injection.json",  # normal text plus a line that tries to instruct the AI model
+    # A made-up statement whose "Total equity" repeats the figure above it (finding 1.2).
+    "statement": "statement.json",
 }
 SUCCESS_SCENARIOS = [name for name in SCENARIOS if name != "failure"]
 
@@ -73,6 +75,7 @@ KEYWORDS: list[tuple[str, str]] = [
     ("checkbox_form", "checkbox_form"),
     ("application_form", "application_form"),
     ("invoice", "invoice"),
+    ("statement", "statement"),
 ]
 
 MAX_JOBS = 200  # like the service's in-memory job store, oldest dropped first

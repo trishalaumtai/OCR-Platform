@@ -396,6 +396,13 @@
     "empty": {
       "label": "No text found",
       "hint": "No text could be found on this page."
+    },
+    "reasons": {
+      "service": "Something on this page may be missing or wrong.",
+      "sums": "A total in a table does not add up.",
+      "lowConfidence": "Some text was read with low confidence.",
+      "cutOff": "Some text may be cut off.",
+      "compare": "Compare it with the original."
     }
   },
   "ocrWarnings": {
@@ -440,7 +447,10 @@
     "boxLabelEmpty": "{{type}}. Show in the result.",
     "boxTitle": "{{type}}: click to find it in the result",
     "imageAlt": "Image from the document",
-    "imageUnavailable": "The image itself could not be loaded."
+    "imageUnavailable": "The image itself could not be loaded.",
+    "sumCell": "does not add up: the other figures make {{expected}}",
+    "sumCheck_one": "This total does not add up. Check the highlighted figure and the ones it adds up against the original.",
+    "sumCheck_other": "{{count}} totals do not add up. Check the highlighted figures and the ones they add up against the original."
   },
   "correction": {
     "badge": "Corrected by you",
